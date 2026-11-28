@@ -414,21 +414,41 @@ async function cdpInfo(host: string, port: number): Promise<any> {
 
 const CHROMEDRIVER_RESTORE_TIMEOUT_MS = 15000;
 const CHROMEDRIVER_RESTORE_INTERVAL_MS = 1000;
+// do not try to restore again right after a failed restore
+const CHROMEDRIVER_RESTORE_BACKOFF_MS = 10000;
 const CONNECTION_LOST_PATTERN =
   /not connected to DevTools|session deleted as the browser has closed the connection|chrome not reachable/i;
+// element ids do not survive a session restore, so retrying such commands is pointless
+const ELEMENT_BOUND_URL_PATTERN = /\/(?:element|shadow)\/(?!active(?:[/?]|$))[^/?]+/;
 
 /**
  * Restores the Chromedriver session after it lost the DevTools connection (e.g. the app was restarted).
  * Concurrent callers share a single restore. Never throws.
  *
+ * @param cd The Chromedriver instance the failed command was sent to
+ * @param failedSessionId The Chromedriver session id the failed command was sent to
  * @returns `true` if the session is usable again
  */
-async function restoreChromedriver(this: AndroidDriver, cd: Chromedriver): Promise<boolean> {
+async function restoreChromedriver(
+  this: AndroidDriver,
+  cd: Chromedriver,
+  failedSessionId: string | null,
+): Promise<boolean> {
   // the active context might have changed while the command was in flight
   if (this.chromedriver !== cd) {
     return false;
   }
-  const task = (this._chromedriverRestoreTask ??= (async () => {
+  if (this._chromedriverRestoreTask) {
+    return await this._chromedriverRestoreTask;
+  }
+  // a concurrent command has already restored the session this command was sent to
+  if (cd.state === Chromedriver.STATE_ONLINE && cd.jwproxy.sessionId !== failedSessionId) {
+    return true;
+  }
+  if (Date.now() - (this._chromedriverRestoreFailedAt ?? -Infinity) < CHROMEDRIVER_RESTORE_BACKOFF_MS) {
+    return false;
+  }
+  const task = (this._chromedriverRestoreTask = (async () => {
     try {
       await waitForCondition(
         async () => {
@@ -446,9 +466,11 @@ async function restoreChromedriver(this: AndroidDriver, cd: Chromedriver): Promi
         },
         {waitMs: CHROMEDRIVER_RESTORE_TIMEOUT_MS, intervalMs: CHROMEDRIVER_RESTORE_INTERVAL_MS},
       );
+      this._chromedriverRestoreFailedAt = undefined;
       return true;
     } catch {
       this.log.warn(`Could not restore Chromedriver within ${CHROMEDRIVER_RESTORE_TIMEOUT_MS}ms`);
+      this._chromedriverRestoreFailedAt = Date.now();
       return false;
     }
   })());
@@ -462,56 +484,74 @@ async function restoreChromedriver(this: AndroidDriver, cd: Chromedriver): Promi
 }
 
 /**
- * Records all calls made to a response object, so a proxied response
- * can be inspected (and possibly discarded) before it is sent to the client.
+ * Records the calls made to an Express response, so a proxied response can be inspected
+ * (and possibly discarded) before it is sent to the client. Only the methods used by
+ * the appium proxy are supported; anything else fails loudly.
  */
-function createResponseRecorder(): {recorder: any; calls: [string | symbol, unknown[]][]} {
-  const calls: [string | symbol, unknown[]][] = [];
-  const recorder: any = new Proxy(
-    {},
-    {
-      get:
-        (_target, prop) =>
-        (...args: unknown[]) => {
-          calls.push([prop, args]);
-          return recorder;
-        },
-    },
-  );
-  return {recorder, calls};
-}
+class ResponseRecorder {
+  readonly calls: [method: string, args: unknown[]][] = [];
 
-function isConnectionLostBody(body: any): boolean {
-  return Boolean(body?.value?.error) && CONNECTION_LOST_PATTERN.test(String(body.value.message ?? ''));
+  setHeader(...args: unknown[]): this {
+    return this.record('setHeader', args);
+  }
+
+  status(...args: unknown[]): this {
+    return this.record('status', args);
+  }
+
+  json(...args: unknown[]): this {
+    return this.record('json', args);
+  }
+
+  isConnectionLost(): boolean {
+    const body = this.calls.find(([method]) => method === 'json')?.[1][0] as any;
+    return Boolean(body?.value?.error) && CONNECTION_LOST_PATTERN.test(String(body.value.message ?? ''));
+  }
+
+  replay(res: any): void {
+    for (const [method, args] of this.calls) {
+      res[method](...args);
+    }
+  }
+
+  private record(method: string, args: unknown[]): this {
+    this.calls.push([method, args]);
+    return this;
+  }
 }
 
 /**
  * Binds the driver proxy handlers to the given Chromedriver. If a proxied command fails
- * because Chromedriver lost the DevTools connection, the session is restored and the command retried once.
+ * because Chromedriver lost the DevTools connection, the session is restored and the command
+ * is retried once (unless it targets an element, whose id would not survive the restore).
  */
 export function bindChromedriverProxy(this: AndroidDriver, cd: Chromedriver): void {
   this.chromedriver = cd;
   this.proxyReqRes = async (req: any, res: any) => {
+    const sessionId = cd.jwproxy.sessionId;
     const attempt = async () => {
-      const {recorder, calls} = createResponseRecorder();
-      await cd.proxyReq(req, recorder);
-      return calls;
+      const recorder = new ResponseRecorder();
+      await cd.proxyReq(req, recorder as any);
+      return recorder;
     };
-    let calls = await attempt();
-    if (calls.some(([name, args]) => name === 'json' && isConnectionLostBody(args[0]))) {
-      if (await restoreChromedriver.bind(this)(cd)) {
-        calls = await attempt();
+    let recorder = await attempt();
+    if (recorder.isConnectionLost() && (await restoreChromedriver.bind(this)(cd, sessionId))) {
+      if (!ELEMENT_BOUND_URL_PATTERN.test(String(req.originalUrl ?? ''))) {
+        recorder = await attempt();
       }
     }
-    for (const [name, args] of calls) {
-      res[name](...args);
-    }
+    recorder.replay(res);
   };
   this.proxyCommand = (async (...args: Parameters<Chromedriver['jwproxy']['command']>) => {
+    const sessionId = cd.jwproxy.sessionId;
     try {
       return await cd.jwproxy.command(...args);
     } catch (err) {
-      if (!CONNECTION_LOST_PATTERN.test((err as Error).message) || !(await restoreChromedriver.bind(this)(cd))) {
+      if (
+        !CONNECTION_LOST_PATTERN.test((err as Error).message) ||
+        !(await restoreChromedriver.bind(this)(cd, sessionId)) ||
+        ELEMENT_BOUND_URL_PATTERN.test(String(args[0]))
+      ) {
         throw err;
       }
       return await cd.jwproxy.command(...args);

@@ -23,17 +23,25 @@ function makeResponse() {
 }
 
 function makeChromedriver(overrides: Record<string, any> = {}): any {
-  return {
+  let sessionCounter = 0;
+  const cd: any = {
     state: Chromedriver.STATE_ONLINE,
     capabilities: {},
-    restart: sinon.stub().resolves({}),
-    start: sinon.stub().resolves({}),
     proxyReq: sinon.stub().callsFake(async (_req: any, res: any) => {
       res.status(200).json({value: 'ok'});
     }),
-    jwproxy: {command: sinon.stub().resolves('cmd')},
+    jwproxy: {command: sinon.stub().resolves('cmd'), sessionId: 'sid-0'},
     ...overrides,
   };
+  // every (re)started session gets a new id
+  const startSession = async () => {
+    cd.state = Chromedriver.STATE_ONLINE;
+    cd.jwproxy.sessionId = `sid-${++sessionCounter}`;
+    return {};
+  };
+  cd.restart = sinon.stub().callsFake(startSession);
+  cd.start = sinon.stub().callsFake(startSession);
+  return cd;
 }
 
 describe('Chromedriver auto restore', function () {
@@ -87,6 +95,35 @@ describe('Chromedriver auto restore', function () {
       assert.equal(cd.restart.calledOnce, true);
     });
 
+    it('does not restart again for a command that failed on an already replaced session', async function () {
+      const cd = makeChromedriver();
+      let failLate!: () => void;
+      cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+      // the second command was sent to the old session and fails after the restore has completed
+      cd.jwproxy.command.onSecondCall().callsFake(
+        async () =>
+          await new Promise((_resolve, reject) => {
+            failLate = () => reject(new Error(LOST_MESSAGE));
+          }),
+      );
+      bindChromedriverProxy.bind(driver)(cd);
+      const first = driver.proxyCommand?.('/a', 'GET');
+      const late = driver.proxyCommand?.('/b', 'GET');
+      await first;
+      failLate();
+      await late;
+      assert.equal(cd.restart.calledOnce, true);
+    });
+
+    it('restores but does not retry element-bound commands', async function () {
+      const cd = makeChromedriver();
+      cd.jwproxy.command.rejects(new Error(LOST_MESSAGE));
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/element/abc/click', 'POST', {}), /closed/);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.jwproxy.command.calledOnce, true);
+    });
+
     it('starts instead of restarting if a previous restart left the instance offline', async function () {
       const cd = makeChromedriver({state: Chromedriver.STATE_RESTARTING});
       cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
@@ -123,7 +160,7 @@ describe('Chromedriver auto restore', function () {
     });
 
     it('returns the original error if the restore fails', async function () {
-      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'performance']});
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'performance', 'Date']});
       const cd = makeChromedriver();
       cd.restart.rejects(new Error('boom'));
       cd.proxyReq.callsFake(async (_req: any, res: any) => {
@@ -135,12 +172,44 @@ describe('Chromedriver auto restore', function () {
       try {
         await clock.tickAsync(20000);
         await promise;
+        assert.equal(cd.proxyReq.calledOnce, true);
+        assert.equal(res.status.firstCall.args[0], 404);
+        assert.deepEqual(res.json.firstCall.args[0], errorBody(LOST_MESSAGE));
+
+        // no further restore attempts (and no 15s wait) right after a failure
+        const restartCalls = cd.restart.callCount;
+        const res2 = makeResponse();
+        await driver.proxyReqRes?.({}, res2);
+        assert.equal(cd.restart.callCount, restartCalls);
+        assert.equal(res2.status.firstCall.args[0], 404);
       } finally {
         clock.restore();
       }
+    });
+
+    it('restores but does not retry element-bound requests', async function () {
+      const cd = makeChromedriver();
+      cd.proxyReq.callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody(LOST_MESSAGE));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({originalUrl: '/session/x/element/abc/click'}, res);
+      assert.equal(cd.restart.calledOnce, true);
       assert.equal(cd.proxyReq.calledOnce, true);
       assert.equal(res.status.firstCall.args[0], 404);
-      assert.deepEqual(res.json.firstCall.args[0], errorBody(LOST_MESSAGE));
+    });
+
+    it('retries requests for the active element', async function () {
+      const cd = makeChromedriver();
+      cd.proxyReq.onFirstCall().callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody(LOST_MESSAGE));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({originalUrl: '/session/x/element/active'}, res);
+      assert.equal(cd.proxyReq.calledTwice, true);
+      assert.equal(res.status.firstCall.args[0], 200);
     });
 
     it('does not restore on unrelated error responses', async function () {
