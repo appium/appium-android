@@ -17,22 +17,21 @@ const KEYCODE_BACK = 4;
  * @throws {Error} If the keyboard cannot be hidden.
  */
 export async function hideKeyboard(this: ADB, timeoutMs: number = 1000): Promise<boolean> {
-  const keyboardState = await this.isSoftKeyboardPresent();
-  let {isKeyboardShown} = keyboardState;
-  const {canCloseKeyboard} = keyboardState;
+  let {isKeyboardShown, canCloseKeyboard} = await this.isSoftKeyboardPresent();
   if (!isKeyboardShown) {
     log.info('Keyboard has no UI; no closing necessary');
     return false;
   }
-  // Try ESC then BACK if the first one fails
-  for (const keyCode of [KEYCODE_ESC, KEYCODE_BACK]) {
+  // BACK is consumed by the visible IME; ESC reaches the app (Chrome 138+ navigates back), so it is a fallback.
+  // The state is refreshed while polling, so a stale "shown" flag cannot trigger a second key.
+  for (const keyCode of [KEYCODE_BACK, KEYCODE_ESC]) {
     if (canCloseKeyboard) {
       await this.keyevent(keyCode);
     }
     try {
       return await waitForCondition(
         async () => {
-          ({isKeyboardShown} = await this.isSoftKeyboardPresent());
+          ({isKeyboardShown, canCloseKeyboard} = await this.isSoftKeyboardPresent());
           return !isKeyboardShown;
         },
         {waitMs: timeoutMs, intervalMs: 500},
