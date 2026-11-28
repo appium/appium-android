@@ -39,7 +39,7 @@ export async function hideKeyboard(this: ADB, timeoutMs: number = 1000): Promise
         {waitMs: timeoutMs, intervalMs: 500},
       );
     } catch (e) {
-      if (!(e instanceof ConditionUnmetError)) {
+      if (!ConditionUnmetError.is(e)) {
         throw e;
       }
     }
