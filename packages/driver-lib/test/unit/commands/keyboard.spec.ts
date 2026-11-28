@@ -34,7 +34,7 @@ describe('Keyboard', function () {
     });
   });
   describe('hideKeyboard', function () {
-    it('should hide keyboard with ESC command', async function () {
+    it('should hide keyboard with BACK command', async function () {
       const keyeventStub1 = sandbox.stub(driver.adb, 'keyevent');
       let callIdx = 0;
       driver.adb.isSoftKeyboardPresent = function isSoftKeyboardPresent() {
@@ -45,7 +45,8 @@ describe('Keyboard', function () {
         });
       };
       await assert.doesNotReject(driver.hideKeyboard());
-      assert.strictEqual(keyeventStub1.calledWithExactly(111), true);
+      assert.strictEqual(keyeventStub1.calledWithExactly(4), true);
+      assert.strictEqual(keyeventStub1.calledWithExactly(111), false);
     });
     it('should throw if cannot close keyboard', {timeout: 10000}, async function () {
       driver.adb.isSoftKeyboardPresent = function isSoftKeyboardPresent() {
