@@ -1,4 +1,4 @@
-import {sleep, waitForCondition} from 'asyncbox';
+import {ConditionUnmetError, sleep, waitForCondition} from 'asyncbox';
 
 import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
@@ -27,6 +27,8 @@ export async function hideKeyboard(this: ADB, timeoutMs: number = 1000): Promise
   for (const keyCode of [KEYCODE_BACK, KEYCODE_ESC]) {
     if (canCloseKeyboard) {
       await this.keyevent(keyCode);
+    } else {
+      log.debug(`The keyboard input view is not shown; not sending keycode ${keyCode}`);
     }
     try {
       return await waitForCondition(
@@ -36,7 +38,11 @@ export async function hideKeyboard(this: ADB, timeoutMs: number = 1000): Promise
         },
         {waitMs: timeoutMs, intervalMs: 500},
       );
-    } catch {}
+    } catch (e) {
+      if (!(e instanceof ConditionUnmetError)) {
+        throw e;
+      }
+    }
   }
   throw new Error(`The software keyboard cannot be hidden`);
 }

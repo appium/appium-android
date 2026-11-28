@@ -52,4 +52,15 @@ describe('hideKeyboard', function () {
     await assert.rejects(adb.hideKeyboard(1), /cannot be hidden/);
     assert.deepEqual(keyevent.args, [[KEYCODE_BACK]]);
   });
+
+  it('rethrows state polling errors instead of sending another key', async function () {
+    isSoftKeyboardPresent.callsFake(async () => {
+      if (keyevent.called) {
+        throw new Error('adb failure');
+      }
+      return SHOWN;
+    });
+    await assert.rejects(adb.hideKeyboard(1), /adb failure/);
+    assert.deepEqual(keyevent.args, [[KEYCODE_BACK]]);
+  });
 });
