@@ -237,11 +237,8 @@ describe('Context', function () {
         (driver.chromedriver!.start as sinon.SinonStub).getCall(0).args[0].chromeOptions.androidDeviceSerial,
         'device_id',
       );
-      assert.strictEqual(
-        (driver.chromedriver!.proxyReq.bind as sinon.SinonStub).calledWithExactly(driver.chromedriver),
-        true,
-      );
-      assert.strictEqual(driver.proxyReqRes, 'proxy');
+      assert.strictEqual(typeof driver.proxyReqRes, 'function');
+      assert.strictEqual(typeof driver.proxyCommand, 'function');
       assert.strictEqual(driver.jwpProxyActive, true);
     });
     it('should be able to extract package from context name', async function () {

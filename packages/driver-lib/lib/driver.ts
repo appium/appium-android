@@ -272,6 +272,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
   _logcatWebsocketListener?: LogcatListener;
   _bidiServerLogListener?: (...args: any[]) => void;
   _bidiProxyUrl: string | null = null;
+  _chromedriverRestoreTask?: Promise<boolean>;
   _chromedriverCapsCache: LRUCache<string, StringRecord> = new LRUCache({
     max: 20,
     updateAgeOnGet: true,

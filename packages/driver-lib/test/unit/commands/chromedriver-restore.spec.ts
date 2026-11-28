@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import {describe, it, beforeEach} from 'node:test';
+
+import {ADB} from 'appium-adb';
+import {Chromedriver} from 'appium-chromedriver';
+import sinon from 'sinon';
+
+import {bindChromedriverProxy} from '../../../lib/commands/context/helpers.js';
+import {AndroidDriver} from '../../../lib/driver.js';
+
+const LOST_MESSAGE = 'invalid session id: session deleted as the browser has closed the connection';
+
+function errorBody(message: string) {
+  return {value: {error: 'invalid session id', message}};
+}
+
+function makeResponse() {
+  const res: any = {};
+  res.setHeader = sinon.stub().returns(res);
+  res.status = sinon.stub().returns(res);
+  res.json = sinon.stub().returns(res);
+  return res;
+}
+
+function makeChromedriver(overrides: Record<string, any> = {}): any {
+  return {
+    state: Chromedriver.STATE_ONLINE,
+    capabilities: {},
+    restart: sinon.stub().resolves({}),
+    start: sinon.stub().resolves({}),
+    proxyReq: sinon.stub().callsFake(async (_req: any, res: any) => {
+      res.status(200).json({value: 'ok'});
+    }),
+    jwproxy: {command: sinon.stub().resolves('cmd')},
+    ...overrides,
+  };
+}
+
+describe('Chromedriver auto restore', function () {
+  let driver: AndroidDriver;
+
+  beforeEach(function () {
+    driver = new AndroidDriver();
+    driver.adb = new ADB();
+  });
+
+  describe('proxyCommand', function () {
+    it('passes through when the connection is fine', async function () {
+      const cd = makeChromedriver();
+      bindChromedriverProxy.bind(driver)(cd);
+      assert.equal(await driver.proxyCommand?.('/url', 'GET'), 'cmd');
+      assert.equal(cd.restart.called, false);
+    });
+
+    it('restores the session and retries once if the connection is lost', async function () {
+      const cd = makeChromedriver();
+      cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+      bindChromedriverProxy.bind(driver)(cd);
+      assert.equal(await driver.proxyCommand?.('/element', 'POST', {}), 'cmd');
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.jwproxy.command.calledTwice, true);
+    });
+
+    it('does not restore on unrelated errors', async function () {
+      const cd = makeChromedriver();
+      cd.jwproxy.command.rejects(new Error('no such element'));
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/element', 'POST', {}), /no such element/);
+      assert.equal(cd.restart.called, false);
+    });
+
+    it('retries only once', async function () {
+      const cd = makeChromedriver();
+      cd.jwproxy.command.rejects(new Error('disconnected: not connected to DevTools'));
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/element', 'POST', {}), /DevTools/);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.jwproxy.command.calledTwice, true);
+    });
+
+    it('shares a single restore between concurrent commands', async function () {
+      const cd = makeChromedriver();
+      cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+      cd.jwproxy.command.onSecondCall().rejects(new Error(LOST_MESSAGE));
+      bindChromedriverProxy.bind(driver)(cd);
+      await Promise.all([driver.proxyCommand?.('/a', 'GET'), driver.proxyCommand?.('/b', 'GET')]);
+      assert.equal(cd.restart.calledOnce, true);
+    });
+
+    it('starts instead of restarting if a previous restart left the instance offline', async function () {
+      const cd = makeChromedriver({state: Chromedriver.STATE_RESTARTING});
+      cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+      bindChromedriverProxy.bind(driver)(cd);
+      await driver.proxyCommand?.('/a', 'GET');
+      assert.equal(cd.restart.called, false);
+      assert.equal(cd.start.calledWith(cd.capabilities, false), true);
+    });
+  });
+
+  describe('proxyReqRes', function () {
+    it('replays a successful response without restoring', async function () {
+      const cd = makeChromedriver();
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({}, res);
+      assert.equal(cd.restart.called, false);
+      assert.deepEqual(res.json.firstCall.args[0], {value: 'ok'});
+    });
+
+    it('restores the session and retries when the response reports a lost connection', async function () {
+      const cd = makeChromedriver();
+      cd.proxyReq.onFirstCall().callsFake(async (_req: any, res: any) => {
+        res.setHeader('content-type', 'application/json').status(404).json(errorBody(LOST_MESSAGE));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({}, res);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.proxyReq.calledTwice, true);
+      assert.equal(res.json.calledOnce, true);
+      assert.deepEqual(res.json.firstCall.args[0], {value: 'ok'});
+      assert.equal(res.status.firstCall.args[0], 200);
+    });
+
+    it('returns the original error if the restore fails', async function () {
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'performance']});
+      const cd = makeChromedriver();
+      cd.restart.rejects(new Error('boom'));
+      cd.proxyReq.callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody(LOST_MESSAGE));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      const promise = driver.proxyReqRes?.({}, res);
+      try {
+        await clock.tickAsync(20000);
+        await promise;
+      } finally {
+        clock.restore();
+      }
+      assert.equal(cd.proxyReq.calledOnce, true);
+      assert.equal(res.status.firstCall.args[0], 404);
+      assert.deepEqual(res.json.firstCall.args[0], errorBody(LOST_MESSAGE));
+    });
+
+    it('does not restore on unrelated error responses', async function () {
+      const cd = makeChromedriver();
+      cd.proxyReq.callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody('no such element'));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({}, res);
+      assert.equal(cd.restart.called, false);
+      assert.equal(res.status.firstCall.args[0], 404);
+    });
+  });
+});

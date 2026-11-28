@@ -15,6 +15,7 @@ import {
   NATIVE_WIN,
   WEBVIEW_BASE,
   WEBVIEW_WIN,
+  bindChromedriverProxy,
   dismissChromeWelcome,
   getWebViewsMapping,
   parseWebviewNames,
@@ -339,9 +340,7 @@ export async function startChromedriverProxy(
     this.sessionChromedrivers[context] = cd;
   }
   // hook up the local variables so we can proxy this biz
-  this.chromedriver = cd;
-  this.proxyReqRes = this.chromedriver.proxyReq.bind(this.chromedriver);
-  this.proxyCommand = this.chromedriver.jwproxy.command.bind(this.chromedriver.jwproxy) as typeof this.proxyCommand;
+  bindChromedriverProxy.bind(this)(cd);
   this.jwpProxyActive = true;
 }
 
@@ -480,8 +479,7 @@ export async function startChromeSession(this: AndroidDriver): Promise<void> {
   // of session chromedrivers so we can switch back and forth
   this.curContext = CHROMIUM_WIN;
   this.sessionChromedrivers[CHROMIUM_WIN] = chromedriver;
-  this.proxyReqRes = chromedriver.proxyReq.bind(chromedriver);
-  this.proxyCommand = chromedriver.jwproxy.command.bind(chromedriver.jwproxy) as typeof this.proxyCommand;
+  bindChromedriverProxy.bind(this)(chromedriver);
   this.jwpProxyActive = true;
 
   if (shouldDismissChromeWelcome.bind(this)()) {
