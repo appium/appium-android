@@ -39,6 +39,7 @@ function makeChromedriver(overrides: Record<string, any> = {}): any {
     cd.jwproxy.sessionId = `sid-${++sessionCounter}`;
     return {};
   };
+  cd.startSession = startSession;
   cd.restart = sinon.stub().callsFake(startSession);
   cd.start = sinon.stub().callsFake(startSession);
   return cd;
@@ -124,13 +125,86 @@ describe('Chromedriver auto restore', function () {
       assert.equal(cd.jwproxy.command.calledOnce, true);
     });
 
-    it('starts instead of restarting if a previous restart left the instance offline', async function () {
-      const cd = makeChromedriver({state: Chromedriver.STATE_RESTARTING});
+    it('restores but does not replay commands that are not known to be safe', async function () {
+      const cd = makeChromedriver();
+      cd.jwproxy.command.rejects(new Error(LOST_MESSAGE));
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/execute/sync', 'POST', {}), /closed/);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.jwproxy.command.calledOnce, true);
+    });
+
+    it('replays read commands', async function () {
+      const cd = makeChromedriver();
       cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
       bindChromedriverProxy.bind(driver)(cd);
-      await driver.proxyCommand?.('/a', 'GET');
-      assert.equal(cd.restart.called, false);
-      assert.equal(cd.start.calledWith(cd.capabilities, false), true);
+      assert.equal(await driver.proxyCommand?.('/source', 'GET'), 'cmd');
+      assert.equal(cd.jwproxy.command.calledTwice, true);
+    });
+
+    it('returns the error of the retry, not the original one', async function () {
+      const cd = makeChromedriver();
+      cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+      cd.jwproxy.command.onSecondCall().rejects(new Error('no such element'));
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/element', 'POST', {}), /no such element/);
+    });
+
+    it('recovers an offline chromedriver on the first request after the backoff', async function () {
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'performance', 'Date']});
+      try {
+        const cd = makeChromedriver();
+        cd.restart.callsFake(async () => {
+          cd.state = Chromedriver.STATE_RESTARTING;
+          throw new Error('boom');
+        });
+        cd.start.rejects(new Error('boom'));
+        cd.jwproxy.command.callsFake(async () => {
+          if (cd.state !== Chromedriver.STATE_ONLINE) {
+            throw new Error('connect ECONNREFUSED 127.0.0.1:9515');
+          }
+          return 'cmd';
+        });
+        cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+        bindChromedriverProxy.bind(driver)(cd);
+
+        const failed = assert.rejects(async () => await driver.proxyCommand?.('/a', 'GET'), /closed/);
+        await clock.tickAsync(20000);
+        await failed;
+        assert.notEqual(cd.state, Chromedriver.STATE_ONLINE);
+
+        // still within the backoff: no new attempts
+        const startCalls = cd.start.callCount;
+        await assert.rejects(async () => await driver.proxyCommand?.('/a', 'GET'), /ECONNREFUSED/);
+        assert.equal(cd.start.callCount, startCalls);
+
+        cd.start.callsFake(cd.startSession);
+        await clock.tickAsync(11000);
+        assert.equal(await driver.proxyCommand?.('/a', 'GET'), 'cmd');
+        assert.equal(cd.start.callCount, startCalls + 1);
+      } finally {
+        clock.restore();
+      }
+    });
+
+    it('starts instead of restarting if a failed restart left the instance offline', async function () {
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'performance', 'Date']});
+      try {
+        const cd = makeChromedriver();
+        cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+        cd.restart.onFirstCall().callsFake(async () => {
+          cd.state = Chromedriver.STATE_RESTARTING;
+          throw new Error('no webview yet');
+        });
+        bindChromedriverProxy.bind(driver)(cd);
+        const promise = driver.proxyCommand?.('/a', 'GET');
+        await clock.tickAsync(5000);
+        assert.equal(await promise, 'cmd');
+        assert.equal(cd.restart.calledOnce, true);
+        assert.equal(cd.start.calledWith(cd.capabilities, false), true);
+      } finally {
+        clock.restore();
+      }
     });
   });
 
@@ -151,7 +225,7 @@ describe('Chromedriver auto restore', function () {
       });
       bindChromedriverProxy.bind(driver)(cd);
       const res = makeResponse();
-      await driver.proxyReqRes?.({}, res);
+      await driver.proxyReqRes?.({originalUrl: '/session/x/element', method: 'POST'}, res);
       assert.equal(cd.restart.calledOnce, true);
       assert.equal(cd.proxyReq.calledTwice, true);
       assert.equal(res.json.calledOnce, true);
@@ -194,7 +268,7 @@ describe('Chromedriver auto restore', function () {
       });
       bindChromedriverProxy.bind(driver)(cd);
       const res = makeResponse();
-      await driver.proxyReqRes?.({originalUrl: '/session/x/element/abc/click'}, res);
+      await driver.proxyReqRes?.({originalUrl: '/session/x/element/abc/text', method: 'GET'}, res);
       assert.equal(cd.restart.calledOnce, true);
       assert.equal(cd.proxyReq.calledOnce, true);
       assert.equal(res.status.firstCall.args[0], 404);
@@ -207,8 +281,44 @@ describe('Chromedriver auto restore', function () {
       });
       bindChromedriverProxy.bind(driver)(cd);
       const res = makeResponse();
-      await driver.proxyReqRes?.({originalUrl: '/session/x/element/active'}, res);
+      await driver.proxyReqRes?.({originalUrl: '/session/x/element/active', method: 'GET'}, res);
       assert.equal(cd.proxyReq.calledTwice, true);
+      assert.equal(res.status.firstCall.args[0], 200);
+    });
+
+    it('restores but does not replay requests that are not known to be safe', async function () {
+      const cd = makeChromedriver();
+      cd.proxyReq.callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody(LOST_MESSAGE));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({originalUrl: '/session/x/execute/sync', method: 'POST'}, res);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.proxyReq.calledOnce, true);
+      assert.equal(res.status.firstCall.args[0], 404);
+    });
+
+    it('returns the response of the retry, not the original one', async function () {
+      const cd = makeChromedriver();
+      cd.proxyReq.onFirstCall().callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody(LOST_MESSAGE));
+      });
+      cd.proxyReq.onSecondCall().callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody('no such element'));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({originalUrl: '/session/x/element', method: 'POST'}, res);
+      assert.deepEqual(res.json.firstCall.args[0], errorBody('no such element'));
+    });
+
+    it('recovers an offline chromedriver before proxying the next request', async function () {
+      const cd = makeChromedriver({state: Chromedriver.STATE_RESTARTING});
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({originalUrl: '/session/x/url', method: 'GET'}, res);
+      assert.equal(cd.start.calledOnce, true);
       assert.equal(res.status.firstCall.args[0], 200);
     });
 

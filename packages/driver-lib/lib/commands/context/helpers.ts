@@ -420,6 +420,7 @@ const CONNECTION_LOST_PATTERN =
   /not connected to DevTools|session deleted as the browser has closed the connection|chrome not reachable/i;
 // element ids do not survive a session restore, so retrying such commands is pointless
 const ELEMENT_BOUND_URL_PATTERN = /\/(?:element|shadow)\/(?!active(?:[/?]|$))[^/?]+/;
+const FIND_ELEMENTS_URL_PATTERN = /\/elements?$/;
 
 /**
  * Restores the Chromedriver session after it lost the DevTools connection (e.g. the app was restarted).
@@ -521,13 +522,38 @@ class ResponseRecorder {
 }
 
 /**
+ * Only commands known to have no side effects are replayed after a restore:
+ * reads and element lookups. The caller decides whether to retry anything else.
+ */
+function isSafeToReplay(url?: string, method?: string): boolean {
+  const path = (url ?? '').split('?')[0];
+  if (ELEMENT_BOUND_URL_PATTERN.test(path)) {
+    return false;
+  }
+  const verb = (method ?? '').toUpperCase();
+  return verb === 'GET' || (verb === 'POST' && FIND_ELEMENTS_URL_PATTERN.test(path));
+}
+
+/**
+ * A previous restore might have timed out and left Chromedriver offline (or a restore might be in progress).
+ * Try to bring it back before sending the next command to it.
+ */
+async function recoverIfOffline(this: AndroidDriver, cd: Chromedriver): Promise<void> {
+  if (cd.state === Chromedriver.STATE_RESTARTING) {
+    await restoreChromedriver.bind(this)(cd, cd.jwproxy.sessionId);
+  }
+}
+
+/**
  * Binds the driver proxy handlers to the given Chromedriver. If a proxied command fails
- * because Chromedriver lost the DevTools connection, the session is restored and the command
- * is retried once (unless it targets an element, whose id would not survive the restore).
+ * because Chromedriver lost the DevTools connection, the session is restored. Commands that are safe
+ * to repeat are then retried once, and the outcome of the retry is returned to the caller.
+ * The failure of any other command is returned as is, so the caller can decide whether to repeat it.
  */
 export function bindChromedriverProxy(this: AndroidDriver, cd: Chromedriver): void {
   this.chromedriver = cd;
   this.proxyReqRes = async (req: any, res: any) => {
+    await recoverIfOffline.bind(this)(cd);
     const sessionId = cd.jwproxy.sessionId;
     const attempt = async () => {
       const recorder = new ResponseRecorder();
@@ -536,13 +562,14 @@ export function bindChromedriverProxy(this: AndroidDriver, cd: Chromedriver): vo
     };
     let recorder = await attempt();
     if (recorder.isConnectionLost() && (await restoreChromedriver.bind(this)(cd, sessionId))) {
-      if (!ELEMENT_BOUND_URL_PATTERN.test(String(req.originalUrl ?? ''))) {
+      if (isSafeToReplay(req.originalUrl, req.method)) {
         recorder = await attempt();
       }
     }
     recorder.replay(res);
   };
   this.proxyCommand = (async (...args: Parameters<Chromedriver['jwproxy']['command']>) => {
+    await recoverIfOffline.bind(this)(cd);
     const sessionId = cd.jwproxy.sessionId;
     try {
       return await cd.jwproxy.command(...args);
@@ -550,7 +577,7 @@ export function bindChromedriverProxy(this: AndroidDriver, cd: Chromedriver): vo
       if (
         !CONNECTION_LOST_PATTERN.test((err as Error).message) ||
         !(await restoreChromedriver.bind(this)(cd, sessionId)) ||
-        ELEMENT_BOUND_URL_PATTERN.test(String(args[0]))
+        !isSafeToReplay(args[0], args[1])
       ) {
         throw err;
       }
