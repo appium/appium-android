@@ -75,6 +75,8 @@ public class VideoStreamSession extends StreamingSession {
     // Never reset across restartVideoEncoder(): a rotation-driven swap looks to the client
     // like a real codec reconfiguration - a fresh CONFIG frame, but a continuous sequence.
     private final AtomicLong videoSequence = new AtomicLong(0);
+    // Last video PTS sent; keeps PTS monotonic when a repeated frame races a real one.
+    private volatile long lastVideoPtsUs = Long.MIN_VALUE;
     private boolean isPortraitOrientation;
     private int currentWidth;
     private int currentHeight;
@@ -389,8 +391,11 @@ public class VideoStreamSession extends StreamingSession {
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                         flags |= Frame.FLAG_EOS;
                     }
+                    long ptsUs = Math.max(toSessionRelativeUs(info.presentationTimeUs),
+                            lastVideoPtsUs == Long.MIN_VALUE ? Long.MIN_VALUE : lastVideoPtsUs + 1);
+                    lastVideoPtsUs = ptsUs;
                     queue.offer(new Frame(Frame.Track.VIDEO, flags, videoSequence.getAndIncrement(),
-                            toSessionRelativeUs(info.presentationTimeUs), payload));
+                            ptsUs, payload));
                 }
                 encoder.releaseOutputBuffer(status, false);
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
