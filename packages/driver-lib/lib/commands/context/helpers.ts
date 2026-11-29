@@ -416,11 +416,19 @@ const CHROMEDRIVER_RESTORE_TIMEOUT_MS = 15000;
 const CHROMEDRIVER_RESTORE_INTERVAL_MS = 1000;
 // do not try to restore again right after a failed restore
 const CHROMEDRIVER_RESTORE_BACKOFF_MS = 10000;
+// Chromedriver reports a bare "invalid session id" once it has dropped the broken session
 const CONNECTION_LOST_PATTERN =
-  /not connected to DevTools|session deleted as the browser has closed the connection|chrome not reachable/i;
+  /not connected to DevTools|session deleted as the browser has closed the connection|chrome not reachable|invalid session id/i;
 // element ids do not survive a session restore, so retrying such commands is pointless
 const ELEMENT_BOUND_URL_PATTERN = /\/(?:element|shadow)\/(?!active(?:[/?]|$))[^/?]+/;
 const FIND_ELEMENTS_URL_PATTERN = /\/elements?$/;
+
+interface RestoreState {
+  task?: Promise<boolean>;
+  failedAt?: number;
+}
+// the restore progress and the backoff are tracked per Chromedriver instance (i.e. per context)
+const RESTORE_STATES = new WeakMap<Chromedriver, RestoreState>();
 
 /**
  * Restores the Chromedriver session after it lost the DevTools connection (e.g. the app was restarted).
@@ -439,17 +447,23 @@ async function restoreChromedriver(
   if (this.chromedriver !== cd) {
     return false;
   }
-  if (this._chromedriverRestoreTask) {
-    return await this._chromedriverRestoreTask;
+  let state = RESTORE_STATES.get(cd);
+  if (!state) {
+    state = {};
+    RESTORE_STATES.set(cd, state);
+  }
+  if (state.task) {
+    return await state.task;
   }
   // a concurrent command has already restored the session this command was sent to
   if (cd.state === Chromedriver.STATE_ONLINE && cd.jwproxy.sessionId !== failedSessionId) {
     return true;
   }
-  if (Date.now() - (this._chromedriverRestoreFailedAt ?? -Infinity) < CHROMEDRIVER_RESTORE_BACKOFF_MS) {
+  if (Date.now() - (state.failedAt ?? -Infinity) < CHROMEDRIVER_RESTORE_BACKOFF_MS) {
     return false;
   }
-  const task = (this._chromedriverRestoreTask = (async () => {
+  const restoreState = state;
+  const task = (restoreState.task = (async () => {
     try {
       await waitForCondition(
         async () => {
@@ -467,19 +481,19 @@ async function restoreChromedriver(
         },
         {waitMs: CHROMEDRIVER_RESTORE_TIMEOUT_MS, intervalMs: CHROMEDRIVER_RESTORE_INTERVAL_MS},
       );
-      this._chromedriverRestoreFailedAt = undefined;
+      restoreState.failedAt = undefined;
       return true;
     } catch {
       this.log.warn(`Could not restore Chromedriver within ${CHROMEDRIVER_RESTORE_TIMEOUT_MS}ms`);
-      this._chromedriverRestoreFailedAt = Date.now();
+      restoreState.failedAt = Date.now();
       return false;
     }
   })());
   try {
     return await task;
   } finally {
-    if (this._chromedriverRestoreTask === task) {
-      this._chromedriverRestoreTask = undefined;
+    if (restoreState.task === task) {
+      restoreState.task = undefined;
     }
   }
 }
@@ -506,7 +520,9 @@ class ResponseRecorder {
 
   isConnectionLost(): boolean {
     const body = this.calls.find(([method]) => method === 'json')?.[1][0] as any;
-    return Boolean(body?.value?.error) && CONNECTION_LOST_PATTERN.test(String(body.value.message ?? ''));
+    return (
+      Boolean(body?.value?.error) && CONNECTION_LOST_PATTERN.test(`${body.value.error}: ${body.value.message ?? ''}`)
+    );
   }
 
   replay(res: any): void {
@@ -526,7 +542,7 @@ class ResponseRecorder {
  * reads and element lookups. The caller decides whether to retry anything else.
  */
 function isSafeToReplay(url?: string, method?: string): boolean {
-  const path = (url ?? '').split('?')[0];
+  const path = (url ?? '').split('?')[0].replace(/\/+$/, '');
   if (ELEMENT_BOUND_URL_PATTERN.test(path)) {
     return false;
   }
