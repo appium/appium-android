@@ -6,6 +6,7 @@ import type {KeyboardState} from './types.js';
 
 const KEYCODE_ESC = 111;
 const KEYCODE_BACK = 4;
+const KEYCODES = [KEYCODE_BACK, KEYCODE_ESC];
 
 /**
  * Hides software keyboard if it is visible.
@@ -22,13 +23,14 @@ export async function hideKeyboard(this: ADB, timeoutMs: number = 1000): Promise
     log.info('Keyboard has no UI; no closing necessary');
     return false;
   }
-  // BACK is consumed by the visible IME; ESC reaches the app (Chrome 138+ navigates back), so it is a fallback.
-  // The state is refreshed while polling, so a stale "shown" flag cannot trigger a second key.
-  for (const keyCode of [KEYCODE_BACK, KEYCODE_ESC]) {
+  // BACK is consumed by the visible IME; ESC reaches the app (Chrome 138+ navigates back),
+  // so it is only sent after BACK was sent and the keyboard is still shown.
+  let nextKeyIdx = 0;
+  for (let attempt = 0; attempt <= KEYCODES.length; attempt++) {
     if (canCloseKeyboard) {
-      await this.keyevent(keyCode);
+      await this.keyevent(KEYCODES[nextKeyIdx++]);
     } else {
-      log.debug(`The keyboard input view is not shown; not sending keycode ${keyCode}`);
+      log.debug(`The keyboard input view is not shown; not sending keycode ${KEYCODES[nextKeyIdx]}`);
     }
     try {
       return await waitForCondition(
@@ -42,6 +44,9 @@ export async function hideKeyboard(this: ADB, timeoutMs: number = 1000): Promise
       if (!ConditionUnmetError.is(e)) {
         throw e;
       }
+    }
+    if (nextKeyIdx >= KEYCODES.length) {
+      break;
     }
   }
   throw new Error(`The software keyboard cannot be hidden`);

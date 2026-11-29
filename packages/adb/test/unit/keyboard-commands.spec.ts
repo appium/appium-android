@@ -63,4 +63,16 @@ describe('hideKeyboard', function () {
     await assert.rejects(adb.hideKeyboard(1), /adb failure/);
     assert.deepEqual(keyevent.args, [[KEYCODE_BACK]]);
   });
+
+  it('does not send ESC first if the input view appears while polling', async function () {
+    let calls = 0;
+    isSoftKeyboardPresent.callsFake(async () => {
+      if (keyevent.called) {
+        return HIDDEN;
+      }
+      return calls++ === 0 ? STALE : SHOWN;
+    });
+    assert.equal(await adb.hideKeyboard(1), true);
+    assert.deepEqual(keyevent.args, [[KEYCODE_BACK]]);
+  });
 });
