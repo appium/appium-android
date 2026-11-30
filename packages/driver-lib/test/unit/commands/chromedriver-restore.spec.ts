@@ -14,6 +14,10 @@ function errorBody(message: string, error = 'invalid session id') {
   return {value: {error, message}};
 }
 
+function w3cError(message: string, error: string) {
+  return Object.assign(new Error(message), {error});
+}
+
 function makeResponse() {
   const res: any = {};
   res.setHeader = sinon.stub().returns(res);
@@ -178,10 +182,28 @@ describe('Chromedriver auto restore', function () {
 
     it('restores on a bare invalid session id error', async function () {
       const cd = makeChromedriver();
-      cd.jwproxy.command.onFirstCall().rejects(new Error('invalid session id'));
+      cd.jwproxy.command.onFirstCall().rejects(w3cError('invalid session id', 'invalid session id'));
       bindChromedriverProxy.bind(driver)(cd);
       assert.equal(await driver.proxyCommand?.('/a', 'GET'), 'cmd');
       assert.equal(cd.restart.calledOnce, true);
+    });
+
+    it('does not restore on a script error that mentions an invalid session id', async function () {
+      const cd = makeChromedriver();
+      const scriptError = w3cError('javascript error: invalid session id in application data', 'javascript error');
+      cd.jwproxy.command.rejects(scriptError);
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/execute/sync', 'POST', {}), scriptError);
+      assert.equal(cd.restart.called, false);
+    });
+
+    it('does not restore on a script error that mentions a lost connection', async function () {
+      const cd = makeChromedriver();
+      const scriptError = w3cError('javascript error: not connected to DevTools', 'javascript error');
+      cd.jwproxy.command.rejects(scriptError);
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/execute/sync', 'POST', {}), scriptError);
+      assert.equal(cd.restart.called, false);
     });
 
     it('replays element lookups with a trailing slash', async function () {
@@ -388,6 +410,21 @@ describe('Chromedriver auto restore', function () {
       assert.equal(res.status.firstCall.args[0], 200);
     });
 
+    it('does not restore on a script error response that mentions an invalid session id', async function () {
+      const cd = makeChromedriver();
+      const body = errorBody('javascript error: invalid session id in application data', 'javascript error');
+      cd.proxyReq.callsFake(async (_req: any, res: any) => {
+        res.status(500).json(body);
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const res = makeResponse();
+      await driver.proxyReqRes?.({originalUrl: '/session/x/execute/async', method: 'POST'}, res);
+      assert.equal(cd.restart.called, false);
+      assert.equal(cd.proxyReq.calledOnce, true);
+      assert.equal(res.status.firstCall.args[0], 500);
+      assert.deepEqual(res.json.firstCall.args[0], body);
+    });
+
     it('does not restore on unrelated error responses', async function () {
       const cd = makeChromedriver();
       cd.proxyReq.callsFake(async (_req: any, res: any) => {
@@ -398,6 +435,22 @@ describe('Chromedriver auto restore', function () {
       await driver.proxyReqRes?.({}, res);
       assert.equal(cd.restart.called, false);
       assert.equal(res.status.firstCall.args[0], 404);
+    });
+  });
+
+  describe('execute', function () {
+    it('restores the session on a lost connection without replaying the script', async function () {
+      driver.curContext = 'WEBVIEW_foo';
+      const cd = makeChromedriver();
+      cd.jwproxy.command.onFirstCall().rejects(new Error(LOST_MESSAGE));
+      cd.jwproxy.command.onSecondCall().resolves('title');
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.execute('return document.title'), /closed/);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.jwproxy.command.calledOnce, true);
+      // an explicitly issued second script succeeds
+      assert.equal(await driver.execute('return document.title'), 'title');
+      assert.equal(cd.restart.calledOnce, true);
     });
   });
 });

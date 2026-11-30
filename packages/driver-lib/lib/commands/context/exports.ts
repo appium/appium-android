@@ -19,6 +19,7 @@ import {
   dismissChromeWelcome,
   getWebViewsMapping,
   parseWebviewNames,
+  proxyChromedriverCommand,
   setupExistingChromedriver,
   setupNewChromedriver,
   shouldDismissChromeWelcome,
@@ -221,8 +222,7 @@ export async function getWindowHandle(this: AndroidDriver): Promise<string> {
     return DEFAULT_NATIVE_WINDOW_HANDLE;
   }
 
-  const chromedriver = this.chromedriver as Chromedriver;
-  return (await chromedriver.jwproxy.command('/window/handle', 'GET')) as string;
+  return (await proxyChromedriverCommand.bind(this)('/window/handle', 'GET')) as string;
 }
 
 /**
@@ -235,8 +235,7 @@ export async function getWindowHandles(this: AndroidDriver): Promise<string[]> {
     return [DEFAULT_NATIVE_WINDOW_HANDLE];
   }
 
-  const chromedriver = this.chromedriver as Chromedriver;
-  return (await chromedriver.jwproxy.command('/window/handles', 'GET')) as string[];
+  return (await proxyChromedriverCommand.bind(this)('/window/handles', 'GET')) as string[];
 }
 
 /**
@@ -249,8 +248,7 @@ export async function setWindow(this: AndroidDriver, handle: string): Promise<vo
     return;
   }
 
-  const chromedriver = this.chromedriver as Chromedriver;
-  await chromedriver.jwproxy.command('/window', 'POST', {handle});
+  await proxyChromedriverCommand.bind(this)('/window', 'POST', {handle});
 }
 
 /**

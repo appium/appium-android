@@ -61,7 +61,7 @@ import {
   setWindow,
   notifyBiDiContextChange,
 } from './commands/context/exports.js';
-import {CHROME_BROWSER_PACKAGE_ACTIVITY} from './commands/context/helpers.js';
+import {CHROME_BROWSER_PACKAGE_ACTIVITY, proxyChromedriverCommand} from './commands/context/helpers.js';
 import {getDeviceInfoFromCaps, createADB, getLaunchInfo, initDevice} from './commands/device/common.js';
 import {
   fingerprint,
@@ -371,7 +371,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
   override async getLogTypes(): Promise<string[]> {
     const nativeLogTypes = await super.getLogTypes();
     if (this.isWebContext() && this.chromedriver) {
-      const webLogTypes = (await this.chromedriver.jwproxy.command('/log/types', 'GET')) as string[];
+      const webLogTypes = (await proxyChromedriverCommand.bind(this)('/log/types', 'GET')) as string[];
       return [...nativeLogTypes, ...webLogTypes];
     }
     return nativeLogTypes;
@@ -379,7 +379,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
 
   override async getLog(logType: string): Promise<any> {
     if (this.isWebContext() && this.chromedriver && !Object.keys(this.supportedLogTypes).includes(logType)) {
-      return await this.chromedriver.jwproxy.command('/log', 'POST', {type: logType});
+      return await proxyChromedriverCommand.bind(this)('/log', 'POST', {type: logType});
     }
     return await super.getLog(logType);
   }
