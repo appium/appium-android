@@ -419,16 +419,20 @@ const CHROMEDRIVER_RESTORE_INTERVAL_MS = 1000;
 const CHROMEDRIVER_RESTORE_BACKOFF_MS = 10000;
 const CONNECTION_LOST_PATTERN =
   /not connected to DevTools|session deleted as the browser has closed the connection|chrome not reachable/i;
-// Chromedriver reports a bare "invalid session id" error once it has dropped the broken session
+// Chromedriver reports "invalid session id" once it has dropped the broken session
 const INVALID_SESSION_ERROR_CODE = 'invalid session id';
-// errors thrown by the page's own scripts say nothing about the connection state
-const SCRIPT_ERROR_CODE = 'javascript error';
+// ...and a generic "unknown error" with a descriptive message while the DevTools connection is just lost
+const UNKNOWN_ERROR_CODE = 'unknown error';
 
+/**
+ * Only these error codes can signal a lost connection. The message is not checked for any other code,
+ * since it might quote user input (e.g. a selector or a script error).
+ */
 function isConnectionLost(errorCode: unknown, message?: string): boolean {
   if (errorCode === INVALID_SESSION_ERROR_CODE) {
     return true;
   }
-  return errorCode !== SCRIPT_ERROR_CODE && CONNECTION_LOST_PATTERN.test(message ?? '');
+  return errorCode === UNKNOWN_ERROR_CODE && CONNECTION_LOST_PATTERN.test(message ?? '');
 }
 // element ids do not survive a session restore, so retrying such commands is pointless
 const ELEMENT_BOUND_URL_PATTERN = /\/(?:element|shadow)\/(?!active(?:[/?]|$))[^/?]+/;
@@ -530,6 +534,11 @@ class ResponseRecorder {
   }
 
   isConnectionLost(): boolean {
+    // a successful response is application data, even if it looks like an error
+    const status = Number(this.calls.find(([method]) => method === 'status')?.[1][0]);
+    if (!(status >= 400)) {
+      return false;
+    }
     const body = this.calls.find(([method]) => method === 'json')?.[1][0] as any;
     return Boolean(body?.value?.error) && isConnectionLost(body.value.error, body.value.message);
   }
