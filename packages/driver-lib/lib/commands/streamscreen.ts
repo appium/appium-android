@@ -85,6 +85,7 @@ const ADB_SCREEN_STREAMING_FEATURE = 'adb_screen_streaming';
  * @param logPipelineDetails Whether to log GStreamer pipeline events into the standard log output.
  * Might be useful for debugging purposes.
  * @throws {Error} If streaming requirements are not met, ports are busy, or streaming fails to start.
+ * @deprecated Requires GStreamer on the host. Use `mobile: startMediaStream` (MediaProjection-based) instead.
  */
 export async function mobileStartScreenStreaming(
   this: AndroidDriver,
@@ -243,6 +244,8 @@ export async function mobileStartScreenStreaming(
  * - The device screen recording process
  *
  * If no streaming session is active, this method returns without error.
+ *
+ * @deprecated Use `mobile: stopMediaStream` (MediaProjection-based) instead.
  */
 export async function mobileStopScreenStreaming(this: AndroidDriver): Promise<void> {
   if (!this._screenStreamingProps) {

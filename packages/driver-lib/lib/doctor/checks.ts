@@ -203,8 +203,9 @@ export class OptionalGstreamerCheck implements IDoctorCheck {
 
   async fix(): Promise<string> {
     return (
-      `${`${console.styleText('bold', this.GSTREAMER_BINARY)} and ${console.styleText('bold', this.GST_INSPECT_BINARY)}`} are used to stream the screen of the device under test. ` +
-      `Please read ${GSTREAMER_INSTALL_LINK}.`
+      `${`${console.styleText('bold', this.GSTREAMER_BINARY)} and ${console.styleText('bold', this.GST_INSPECT_BINARY)}`} are only used by the deprecated 'mobile: startScreenStreaming' extension. ` +
+      `Prefer 'mobile: startMediaStream', which does not need GStreamer. ` +
+      `If you still need the legacy extension, please read ${GSTREAMER_INSTALL_LINK}.`
     );
   }
 

@@ -16,6 +16,8 @@ const INTENT_PARAMS = [
 
 const LOGS_BROADCAST_DEPRECATION_INFO = `Use the BiDi 'log.entryAdded' event (requires the 'webSocketUrl' capability) to receive logs instead.`;
 
+const SCREEN_STREAMING_DEPRECATION_INFO = `Use 'mobile: startMediaStream' and 'mobile: stopMediaStream' (MediaProjection-based, no GStreamer required) instead.`;
+
 export const executeMethodMap = {
   'mobile: shell': {
     command: 'mobileShell',
@@ -74,6 +76,8 @@ export const executeMethodMap = {
 
   'mobile: startScreenStreaming': {
     command: 'mobileStartScreenStreaming',
+    deprecated: true,
+    info: SCREEN_STREAMING_DEPRECATION_INFO,
     params: {
       optional: [
         'width',
@@ -91,6 +95,8 @@ export const executeMethodMap = {
   },
   'mobile: stopScreenStreaming': {
     command: 'mobileStopScreenStreaming',
+    deprecated: true,
+    info: SCREEN_STREAMING_DEPRECATION_INFO,
   },
 
   'mobile: getNotifications': {
