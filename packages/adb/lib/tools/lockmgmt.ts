@@ -1,5 +1,5 @@
 import {util} from '@appium/support';
-import {sleep, waitForCondition} from 'asyncbox';
+import {waitForCondition} from 'asyncbox';
 
 import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
@@ -8,8 +8,7 @@ const CREDENTIAL_CANNOT_BE_NULL_OR_EMPTY_ERROR = `Credential can't be null or em
 const CREDENTIAL_DID_NOT_MATCH_ERROR = `didn't match`;
 const SUPPORTED_LOCK_CREDENTIAL_TYPES = ['password', 'pin', 'pattern'];
 const KEYCODE_POWER = 26;
-const KEYCODE_WAKEUP = 224; // works over API Level 20
-const HIDE_KEYBOARD_WAIT_TIME = 100;
+const KEYCODE_WAKEUP = 224;
 
 /**
  * Check whether the device supports lock settings management with `locksettings`
@@ -209,25 +208,7 @@ export async function dismissKeyguard(this: ADB): Promise<void> {
   // Just screen on if the screen defaults off
   await this.cycleWakeUp();
 
-  if ((await this.getApiLevel()) > 21) {
-    await this.shell(['wm', 'dismiss-keyguard']);
-    return;
-  }
-
-  const stdout = await this.shell(['dumpsys', 'window']);
-  if (!isCurrentFocusOnKeyguard(stdout)) {
-    log.debug('The keyguard seems to be inactive');
-    return;
-  }
-
-  log.debug('Swiping up to dismiss the keyguard');
-  if (await this.hideKeyboard()) {
-    await sleep(HIDE_KEYBOARD_WAIT_TIME);
-  }
-  log.debug('Dismissing notifications from the unlock view');
-  await this.shell(['service', 'call', 'notification', '1']);
-  await this.back();
-  await swipeUp.bind(this)(stdout);
+  await this.shell(['wm', 'dismiss-keyguard']);
 }
 
 /**
@@ -328,26 +309,6 @@ function buildCommand(verb: string, oldCredential: string | null = null, ...args
     cmd.push(...args.map((arg) => `${arg}`));
   }
   return cmd;
-}
-
-/**
- * Performs swipe up gesture on the screen
- *
- * @param windowDumpsys The output of `adb shell dumpsys window` command
- * @throws {Error} If the display size cannot be retrieved
- */
-async function swipeUp(this: ADB, windowDumpsys: string): Promise<void> {
-  const dimensionsMatch = /init=(\d+)x(\d+)/.exec(windowDumpsys);
-  if (!dimensionsMatch) {
-    throw new Error('Cannot retrieve the display size');
-  }
-  const displayWidth = parseInt(dimensionsMatch[1], 10);
-  const displayHeight = parseInt(dimensionsMatch[2], 10);
-  const x0 = displayWidth / 2;
-  const y0 = (displayHeight / 5) * 4;
-  const x1 = x0;
-  const y1 = displayHeight / 5;
-  await this.shell(['input', 'touchscreen', 'swipe', ...[x0, y0, x1, y1].map((c) => `${Math.trunc(c)}`)]);
 }
 
 /**

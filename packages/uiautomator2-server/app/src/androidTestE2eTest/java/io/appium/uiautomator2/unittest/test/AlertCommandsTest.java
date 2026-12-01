@@ -16,7 +16,6 @@
 
 package io.appium.uiautomator2.unittest.test;
 
-import android.os.Build;
 
 import org.junit.Test;
 
@@ -56,10 +55,6 @@ public class AlertCommandsTest extends BaseTest {
 
     @Test
     public void verifyDismissingAnAlertWithButton() {
-        if (Build.VERSION.SDK_INT < 23) {
-            return;
-        }
-
         setupView();
 
         Response response = findElement(By.accessibilityId("OK Cancel dialog with a long message"));

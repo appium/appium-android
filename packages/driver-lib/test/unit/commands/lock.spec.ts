@@ -207,9 +207,8 @@ describe('Lock', function () {
     });
   });
   describe('fingerprintUnlock', function () {
-    it('should be able to unlock device via fingerprint if API level >= 23', async function (t) {
+    it('should be able to unlock device via fingerprint', async function (t) {
       const caps = {unlockKey: '123'} as AndroidDriverCaps;
-      sandbox.stub(driver.adb, 'getApiLevel').resolves(23);
       sandbox.stub(driver.adb, 'fingerprint').withArgs(caps.unlockKey).onFirstCall();
       const sleepStub = sandbox.stub();
       t.mock.module('asyncbox', {namedExports: {...asyncbox, sleep: sleepStub}});
@@ -234,9 +233,8 @@ describe('Lock', function () {
     afterEach(function () {
       sandbox.verifyAndRestore();
     });
-    it('should be able to unlock device using pin (API level >= 21)', async function (t) {
+    it('should be able to unlock device using pin', async function (t) {
       sandbox.stub(driver.adb, 'dismissKeyguard').onFirstCall();
-      sandbox.stub(driver.adb, 'getApiLevel').resolves(21);
       sandbox
         .stub(driver, 'findElOrEls')
         .withArgs('id', 'com.android.systemui:id/digit_text', true as any)
@@ -377,23 +375,10 @@ describe('Lock', function () {
         .resolves(size);
       sandbox.stub(driver, 'performActions').resolves();
     });
-    it('should be able to unlock device using pattern (API level >= 21)', async function (t) {
-      sandbox.stub(driver.adb, 'getApiLevel').resolves(21);
+    it('should be able to unlock device using pattern', async function (t) {
       sandbox
         .stub(driver, 'findElOrEls')
         .withArgs('id', 'com.android.systemui:id/lockPatternView', false)
-        .resolves(el as any);
-      const sleepStub = sandbox.stub();
-      t.mock.module('asyncbox', {namedExports: {...asyncbox, sleep: sleepStub}});
-      const {patternUnlock} = await importFresh(HELPERS_PATH);
-      await patternUnlock.bind(driver)(caps);
-      assert.strictEqual(sleepStub.calledWith(UNLOCK_WAIT_TIME), true);
-    });
-    it('should be able to unlock device using pattern (API level < 21)', async function (t) {
-      sandbox.stub(driver.adb, 'getApiLevel').resolves(20);
-      sandbox
-        .stub(driver, 'findElOrEls')
-        .withArgs('id', 'com.android.keyguard:id/lockPatternView', false)
         .resolves(el as any);
       const sleepStub = sandbox.stub();
       t.mock.module('asyncbox', {namedExports: {...asyncbox, sleep: sleepStub}});

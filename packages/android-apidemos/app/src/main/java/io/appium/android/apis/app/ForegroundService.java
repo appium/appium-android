@@ -23,7 +23,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -184,11 +183,9 @@ public class ForegroundService extends Service {
         if (ACTION_FOREGROUND_WAKELOCK.equals(intent.getAction())
                 || ACTION_BACKGROUND_WAKELOCK.equals(intent.getAction())) {
             if (mWakeLock == null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    mWakeLock = getSystemService(PowerManager.class).newWakeLock(
-                            PowerManager.PARTIAL_WAKE_LOCK, "wake-service");
-                    mWakeLock.acquire();
-                }
+                mWakeLock = getSystemService(PowerManager.class).newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK, "wake-service");
+                mWakeLock.acquire();
             } else {
                 releaseWakeLock();
             }

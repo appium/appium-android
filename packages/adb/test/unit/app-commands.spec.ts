@@ -255,7 +255,7 @@ package:com.android.chrome`;
 
   describe('dumpWindows', function () {
     it('should call shell with correct args', async function () {
-      mocks.adb.expects('getApiLevel').once().returns(25);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb.expects('shell').once().withExactArgs(['dumpsys', 'window', 'windows']).returns('Window information');
       const result = await adb.dumpWindows();
       assert.strictEqual(result, 'Window information');
@@ -268,7 +268,7 @@ package:com.android.chrome`;
       // Format should be: ActivityRecord{... package/activity ...}
       // APIDEMOS_ACTIVITY_SHORT is '.ApiDemos', so we use package/.ApiDemos
       const mockOutput = `mFocusedApp=AppWindowToken{abc123 token=Token{def456 ActivityRecord{ghi789 u0 ${APIDEMOS_PKG}/${APIDEMOS_ACTIVITY_SHORT} t181}}}`;
-      mocks.adb.expects('getApiLevel').once().returns(25);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb.expects('shell').once().withExactArgs(['dumpsys', 'window', 'windows']).returns(mockOutput);
       const result = await adb.getFocusedPackageAndActivity();
       assert.strictEqual(result.appPackage, APIDEMOS_PKG);
@@ -432,10 +432,6 @@ package:com.android.chrome`;
       }
     });
 
-    it('should use start', function () {
-      const cmd = buildStartCmd(startOptions, 20);
-      assert.strictEqual(cmd[1], 'start');
-    });
     it('should use start-activity', function () {
       const cmd = buildStartCmd(startOptions, 26);
       assert.strictEqual(cmd[1], 'start-activity');
@@ -446,38 +442,38 @@ package:com.android.chrome`;
           pkg: 'com.package',
           activity: 'com.package/.activity',
         },
-        20,
+        26,
       );
       assert.strictEqual(cmd.includes('com.package/.activity'), true);
     });
     it('should include package name', function () {
-      const cmd = buildStartCmd(startOptions, 20);
+      const cmd = buildStartCmd(startOptions, 26);
       assert.strictEqual(cmd.includes(`${startOptions.pkg}/${startOptions.activity}`), true);
     });
     it('should parse optionalIntentArguments with single key', function () {
-      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key'}, 20);
+      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key'}, 26);
       assert.strictEqual(cmd[cmd.length - 2], '-d');
       assert.strictEqual(cmd[cmd.length - 1], 'key');
     });
     it('should parse optionalIntentArguments with single key/value pair', function () {
-      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key value'}, 20);
+      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key value'}, 26);
       assert.strictEqual(cmd[cmd.length - 3], '-d');
       assert.strictEqual(cmd[cmd.length - 2], 'key');
       assert.strictEqual(cmd[cmd.length - 1], 'value');
     });
     it('should parse optionalIntentArguments with single key/value pair with spaces', function () {
-      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key value value2'}, 20);
+      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key value value2'}, 26);
       assert.deepEqual(cmd.slice(-4), ['-d', 'key', 'value', 'value2']);
     });
     it('should parse optionalIntentArguments with multiple keys', function () {
-      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key1 -e key2'}, 20);
+      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key1 -e key2'}, 26);
       assert.strictEqual(cmd[cmd.length - 4], '-d');
       assert.strictEqual(cmd[cmd.length - 3], 'key1');
       assert.strictEqual(cmd[cmd.length - 2], '-e');
       assert.strictEqual(cmd[cmd.length - 1], 'key2');
     });
     it('should parse optionalIntentArguments with multiple key/value pairs', function () {
-      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key1 value1 -e key2 value2'}, 20);
+      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: '-d key1 value1 -e key2 value2'}, 26);
       assert.strictEqual(cmd[cmd.length - 6], '-d');
       assert.strictEqual(cmd[cmd.length - 5], 'key1');
       assert.strictEqual(cmd[cmd.length - 4], 'value1');
@@ -487,7 +483,7 @@ package:com.android.chrome`;
     });
     it('should parse optionalIntentArguments with hyphens', function () {
       const arg = 'http://some-url-with-hyphens.com/';
-      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: `-d ${arg}`}, 20);
+      const cmd = buildStartCmd({...startOptions, optionalIntentArguments: `-d ${arg}`}, 26);
       assert.strictEqual(cmd[cmd.length - 2], '-d');
       assert.strictEqual(cmd[cmd.length - 1], arg);
     });
@@ -499,7 +495,7 @@ package:com.android.chrome`;
           ...startOptions,
           optionalIntentArguments: `-d ${arg1} -e key ${arg2}`,
         },
-        20,
+        26,
       );
       assert.strictEqual(cmd[cmd.length - 5], '-d');
       assert.strictEqual(cmd[cmd.length - 4], arg1);
@@ -508,11 +504,11 @@ package:com.android.chrome`;
       assert.strictEqual(cmd[cmd.length - 1], arg2);
     });
     it('should have -S option when stopApp is set', function () {
-      const cmd = buildStartCmd({...startOptions, stopApp: true}, 20);
+      const cmd = buildStartCmd({...startOptions, stopApp: true}, 26);
       assert.strictEqual(cmd[cmd.length - 1], '-S');
     });
     it('should not have -S option when stopApp is not set', function () {
-      const cmd = buildStartCmd({...startOptions, stopApp: false}, 20);
+      const cmd = buildStartCmd({...startOptions, stopApp: false}, 26);
       assert.notStrictEqual(cmd[cmd.length - 1], '-S');
     });
   });

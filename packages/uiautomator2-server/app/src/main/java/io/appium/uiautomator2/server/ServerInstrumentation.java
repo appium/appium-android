@@ -20,7 +20,6 @@ import android.app.UiAutomation;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -280,7 +279,7 @@ public class ServerInstrumentation {
     private void setAccessibilityServiceState() {
         String disableSuppressAccessibilityService = InstrumentationRegistry.getArguments()
                 .getString("DISABLE_SUPPRESS_ACCESSIBILITY_SERVICES");
-        if (disableSuppressAccessibilityService == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+        if (disableSuppressAccessibilityService == null) {
             return;
         }
 

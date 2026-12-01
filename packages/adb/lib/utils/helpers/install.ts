@@ -1,7 +1,5 @@
 import {util} from '@appium/support';
 
-import {log} from '../../logger.js';
-
 export interface BuildInstallArgsOptions {
   replace?: boolean;
   allowTestPackages?: boolean;
@@ -13,11 +11,11 @@ export interface BuildInstallArgsOptions {
 /**
  * Builds command-line arguments for `adb install`.
  *
- * @param apiLevel - Android API level of the target device
+ * @param _apiLevel - Unused. Kept for backward compatibility
  * @param options - Install options mapped to adb flags
  * @returns A list of install flags
  */
-export function buildInstallArgs(apiLevel: number, options: BuildInstallArgsOptions = {}): string[] {
+export function buildInstallArgs(_apiLevel: number, options: BuildInstallArgsOptions = {}): string[] {
   const result: string[] = [];
 
   if (!util.hasValue(options.replace) || options.replace) {
@@ -30,15 +28,7 @@ export function buildInstallArgs(apiLevel: number, options: BuildInstallArgsOpti
     result.push('-s');
   }
   if (options.grantPermissions) {
-    if (apiLevel < 23) {
-      log.debug(
-        `Skipping permissions grant option, since ` +
-          `the current API level ${apiLevel} does not support applications ` +
-          `permissions customization`,
-      );
-    } else {
-      result.push('-g');
-    }
+    result.push('-g');
   }
   if (options.partialInstall) {
     result.push('-p');

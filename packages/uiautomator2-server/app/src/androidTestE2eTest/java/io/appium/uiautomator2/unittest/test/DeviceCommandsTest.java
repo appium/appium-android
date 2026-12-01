@@ -554,15 +554,9 @@ public class DeviceCommandsTest extends BaseTest {
         startActivity(".view.Tabs5"); // Page with horizontally-scrollable tabs
         waitForElement(By.id("android:id/tabs"));
 
-        // On devices with Android API Level 23 and earlier, the tab labels are displayed
-        // in all-caps, whereas their actual text is rather like 'Tab 13', 'Tab 26', etc.
-        // The arguments of methods findElement() and scrollToText() are case-sensitive,
-        // therefore we need to use different sets of inputs for different target devices.
-        int apiLevel = Build.VERSION.SDK_INT;
-
-        String[] items = apiLevel < 24
-            ? new String[] { "Tab 13", "Tab 26", "Tab 5" }  // up to Android 6.0 Marshmallow
-            : new String[] { "TAB 13", "TAB 26", "TAB 5" }; // Android 7.0 Nougat and later
+        // Tab labels are displayed in all-caps on the supported Android versions,
+        // and the arguments of findElement() and scrollToText() are case-sensitive.
+        String[] items = new String[] { "TAB 13", "TAB 26", "TAB 5" };
 
         for (String item : items) {
             assertFalse(String.format(

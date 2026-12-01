@@ -164,7 +164,7 @@ $ adb shell pm grant io.appium.settings android.permission.CHANGE_CONFIGURATION
 $ adb shell am broadcast -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang ja --es country JP
 $ adb shell getprop persist.sys.locale # ja-JP
 $ adb shell am broadcast -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang zh --es country CN --es script Hans
-$ adb shell getprop persist.sys.locale # zh-Hans-CN for API level 21+
+$ adb shell getprop persist.sys.locale # zh-Hans-CN
 # When 'skip_locale_check' parameter is set appium settings application doesn't check that locale you are trying to set is a valid locale string, by default it validates the locale and throws error when invalid
 $ adb shell am broadcast -a io.appium.settings.locale -n io.appium.settings/.receivers.LocaleSettingReceiver --es lang xx --es country US --es skip_locale_check 1
 ```
@@ -567,16 +567,15 @@ $ adb shell pm grant io.appium.settings android.permission.CHANGE_CONFIGURATION
 ```shell
 $ adb shell pm grant io.appium.settings android.permission.ACCESS_FINE_LOCATION
 ```
-* To set location, the location mocking must be enabled. On Android 5 this requires enabling option
-`Allow mock locations` in Developer Settings. In later versions following command can be used:
+* To set location, the location mocking must be enabled. The following command can be used:
 ```shell
 $ adb shell appops set io.appium.settings android:mock_location allow
 ```
 
-* On Android 6.0+ you must enable the corresponding permissions for the app first. This can be
+* You must enable the corresponding permissions for the app first. This can be
 done in application settings, Permissions entry.
 
-* Switching mobile data on/off requires the phone to be rooted on Android 5.0+
+* Switching mobile data on/off requires the phone to be rooted
 ('su' binary is expected to be available on internal phone file system).
 Read [this](http://stackoverflow.com/questions/26539445/the-setmobiledataenabled-method-is-no-longer-callable-as-of-android-l-and-later)
 StackOverflow thread for more details.

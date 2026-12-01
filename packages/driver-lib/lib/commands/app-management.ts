@@ -311,8 +311,8 @@ export async function installApp(
  * @param useSdcard Set to true to install the app on sdcard instead of the device memory.
  * `false` by default.
  * @param grantPermissions Set to true in order to grant all the
- * permissions requested in the application's manifest automatically after the installation is completed
- * under Android 6+. `false` by default.
+ * permissions requested in the application's manifest automatically after the installation is completed.
+ * `false` by default.
  * @param replace Set it to false if you don't want the application to be upgraded/reinstalled
  * if it is already present on the device. `true` by default.
  * @param noIncremental Forcefully disables incremental installs if set to `true`.

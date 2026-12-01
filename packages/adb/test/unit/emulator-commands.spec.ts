@@ -52,12 +52,7 @@ describe('emulator commands', function () {
       it('should throw exception on undefined fingerprintId', async function () {
         await assert.rejects(adb.fingerprint(undefined as any));
       });
-      it('should throw exception on apiLevel lower than 23', async function () {
-        mocks.adb.expects('getApiLevel').once().withExactArgs().returns(21);
-        await assert.rejects(adb.fingerprint(String(fingerprintId)));
-      });
       it('should call adbExec with the correct args', async function () {
-        mocks.adb.expects('getApiLevel').once().withExactArgs().returns(23);
         mocks.adb.expects('isEmulatorConnected').once().withExactArgs().returns(true);
         mocks.adb.expects('resetTelnetAuthToken').once().withExactArgs().returns();
         mocks.adb

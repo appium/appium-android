@@ -205,8 +205,8 @@ describe('performance data', function () {
       assert.deepStrictEqual(await getMemoryInfo.bind(driver)(PACKAGE_NAME), expectedResult30);
       assert.strictEqual(retryIntervalStub.calledWith(RETRY_COUNT, RETRY_PAUSE), true);
     });
-    it('should return memory info for 18<API<30', async function () {
-      (adb.getApiLevel as sinon.SinonStub).resolves(19);
+    it('should return memory info for 26<=API<30', async function () {
+      (adb.getApiLevel as sinon.SinonStub).resolves(26);
       (adb.shell as sinon.SinonStub).withArgs(shellArgs).resolves(dumpsysDataAPI19);
       assert.deepStrictEqual(await getMemoryInfo.bind(driver)(PACKAGE_NAME), expectedResult);
       assert.strictEqual(retryIntervalStub.calledWith(RETRY_COUNT, RETRY_PAUSE), true);

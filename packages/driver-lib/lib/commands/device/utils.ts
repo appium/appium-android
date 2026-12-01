@@ -210,7 +210,7 @@ export async function pushSettingsApp(this: AndroidDriver, throwIfError: boolean
   }
 
   // launch io.appium.settings app due to settings failing to be set
-  // if the app is not launched prior to start the session on android 7+
+  // if the app is not launched prior to start the session
   // see https://github.com/appium/appium/issues/8957
   try {
     await this.settingsApp.requireRunning({

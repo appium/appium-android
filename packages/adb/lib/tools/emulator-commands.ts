@@ -49,11 +49,6 @@ export async function fingerprint(this: ADB, fingerprintId: string): Promise<voi
   if (!fingerprintId) {
     throw new Error('Fingerprint id parameter must be defined');
   }
-  // the method used only works for API level 23 and above
-  const level = await this.getApiLevel();
-  if (level < 23) {
-    throw new Error(`Device API Level must be >= 23. Current Api level '${level}'`);
-  }
   await this.adbExecEmu(['finger', 'touch', fingerprintId]);
 }
 

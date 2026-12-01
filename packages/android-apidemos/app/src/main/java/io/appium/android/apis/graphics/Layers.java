@@ -18,7 +18,6 @@ package io.appium.android.apis.graphics;
 
 import android.content.Context;
 import android.graphics.*;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.*;
 
@@ -42,9 +41,7 @@ public class Layers extends GraphicsActivity {
         protected void onDraw(Canvas canvas) {
             canvas.drawColor(Color.WHITE);
             canvas.translate(10, 10);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                canvas.saveLayerAlpha(0, 0, 200, 200, 0x88);
-            }
+            canvas.saveLayerAlpha(0, 0, 200, 200, 0x88);
             mPaint.setColor(Color.RED);
             canvas.drawCircle(75, 75, 75, mPaint);
             mPaint.setColor(Color.BLUE);

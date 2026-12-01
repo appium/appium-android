@@ -332,12 +332,7 @@ export async function patternUnlock(this: AndroidDriver, capabilities: AndroidDr
   included inside a FrameLayout, so we are going to try clicking on the buttons
   using the parent view bounds and math.
   */
-  const apiLevel = await this.adb.getApiLevel();
-  const el = await this.findElOrEls(
-    'id',
-    `com.android.${apiLevel >= 21 ? 'systemui' : 'keyguard'}:id/lockPatternView`,
-    false,
-  );
+  const el = await this.findElOrEls('id', 'com.android.systemui:id/lockPatternView', false);
   const initPos = await this.getLocation(util.unwrapElement(el));
   const size = await this.getSize(util.unwrapElement(el));
   // Get actions to perform

@@ -23,7 +23,7 @@ const pkg = 'com.example.android.contactmanager',
   },
   cmd = [
     'am',
-    'start',
+    'start-activity',
     '-W',
     '-n',
     'pkg/act',
@@ -70,25 +70,9 @@ describe('Apk-utils', function () {
   });
 
   describe('isAppInstalled', function () {
-    it('should parse correctly and return true for older versions', async function () {
-      const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').returns(25);
-      mocks.adb
-        .expects('shell')
-        .once()
-        .withExactArgs(['pm', 'path', pkg], {quoteArgs: true})
-        .returns(`package:/system/priv-app/TeleService/TeleService.apk`);
-      assert.strictEqual(await adb.isAppInstalled(pkg), true);
-    });
-    it('should parse correctly and return false for older versions', async function () {
-      const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').returns(25);
-      mocks.adb.expects('shell').once().withExactArgs(['pm', 'path', pkg], {quoteArgs: true}).throws();
-      assert.strictEqual(await adb.isAppInstalled(pkg), false);
-    });
     it('should parse correctly and return true for api level 26-27', async function () {
       const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').twice().returns(26);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb
         .expects('shell')
         .once()
@@ -98,7 +82,7 @@ describe('Apk-utils', function () {
     });
     it('should parse correctly and return false for api level 26-27', async function () {
       const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').twice().returns(26);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb
         .expects('shell')
         .once()
@@ -108,7 +92,7 @@ describe('Apk-utils', function () {
     });
     it('should parse correctly and return true for api level 28+', async function () {
       const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').twice().returns(28);
+      mocks.adb.expects('getApiLevel').once().returns(28);
       mocks.adb
         .expects('shell')
         .once()
@@ -118,7 +102,7 @@ describe('Apk-utils', function () {
     });
     it('should parse correctly and return false for api level 28+', async function () {
       const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').twice().returns(28);
+      mocks.adb.expects('getApiLevel').once().returns(28);
       mocks.adb
         .expects('shell')
         .once()
@@ -126,26 +110,9 @@ describe('Apk-utils', function () {
         .returns(`package:dummy.package1 versionCode:1`);
       assert.strictEqual(await adb.isAppInstalled(pkg), false);
     });
-    it('should parse correctly and return true for older versions with user', async function () {
-      const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').returns(25);
-      mocks.adb
-        .expects('shell')
-        .once()
-        .withExactArgs(['pm', 'path', '--user', '1', pkg], {quoteArgs: true})
-        .returns(`package:/system/priv-app/TeleService/TeleService.apk with user`);
-      assert.strictEqual(await adb.isAppInstalled(pkg, {user: '1'}), true);
-    });
-    it('should parse correctly and return false for older versions for user', async function () {
-      const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').returns(25);
-      mocks.adb.expects('shell').once().withExactArgs(['pm', 'path', '--user', '1', pkg], {quoteArgs: true}).throws();
-      assert.strictEqual(await adb.isAppInstalled(pkg, {user: '1'}), false);
-    });
-
     it('should parse correctly and return true for newer versions with user', async function () {
       const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').twice().returns(28);
+      mocks.adb.expects('getApiLevel').once().returns(28);
       mocks.adb
         .expects('shell')
         .once()
@@ -155,7 +122,7 @@ describe('Apk-utils', function () {
     });
     it('should parse correctly and return false for newer versions with user', async function () {
       const pkg = 'dummy.package';
-      mocks.adb.expects('getApiLevel').twice().returns(28);
+      mocks.adb.expects('getApiLevel').once().returns(28);
       mocks.adb
         .expects('shell')
         .once()
@@ -563,7 +530,7 @@ describe('Apk-utils', function () {
   });
   describe('install', function () {
     it('should call adbExec with correct arguments', async function () {
-      mocks.adb.expects('getApiLevel').once().returns(23);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb
         .expects('adbExec')
         .once()
@@ -575,7 +542,7 @@ describe('Apk-utils', function () {
       await adb.install('foo');
     });
     it('should call adbExec with correct arguments when not replacing', async function () {
-      mocks.adb.expects('getApiLevel').once().returns(23);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb
         .expects('adbExec')
         .once()
@@ -624,18 +591,18 @@ describe('Apk-utils', function () {
     });
   });
   describe('startApp', function () {
-    it('should call getApiLevel and shell with correct arguments', async function () {
-      mocks.adb.expects('getApiLevel').once().withExactArgs().returns(17);
+    it('should call shell with correct arguments', async function () {
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb.expects('shell').once().withArgs(cmd).returns('');
       await adb.startApp(startAppOptions);
     });
-    it('should call getApiLevel and shell with correct arguments for class error', async function () {
-      mocks.adb.expects('getApiLevel').twice().returns(17);
+    it('should call shell with correct arguments for class error', async function () {
+      mocks.adb.expects('getApiLevel').twice().returns(26);
       mocks.adb.expects('shell').onCall(0).returns('Error: Activity class foo does not exist');
       mocks.adb.expects('shell').returns('');
       await adb.startApp(startAppOptions);
     });
-    it('should call getApiLevel and shell with correct arguments when activity is intent', async function () {
+    it('should call shell with correct arguments when activity is intent', async function () {
       const startAppOptionsWithIntent = {
         pkg: 'pkg',
         action: 'android.intent.action.VIEW',
@@ -644,7 +611,7 @@ describe('Apk-utils', function () {
       };
       const cmdWithIntent = [
         'am',
-        'start',
+        'start-activity',
         '-W',
         '-S',
         '-a',
@@ -655,7 +622,7 @@ describe('Apk-utils', function () {
         'scheme://127.0.0.1',
       ];
 
-      mocks.adb.expects('getApiLevel').once().withExactArgs().returns(17);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb.expects('shell').once().withArgs(cmdWithIntent).returns('');
       await adb.startApp(startAppOptionsWithIntent);
     });
@@ -686,34 +653,21 @@ describe('Apk-utils', function () {
         /pkg, and activity or intent action, are required to start an application/,
       );
     });
-    it('should call getApiLevel and shell with correct arguments when activity is inner class', async function () {
+    it('should call shell with correct arguments when activity is inner class', async function () {
       const startAppOptionsWithInnerClass = {pkg: 'pkg', activity: 'act$InnerAct'},
-        cmdWithInnerClass = ['am', 'start', '-W', '-n', 'pkg/act$InnerAct', '-S'];
+        cmdWithInnerClass = ['am', 'start-activity', '-W', '-n', 'pkg/act$InnerAct', '-S'];
 
-      mocks.adb.expects('getApiLevel').once().withExactArgs().returns(17);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb.expects('shell').once().withArgs(cmdWithInnerClass).returns('');
       await adb.startApp(startAppOptionsWithInnerClass);
     });
   });
   describe('getDeviceLanguage', function () {
-    it('should call shell one time with correct args and return language when API < 23', async function () {
-      mocks.adb.expects('getApiLevel').returns(18);
-      mocks.adb.expects('shell').once().withExactArgs(['getprop', 'persist.sys.language']).returns(language);
-      assert.strictEqual(await adb.getDeviceLanguage(), language);
-    });
-    it('should call shell two times with correct args and return language when API < 23', async function () {
-      mocks.adb.expects('getApiLevel').returns(18);
-      mocks.adb.expects('shell').once().withExactArgs(['getprop', 'persist.sys.language']).returns('');
-      mocks.adb.expects('shell').once().withExactArgs(['getprop', 'ro.product.locale.language']).returns(language);
-      assert.strictEqual(await adb.getDeviceLanguage(), language);
-    });
-    it('should call shell one time with correct args and return language when API = 23', async function () {
-      mocks.adb.expects('getApiLevel').returns(23);
+    it('should call shell one time with correct args and return language', async function () {
       mocks.adb.expects('shell').once().withExactArgs(['getprop', 'persist.sys.locale']).returns(locale);
       assert.strictEqual(await adb.getDeviceLanguage(), language);
     });
-    it('should call shell two times with correct args and return language when API = 23', async function () {
-      mocks.adb.expects('getApiLevel').returns(23);
+    it('should call shell two times with correct args and return language', async function () {
       mocks.adb.expects('shell').once().withExactArgs(['getprop', 'persist.sys.locale']).returns('');
       mocks.adb.expects('shell').once().withExactArgs(['getprop', 'ro.product.locale']).returns(locale);
       assert.strictEqual(await adb.getDeviceLanguage(), language);
@@ -745,47 +699,19 @@ describe('Apk-utils', function () {
     it('should return false if no arguments', async function () {
       assert.strictEqual(await adb.ensureCurrentLocale(), false);
     });
-    it('should return true when API 22 and only language', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(22);
-      mocks.adb.expects('getDeviceLanguage').withExactArgs().once().returns('fr');
-      mocks.adb.expects('getDeviceCountry').withExactArgs().never();
-      assert.strictEqual(await adb.ensureCurrentLocale('fr', undefined), true);
-    });
-    it('should return true when API 22 and only country', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(22);
-      mocks.adb.expects('getDeviceCountry').withExactArgs().once().returns('FR');
-      mocks.adb.expects('getDeviceLanguage').withExactArgs().never();
-      assert.strictEqual(await adb.ensureCurrentLocale(undefined, 'FR'), true);
-    });
-    it('should return true when API 22', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(22);
-      mocks.adb.expects('getDeviceLanguage').withExactArgs().once().returns('fr');
-      mocks.adb.expects('getDeviceCountry').withExactArgs().once().returns('FR');
-      assert.strictEqual(await adb.ensureCurrentLocale('FR', 'fr'), true);
-    });
-    it('should return false when API 22', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(22);
-      mocks.adb.expects('getDeviceLanguage').withExactArgs().once().returns('');
-      mocks.adb.expects('getDeviceCountry').withExactArgs().once().returns('FR');
-      assert.strictEqual(await adb.ensureCurrentLocale('en', 'US'), false);
-    });
-    it('should return true when API 23', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(23);
+    it('should return true', async function () {
       mocks.adb.expects('getDeviceLocale').withExactArgs().once().returns('fr-FR');
       assert.strictEqual(await adb.ensureCurrentLocale('fr', 'fr'), true);
     });
-    it('should return false when API 23', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(23);
+    it('should return false', async function () {
       mocks.adb.expects('getDeviceLocale').withExactArgs().once().returns('');
       assert.strictEqual(await adb.ensureCurrentLocale('en', 'us'), false);
     });
-    it('should return true when API 23 with script', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(23);
+    it('should return true with script', async function () {
       mocks.adb.expects('getDeviceLocale').withExactArgs().once().returns('zh-Hans-CN');
       assert.strictEqual(await adb.ensureCurrentLocale('zh', 'CN', 'Hans'), true);
     });
-    it('should return false when API 23 with script', async function () {
-      mocks.adb.expects('getApiLevel').withExactArgs().once().returns(23);
+    it('should return false with script', async function () {
       mocks.adb.expects('getDeviceLocale').withExactArgs().once().returns('');
       assert.strictEqual(await adb.ensureCurrentLocale('zh', 'CN', 'Hans'), false);
     });
@@ -1007,7 +933,7 @@ describe('Apk-utils', function () {
   });
   describe('installMultipleApks', function () {
     it('should call adbExec with an apk', async function () {
-      mocks.adb.expects('getApiLevel').once().returns(28);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb
         .expects('adbExec')
         .withArgs(['install-multiple', '-r', '/dummy/apk.apk'], {
@@ -1019,7 +945,7 @@ describe('Apk-utils', function () {
     });
 
     it('should call adbExec with two apks', async function () {
-      mocks.adb.expects('getApiLevel').once().returns(28);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb
         .expects('adbExec')
         .withArgs(['install-multiple', '-r', '/dummy/apk.apk', '/dummy/apk2.apk'], {
@@ -1031,7 +957,7 @@ describe('Apk-utils', function () {
     });
 
     it('should call adbExec with an apk and options', async function () {
-      mocks.adb.expects('getApiLevel').once().returns(28);
+      mocks.adb.expects('getApiLevel').once().returns(26);
       mocks.adb
         .expects('adbExec')
         .withArgs(['install-multiple', '-r', '-t', '-s', '-g', '-p', '/dummy/apk.apk'], {

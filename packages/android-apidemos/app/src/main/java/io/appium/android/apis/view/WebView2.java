@@ -17,7 +17,6 @@
 package io.appium.android.apis.view;
 
 import android.app.Activity;
-import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -34,9 +33,7 @@ public class WebView2 extends Activity {
         setContentView(R.layout.webview_1);
 
         WebView wv = (WebView) findViewById(R.id.wv1);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            WebView.setWebContentsDebuggingEnabled(true);
-        }
+        WebView.setWebContentsDebuggingEnabled(true);
         wv.getSettings().setBuiltInZoomControls(true);
         wv.getSettings().setJavaScriptEnabled(false);
 

@@ -251,7 +251,6 @@ export async function mobileBroadcast(
  * Starts an Android service.
  *
  * @param foreground Set it to `true` if your service must be started as foreground service.
- * This option is ignored if the API level of the device under test is below 26 (Android 8).
  * @param user The user ID for which the service is started.
  * The `current` user id is used by default.
  * @param intent The name of the activity intent to start, for example

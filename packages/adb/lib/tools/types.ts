@@ -249,7 +249,7 @@ export interface InstallMultipleApksOptions {
   /**
    * Set to true in order to grant all the
    * permissions requested in the application's manifest automatically after the installation
-   * is completed under Android 6+.
+   * is completed.
    * `false` by default.
    */
   grantPermissions?: boolean;
@@ -282,7 +282,7 @@ export interface InstallApksOptions {
   /**
    * Set to true in order to grant all the
    * permissions requested in the application's manifest automatically after the installation
-   * is completed under Android 6+.
+   * is completed.
    * `false` by default.
    */
   grantPermissions?: boolean;
@@ -474,8 +474,7 @@ export interface InstallOptions {
   /**
    * Set to true in order to grant all the
    * permissions requested in the application's manifest
-   * automatically after the installation is completed
-   * under Android 6+.
+   * automatically after the installation is completed.
    * `false` by default.
    */
   grantPermissions?: boolean;
@@ -517,8 +516,7 @@ export interface InstallOrUpgradeOptions {
   /**
    * Set to true in order to grant all the
    * permissions requested in the application's manifest
-   * automatically after the installation is completed
-   * under Android 6+.
+   * automatically after the installation is completed.
    * `false` by default.
    */
   grantPermissions?: boolean;

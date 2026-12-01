@@ -35,7 +35,7 @@ export async function getChromeVersionForAutodetection(
     return await resolveChromeVersionForWebviewShell(this);
   }
 
-  // Android 7-9 webviews are backed by main Chrome package.
+  // Android 8-9 webviews are backed by main Chrome package.
   await remapLegacyWebviewBundleId(this);
 
   // Default to generic Chrome and fall back to known webview providers.
@@ -80,7 +80,7 @@ async function remapLegacyWebviewBundleId(ctx: ChromedriverCommandContext): Prom
   }
   const apiLevel = await ctx.adb.getApiLevel();
   const isLegacyWebviewBundle = [WEBVIEW_SHELL_BUNDLE_ID, ...WEBVIEW_BUNDLE_IDS].includes(ctx.bundleId ?? '');
-  if (apiLevel >= 24 && apiLevel <= 28 && isLegacyWebviewBundle) {
+  if (apiLevel <= 28 && isLegacyWebviewBundle) {
     ctx.bundleId = CHROME_BUNDLE_ID;
   }
 }

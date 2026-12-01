@@ -39,13 +39,10 @@ describe('system calls', {timeout: E2E_TIMEOUT}, function () {
     assert.strictEqual(await adb.shell(['getprop', 'ro.build.version.sdk']), `${apiLevel}`);
   });
   it('shell should return stderr from adb with full output', async function () {
-    const apiLevel = await adb.getApiLevel();
-    const minStderrApiLevel = 24;
     const fullShellOutput = await adb.shell(['content', 'read', '--uri', 'content://doesnotexist'], {
       outputFormat: adb.EXEC_OUTPUT_FORMAT.FULL,
     });
-    const outputWithError = apiLevel < minStderrApiLevel ? fullShellOutput.stdout : fullShellOutput.stderr;
-    assert.ok(outputWithError.includes('Error while accessing provider'));
+    assert.ok(fullShellOutput.stderr.includes('Error while accessing provider'));
   });
   it('shell should return stdout from adb shell with full output', async function () {
     const apiLevel = await adb.getApiLevel();

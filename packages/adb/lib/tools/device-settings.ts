@@ -229,8 +229,8 @@ export async function getTimeZone(this: ADB): Promise<string> {
 /**
  * Retrieve the platform version of the device under test.
  *
- * @returns The platform version as a string, for example '5.0' for
- * Android Lollipop.
+ * @returns The platform version as a string, for example '8.0' for
+ * Android Oreo.
  */
 export async function getPlatformVersion(this: ADB): Promise<string> {
   log.info('Getting device platform version');
@@ -344,15 +344,12 @@ export async function setDefaultHiddenApiPolicy(this: ADB, ignoreError = false):
  * @returns The name of device language.
  */
 export async function getDeviceLanguage(this: ADB): Promise<string> {
-  return (await this.getApiLevel()) < 23
-    ? (await this.getDeviceSysLanguage()) || (await this.getDeviceProductLanguage())
-    : (await this.getDeviceLocale()).split('-')[0];
+  return (await this.getDeviceLocale()).split('-')[0];
 }
 
 /**
  * Get the country name of the device under test.
  *
- * @summary Could only be used for Android API < 23
  * @returns The name of device country.
  */
 export async function getDeviceCountry(this: ADB): Promise<string> {
@@ -362,7 +359,6 @@ export async function getDeviceCountry(this: ADB): Promise<string> {
 /**
  * Get the locale name of the device under test.
  *
- * @summary Could only be used for Android API >= 23
  * @returns The name of device locale.
  */
 export async function getDeviceLocale(this: ADB): Promise<string> {
@@ -394,29 +390,8 @@ export async function ensureCurrentLocale(
 
   const lcLanguage = (language || '').toLowerCase();
   const lcCountry = (country || '').toLowerCase();
-  const apiLevel = await this.getApiLevel();
   return (
     (await retryInterval(5, 1000, async () => {
-      if (apiLevel < 23) {
-        log.debug(`Requested locale: ${lcLanguage}-${lcCountry}`);
-        let actualLanguage: string | undefined;
-        if (hasLanguage) {
-          actualLanguage = (await this.getDeviceLanguage()).toLowerCase();
-          log.debug(`Actual language: ${actualLanguage}`);
-          if (!hasCountry && lcLanguage === actualLanguage) {
-            return true;
-          }
-        }
-        let actualCountry: string | undefined;
-        if (hasCountry) {
-          actualCountry = (await this.getDeviceCountry()).toLowerCase();
-          log.debug(`Actual country: ${actualCountry}`);
-          if (!hasLanguage && lcCountry === actualCountry) {
-            return true;
-          }
-        }
-        return lcLanguage === actualLanguage && lcCountry === actualCountry;
-      }
       const actualLocale = (await this.getDeviceLocale()).toLowerCase();
       // zh-hans-cn : zh-cn
       const expectedLocale = script
@@ -447,10 +422,7 @@ export async function ensureCurrentLocale(
  */
 export async function setWifiState(this: ADB, on: boolean, isEmulator = false): Promise<void> {
   if (isEmulator) {
-    // The svc command does not require to be root since API 26
-    await this.shell(['svc', 'wifi', on ? 'enable' : 'disable'], {
-      privileged: (await this.getApiLevel()) < 26,
-    });
+    await this.shell(['svc', 'wifi', on ? 'enable' : 'disable']);
     return;
   }
 
@@ -467,10 +439,7 @@ export async function setWifiState(this: ADB, on: boolean, isEmulator = false): 
  */
 export async function setDataState(this: ADB, on: boolean, isEmulator = false): Promise<void> {
   if (isEmulator) {
-    // The svc command does not require to be root since API 26
-    await this.shell(['svc', 'data', on ? 'enable' : 'disable'], {
-      privileged: (await this.getApiLevel()) < 26,
-    });
+    await this.shell(['svc', 'data', on ? 'enable' : 'disable']);
     return;
   }
 
@@ -486,11 +455,6 @@ export async function setDataState(this: ADB, on: boolean, isEmulator = false): 
  * user,io.appium.settings,10157
  */
 export async function getDeviceIdleWhitelist(this: ADB): Promise<string[]> {
-  if ((await this.getApiLevel()) < 23) {
-    // Doze mode has only been added since Android 6
-    return [];
-  }
-
   log.info('Listing packages in Doze whitelist');
   const output = await this.shell(['dumpsys', 'deviceidle', 'whitelist']);
   return output
@@ -510,8 +474,7 @@ export async function getDeviceIdleWhitelist(this: ADB): Promise<string[]> {
  * @returns `true` if the command to add package(s) has been executed
  */
 export async function addToDeviceIdleWhitelist(this: ADB, ...packages: string[]): Promise<boolean> {
-  if (util.isEmpty(packages) || (await this.getApiLevel()) < 23) {
-    // Doze mode has only been added since Android 6
+  if (util.isEmpty(packages)) {
     return false;
   }
 

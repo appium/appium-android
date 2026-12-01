@@ -121,10 +121,18 @@ describe('literal shell arguments', {skip: process.platform === 'win32'}, () => 
     }
 
     it(`package lookup preserves user and package data: ${JSON.stringify(value)}`, async () => {
-      sandbox.stub(adb, 'getApiLevel').resolves(25);
-      const shell = sandbox.stub(adb, 'adbExec').resolves('package:/base.apk');
-      assert.equal(await adb.isAppInstalled(value, {user: value}), true);
-      assert.deepEqual(await parse(shell.firstCall.args[0]), ['pm', 'path', '--user', value, value]);
+      sandbox.stub(adb, 'getApiLevel').resolves(28);
+      const shell = sandbox.stub(adb, 'adbExec').resolves('');
+      await adb.isAppInstalled(value, {user: value});
+      assert.deepEqual(await parse(shell.firstCall.args[0]), [
+        'cmd',
+        'package',
+        'list',
+        'packages',
+        '--show-versioncode',
+        '--user',
+        value,
+      ]);
     });
 
     it(`activity resolution preserves package data: ${JSON.stringify(value)}`, async () => {

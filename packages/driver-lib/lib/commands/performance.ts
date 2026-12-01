@@ -144,7 +144,7 @@ export async function mobileGetPerformanceData(
  *
  * The data is parsed from the output of `dumpsys meminfo` command.
  * The output format varies depending on the Android API level:
- * - API 18-29: Contains PSS, private dirty, and heap information
+ * - API 26-29: Contains PSS, private dirty, and heap information
  * - API 30+: Additionally includes RSS information
  *
  * @param packageName The package name of the application to get memory information for.
@@ -179,7 +179,7 @@ export async function getMemoryInfo(this: AndroidDriver, packageName: string, re
       if (apiLevel >= 30) {
         parseMeminfoForApiAbove29(entries, valDict);
       } else {
-        parseMeminfoForApi19To29(entries, valDict);
+        parseMeminfoForApi26To29(entries, valDict);
       }
     }
     if (valDict.totalPrivateDirty && valDict.totalPrivateDirty !== 'nodex') {
@@ -462,7 +462,7 @@ export async function getBatteryInfo(this: AndroidDriver, retries: number = 2): 
  * except 'TOTAL', which skips the second type name
  * !!! valDict gets mutated
  */
-function parseMeminfoForApi19To29(entries: string[], valDict: Record<string, string | number>): void {
+function parseMeminfoForApi26To29(entries: string[], valDict: Record<string, string | number>): void {
   const [type, subType] = entries;
   if (type === MEMINFO_TITLES.NATIVE && subType === MEMINFO_TITLES.HEAP) {
     [, , valDict.nativePss, valDict.nativePrivateDirty, , , valDict.nativeHeapSize, valDict.nativeHeapAllocatedSize] =

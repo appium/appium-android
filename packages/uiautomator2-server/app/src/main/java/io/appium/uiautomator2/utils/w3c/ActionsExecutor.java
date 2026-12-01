@@ -146,7 +146,7 @@ public class ActionsExecutor {
         refreshNode(node, hasUnsettledKeyEvents);
         hasUnsettledKeyEvents = false;
 
-        final boolean isHintShown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText();
+        final boolean isHintShown = node.isShowingHintText();
         final CharSequence currentText = node.getText();
         // An empty field reports no text and an unknown (-1) or zero selection
         if (node.isPassword() || (currentText == null && !isHintShown

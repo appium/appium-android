@@ -75,7 +75,7 @@ describe('chromedriver', function () {
         cd = new Chromedriver({
           allowUnverifiedExecutable: true,
           adb: {
-            getApiLevel: async () => 25,
+            getApiLevel: async () => 26,
           } as any,
         });
       });
@@ -222,7 +222,7 @@ describe('chromedriver', function () {
         const cd = new Chromedriver({
           allowUnverifiedExecutable: true,
           adb: {
-            getApiLevel: async () => 25,
+            getApiLevel: async () => 26,
           } as any,
           executableDir: '/some/local/dir/for/chromedrivers',
         });
@@ -241,7 +241,7 @@ describe('chromedriver', function () {
         const cd = new Chromedriver({
           allowUnverifiedExecutable: true,
           adb: {
-            getApiLevel: async () => 25,
+            getApiLevel: async () => 26,
           } as any,
           mappingPath: path.resolve(FIXTURES_DIR, 'alt-mapping.json'),
         });
@@ -260,7 +260,7 @@ describe('chromedriver', function () {
         const cd = new Chromedriver({
           allowUnverifiedExecutable: true,
           adb: {
-            getApiLevel: async () => 25,
+            getApiLevel: async () => 26,
           } as any,
           mappingPath: path.resolve(FIXTURES_DIR, 'alt-mapping-nonsemver.json'),
         });

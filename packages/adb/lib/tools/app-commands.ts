@@ -30,7 +30,8 @@ export const APP_INSTALL_STATE: StringRecord<InstallState> = {
 };
 const NOT_CHANGEABLE_PERM_ERROR = /not a changeable permission type/i;
 const IGNORED_PERM_ERRORS = [NOT_CHANGEABLE_PERM_ERROR, /Unknown permission/i];
-const MIN_API_LEVEL_WITH_PERMS_SUPPORT = 23;
+// Android 6+ runtime permissions model
+const MIN_TARGET_SDK_WITH_RUNTIME_PERMS = 23;
 const RESOLVER_ACTIVITY_NAME = 'android/com.android.internal.app.ResolverActivity';
 const MAIN_ACTION = 'android.intent.action.MAIN';
 const LAUNCHER_CATEGORY = 'android.intent.category.LAUNCHER';
@@ -79,7 +80,7 @@ export async function resolveLaunchableActivity(
   opts: ResolveActivityOptions = {},
 ): Promise<string> {
   const {preferCmd = true} = opts;
-  if (!preferCmd || (await this.getApiLevel()) < 24) {
+  if (!preferCmd) {
     const stdout = await this.shell(['dumpsys', 'package', pkg], {quoteArgs: true});
     const names = parseLaunchableActivityNames(stdout);
     if (util.isEmpty(names)) {
@@ -164,7 +165,7 @@ export async function clear(this: ADB, pkg: string): Promise<string> {
 
 /**
  * Grant all permissions requested by the particular package.
- * This method is only useful on Android 6.0+ and for applications
+ * This method is only useful for applications
  * that support components-based permissions setting.
  *
  * @param pkg - The package name to be processed.
@@ -172,7 +173,6 @@ export async function clear(this: ADB, pkg: string): Promise<string> {
  * @throws {Error} If there was an error while granting permissions
  */
 export async function grantAllPermissions(this: ADB, pkg: string, apk?: string): Promise<void> {
-  const apiLevel = await this.getApiLevel();
   let targetSdk = 0;
   let dumpsysOutput: string | null = null;
   try {
@@ -190,9 +190,9 @@ export async function grantAllPermissions(this: ADB, pkg: string, apk?: string):
     //avoiding logging error stack, as calling library function would have logged
     log.warn(`Ran into problem getting target SDK version; ignoring...`);
   }
-  if (apiLevel >= MIN_API_LEVEL_WITH_PERMS_SUPPORT && targetSdk >= MIN_API_LEVEL_WITH_PERMS_SUPPORT) {
+  if (targetSdk >= MIN_TARGET_SDK_WITH_RUNTIME_PERMS) {
     /**
-     * If the device is running Android 6.0(API 23) or higher, and your app's target SDK is 23 or higher:
+     * If your app's target SDK is 23 or higher:
      * The app has to list the permissions in the manifest.
      * refer: https://developer.android.com/training/permissions/requesting.html
      */
@@ -205,16 +205,11 @@ export async function grantAllPermissions(this: ADB, pkg: string, apk?: string):
     } else {
       await this.grantPermissions(pkg, permissionsToGrant);
     }
-  } else if (targetSdk < MIN_API_LEVEL_WITH_PERMS_SUPPORT) {
+  } else {
     log.info(
       `It is only possible to grant permissions in runtime for ` +
-        `apps whose targetSdkVersion in the manifest is set to ${MIN_API_LEVEL_WITH_PERMS_SUPPORT} or above. ` +
+        `apps whose targetSdkVersion in the manifest is set to ${MIN_TARGET_SDK_WITH_RUNTIME_PERMS} or above. ` +
         `The current ${pkg} targetSdkVersion is ${targetSdk || 'unset'}.`,
-    );
-  } else if (apiLevel < MIN_API_LEVEL_WITH_PERMS_SUPPORT) {
-    log.info(
-      `The device's OS API level is ${apiLevel}. ` +
-        `It is only possible to grant permissions on devices running Android 6 or above.`,
     );
   }
 }
@@ -410,26 +405,6 @@ export async function pullApk(this: ADB, pkg: string, tmpDir: string): Promise<s
  */
 export async function activateApp(this: ADB, appId: string): Promise<void> {
   log.debug(`Activating '${appId}'`);
-  const apiLevel = await this.getApiLevel();
-  // Fallback to Monkey in older APIs
-  if (apiLevel < 24) {
-    // The monkey command could raise an issue as https://stackoverflow.com/questions/44860475/how-to-use-the-monkey-command-with-an-android-system-that-doesnt-have-physical
-    // but '--pct-syskeys 0' could cause another background process issue. https://github.com/appium/appium/issues/16941#issuecomment-1129837285
-    const cmd = ['monkey', '-p', appId, '-c', 'android.intent.category.LAUNCHER', '1'];
-    let output: string;
-    try {
-      output = await this.shell(cmd, {quoteArgs: true});
-      log.debug(`Command stdout: ${output}`);
-    } catch (e) {
-      const error = e as Error;
-      throw log.errorWithException(`Cannot activate '${appId}'. Original error: ${error.message}`);
-    }
-    if (output.includes('monkey aborted')) {
-      throw log.errorWithException(`Cannot activate '${appId}'. Are you sure it is installed?`);
-    }
-    return;
-  }
-
   let activityName = await this.resolveLaunchableActivity(appId);
   if (activityName === RESOLVER_ACTIVITY_NAME) {
     // https://github.com/appium/appium/issues/17128
@@ -443,7 +418,7 @@ export async function activateApp(this: ADB, appId: string): Promise<void> {
   const stdout = await this.shell(
     [
       'am',
-      apiLevel < 26 ? 'start' : 'start-activity',
+      'start-activity',
       '-a',
       'android.intent.action.MAIN',
       '-c',
@@ -472,37 +447,19 @@ export async function activateApp(this: ADB, appId: string): Promise<void> {
  * @returns True if the package is installed.
  */
 export async function isAppInstalled(this: ADB, pkg: string, opts: IsAppInstalledOptions = {}): Promise<boolean> {
-  const {user} = opts;
-
   log.debug(`Getting install status for ${pkg}`);
-  let isInstalled: boolean;
-  if ((await this.getApiLevel()) < 26) {
-    try {
-      const cmd = ['pm', 'path'];
-      if (util.hasValue(user)) {
-        cmd.push('--user', user);
-      }
-      cmd.push(pkg);
-      const stdout = await this.shell(cmd, {quoteArgs: true});
-      isInstalled = /^package:/m.test(stdout);
-    } catch {
-      isInstalled = false;
-    }
-  } else {
-    const installedPAckages = await this.listInstalledPackages(opts);
-    isInstalled = installedPAckages.some((p) => p.appPackage === pkg);
-  }
+  const installedPackages = await this.listInstalledPackages(opts);
+  const isInstalled = installedPackages.some((p) => p.appPackage === pkg);
   log.debug(`'${pkg}' is${!isInstalled ? ' not' : ''} installed`);
   return isInstalled;
 }
 
 /**
  * Retrieves a list of installed packages on the device.
- * Lower than API Level 26 would raise an exception.
  *
  * @param opts - Options for retrieving installed packages
  * @returns A promise that resolves to an array of installed package information,
- *          including package name (for API level 26+) and optional version code (for API level 28+).
+ *          including package name and optional version code (for API level 28+).
  * @throws {Error} If there is an error while retrieving the package list
  *
  */
@@ -892,13 +849,13 @@ export async function waitForNotActivity(this: ADB, pkg: string, act: string, wa
  * Execute the result with `shell` with `quoteArgs: true`, not `shell`.
  *
  * @param startAppOptions - Application options mapping
- * @param apiLevel - The actual OS API level
+ * @param _apiLevel - Unused. Kept for backward compatibility
  * @returns Unquoted command arguments
  */
-export function buildStartCmd(startAppOptions: StartCmdOptions, apiLevel: number): string[] {
+export function buildStartCmd(startAppOptions: StartCmdOptions, _apiLevel: number): string[] {
   const {user, waitForLaunch, pkg, activity, action, category, stopApp, flags, optionalIntentArguments} =
     startAppOptions;
-  const cmd = ['am', apiLevel < 26 ? 'start' : 'start-activity'];
+  const cmd = ['am', 'start-activity'];
   if (util.hasValue(user)) {
     cmd.push('--user', `${user}`);
   }
@@ -909,7 +866,7 @@ export function buildStartCmd(startAppOptions: StartCmdOptions, apiLevel: number
     const component = activity.startsWith(`${pkg}/`) ? activity : `${pkg}/${activity}`;
     cmd.push('-n', component);
   }
-  if (stopApp && apiLevel >= 15) {
+  if (stopApp) {
     cmd.push('-S');
   }
   if (action) {
@@ -934,8 +891,7 @@ export function buildStartCmd(startAppOptions: StartCmdOptions, apiLevel: number
  * @param dumpsys - The actual dumpsys output
  * @returns Either the fully qualified
  * activity name as a single list item or an empty list if nothing could be parsed.
- * In Android 6 and older there is no reliable way to determine
- * the category name for the given activity, so this API just
+ * If activity categories are not listed in the dumpsys output, this API just
  * returns all activity names belonging to 'android.intent.action.MAIN'
  * with the expectation that the app manifest could be parsed next
  * in order to determine category names for these.

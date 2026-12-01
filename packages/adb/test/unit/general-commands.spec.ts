@@ -376,14 +376,7 @@ describe('general commands', function () {
         await adb.setWifiState(true);
       });
       it('should call shell with correct args for emulator', async function () {
-        mocks.adb.expects('getApiLevel').once().returns(25);
-        mocks.adb
-          .expects('shell')
-          .once()
-          .withExactArgs(['svc', 'wifi', 'disable'], {
-            privileged: true,
-          })
-          .returns('');
+        mocks.adb.expects('shell').once().withExactArgs(['svc', 'wifi', 'disable']).returns('');
         await adb.setWifiState(false, true);
       });
     });
@@ -403,14 +396,7 @@ describe('general commands', function () {
         await adb.setDataState(false);
       });
       it('should call shell with correct args for emulator', async function () {
-        mocks.adb.expects('getApiLevel').once().returns(26);
-        mocks.adb
-          .expects('shell')
-          .once()
-          .withExactArgs(['svc', 'data', 'enable'], {
-            privileged: false,
-          })
-          .returns('');
+        mocks.adb.expects('shell').once().withExactArgs(['svc', 'data', 'enable']).returns('');
         await adb.setDataState(true, true);
       });
     });

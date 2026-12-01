@@ -60,8 +60,8 @@ export async function initBundletool(this: ADB): Promise<void> {
 /**
  * Retrieve the API level of the device under test.
  *
- * @return The API level as integer number, for example 21 for
- *                  Android Lollipop. The result of this method is cached, so all the further
+ * @return The API level as integer number, for example 26 for
+ *                  Android Oreo. The result of this method is cached, so all the further
  * calls return the same value as the first one.
  */
 export async function getApiLevel(this: ADB): Promise<number> {

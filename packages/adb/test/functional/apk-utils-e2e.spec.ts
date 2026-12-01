@@ -56,7 +56,7 @@ describe('apk utils', {timeout: E2E_TIMEOUT}, function () {
   describe('startUri', function () {
     it('should be able to start a uri', async function (ctx: TestContext) {
       const apiLevel = await adb.getApiLevel();
-      if (apiLevel < 23 || apiLevel > 28) {
+      if (apiLevel > 28) {
         return ctx.skip();
       }
       await adb.goToHome();

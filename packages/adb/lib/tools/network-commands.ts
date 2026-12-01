@@ -53,7 +53,6 @@ export async function getReverseList(this: ADB): Promise<string[]> {
 
 /**
  * Setup TCP port forwarding with adb on the device under test.
- * Only available for API 21+.
  *
  * @param devicePort - The number of the remote device port.
  * @param systemPort - The number of the local system port.

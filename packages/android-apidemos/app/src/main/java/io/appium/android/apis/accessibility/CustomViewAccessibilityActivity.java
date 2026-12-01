@@ -130,16 +130,6 @@ public class CustomViewAccessibilityActivity extends Activity {
         }
 
         public void tryInstallAccessibilityDelegate() {
-            // If the API version of the platform we are running is too old
-            // and does not support the AccessibilityDelegate APIs, do not
-            // call View.setAccessibilityDelegate(AccessibilityDelegate) or
-            // refer to AccessibilityDelegate, otherwise an exception will
-            // be thrown.
-            // NOTE: The android-support-v4 library contains APIs the enable
-            // using the accessibility APIs in a backwards compatible fashion.
-            if (Build.VERSION.SDK_INT < 14) {
-                return;
-            }
             // AccessibilityDelegate allows clients to override its methods that
             // correspond to the accessibility methods in View and register the
             // delegate in the View essentially injecting the accessibility support.
