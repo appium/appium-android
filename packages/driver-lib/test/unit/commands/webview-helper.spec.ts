@@ -345,5 +345,37 @@ describe('Webview Helpers', function () {
         });
       });
     });
+
+    describe('and Samsung Internet (Terrace) socket exists', function () {
+      let webViews: string[];
+
+      beforeEach(function () {
+        stubbedShell = sandbox.stub(adb, 'shell').callsFake(function () {
+          return Promise.resolve(
+            'Num       RefCount Protocol Flags    Type St Inode Path\n' +
+              '0000000000000000: 00000002 00000000 00010000 0001 01  2818 /dev/socket/ss_conn_daemon\n' +
+              '0000000000000000: 00000002 00000000 00010000 0001 01 245446 @Terrace_devtools_remote\n' +
+              '0000000000000000: 00000002 00000000 00010000 0001 01 245447 @com.example.app_devtools_remote\n' +
+              '0000000000000000: 00000002 00000000 00010000 0001 01  2826 /dev/socket/installd\n',
+          );
+        });
+      });
+
+      describe('and the device socket is not specified', function () {
+        beforeEach(async function () {
+          const webviewsMapping = await webviewHelpers.getWebViewsMapping.bind(driver)({
+            ensureWebviewsHavePages: false,
+            enableWebviewDetailsCollection: false,
+          });
+          webViews = webviewHelpers.parseWebviewNames.bind(driver)(webviewsMapping, {
+            ensureWebviewsHavePages: false,
+          });
+        });
+
+        it('then the Terrace socket is skipped and other crosswalk sockets are kept', function () {
+          assert.deepStrictEqual(webViews, ['WEBVIEW_com.example.app']);
+        });
+      });
+    });
   });
 });
