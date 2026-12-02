@@ -402,39 +402,32 @@ describe('Webview Helpers', function () {
     });
 
     describe('and stetho socket exists', function () {
-      let webViews: string[];
+      const header = 'Num       RefCount Protocol Flags    Type St Inode Path\n';
+      const stetho = '@stetho_com.google.android.apps.messaging_devtools_remote';
+      let adbExec: sinon.SinonStub;
 
-      beforeEach(function () {
-        stubbedShell = sandbox.stub(adb, 'shell').callsFake(function () {
-          return Promise.resolve(
-            'Num       RefCount Protocol Flags    Type St Inode Path\n' +
-              '0000000000000000: 00000002 00000000 00010000 0001 01  2818 /dev/socket/ss_conn_daemon\n' +
-              '0000000000000000: 00000002 00000000 00010000 0001 01  9231 @mcdaemon\n' +
-              '0000000000000000: 00000002 00000000 00010000 0001 01 245445 @stetho_com.google.android.apps.messaging_devtools_remote\n' +
-              '0000000000000000: 00000002 00000000 00010000 0001 01  2826 /dev/socket/installd\n',
-          );
-        });
+      async function getContexts(unixSockets: string): Promise<string[]> {
+        sandbox.stub(adb, 'shell').resolves(unixSockets);
+        adbExec = sandbox.stub(adb, 'adbExec').rejects(new Error('forward failed'));
+        const mapping = await webviewHelpers.getWebViewsMapping.bind(driver)();
+        return webviewHelpers.parseWebviewNames.bind(driver)(mapping);
+      }
+
+      it('then a stetho socket of a frozen process is not probed', async function () {
+        const webViews = await getContexts(
+          `${header}0000000000000000: 00000002 00000000 00010000 0001 01 245445 ${stetho}\n` +
+            `0000000000000000: 00000003 00000000 00000000 0001 02     0 ${stetho}\n`,
+        );
+        assert.strictEqual(adbExec.callCount, 0);
+        assert.deepStrictEqual(webViews, []);
       });
 
-      describe('and the device socket is not specified', function () {
-        beforeEach(async function () {
-          const webviewsMapping = await webviewHelpers.getWebViewsMapping.bind(driver)({
-            ensureWebviewsHavePages: false,
-            enableWebviewDetailsCollection: false,
-          });
-          webViews = webviewHelpers.parseWebviewNames.bind(driver)(webviewsMapping, {
-            ensureWebviewsHavePages: false,
-          });
-        });
-
-        it('then the unix sockets are queried', function () {
-          assert.strictEqual(stubbedShell.calledOnce, true);
-          assert.deepStrictEqual(stubbedShell.getCall(0).args[0], ['cat', '/proc/net/unix']);
-        });
-
-        it('then the stetho socket is skipped and no webviews are returned', function () {
-          assert.strictEqual(webViews.length, 0);
-        });
+      it('then a stetho socket without CDP pages is not returned', async function () {
+        const webViews = await getContexts(
+          `${header}0000000000000000: 00000002 00000000 00010000 0001 01 245445 ${stetho}\n`,
+        );
+        assert.strictEqual(adbExec.callCount, 1);
+        assert.deepStrictEqual(webViews, []);
       });
     });
   });
