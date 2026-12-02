@@ -350,6 +350,10 @@ export async function getDeviceLanguage(this: ADB): Promise<string> {
 /**
  * Get the country name of the device under test.
  *
+ * Reads the legacy `persist.sys.country` and `ro.product.locale.region` properties,
+ * which can both be empty on API 26+ even if {@link getDeviceLocale} returns e.g. `ja-JP`.
+ * Prefer the locale to determine the current region.
+ *
  * @returns The name of device country.
  */
 export async function getDeviceCountry(this: ADB): Promise<string> {
