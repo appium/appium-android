@@ -82,6 +82,7 @@ const FROZEN_APP_PATTERN = /^\s+\d+:\s+(\d+)\s/;
 // /proc/net/unix columns of a queued, not yet accepted, connection to a listening socket
 const UNIX_SOCKET_NO_FLAGS = '00000000';
 const UNIX_SOCKET_CONNECTING = '02';
+const STALL_RECHECK_DELAY_MS = 100;
 const DEVTOOLS_PORTS_RANGE = [10900, 11000] as const;
 const DEVTOOLS_PORT_ALLOCATION_GUARD = util.getLockFileGuard(path.resolve(os.tmpdir(), 'android_devtools_port_guard'), {
   timeout: 7,
@@ -170,9 +171,10 @@ export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsO
   }
 
   let webviewsMapping: WebviewsMapping[];
+  let stalledProcs: Set<string>;
   const timer = new timing.Timer().start();
   do {
-    webviewsMapping = await webviewsFromProcs.bind(this)(androidDeviceSocket);
+    ({webviews: webviewsMapping, stalled: stalledProcs} = await webviewsFromProcs.bind(this)(androidDeviceSocket));
 
     if (webviewsMapping.length > 0) {
       break;
@@ -182,11 +184,15 @@ export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsO
     await sleep(WEBVIEW_WAIT_INTERVAL_MS);
   } while (timer.getDuration().asMilliSeconds < Number(waitMs));
 
-  await collectWebviewsDetails.bind(this)(webviewsMapping, {
-    ensureWebviewsHavePages,
-    enableWebviewDetailsCollection,
-    webviewDevtoolsPort,
-  });
+  await collectWebviewsDetails.bind(this)(
+    webviewsMapping,
+    {
+      ensureWebviewsHavePages,
+      enableWebviewDetailsCollection,
+      webviewDevtoolsPort,
+    },
+    stalledProcs,
+  );
 
   for (const webviewMapping of webviewsMapping) {
     const {webview, info} = webviewMapping;
@@ -792,6 +798,7 @@ async function collectWebviewsDetails(
   this: AndroidDriver,
   webviewsMapping: WebviewProps[],
   opts: DetailCollectionOptions = {},
+  stalledProcs: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   if (util.isEmpty(webviewsMapping)) {
     return;
@@ -826,8 +833,12 @@ async function collectWebviewsDetails(
   const detailCollectors: Promise<void>[] = [];
   for (const [index, item] of webviewsMapping.entries()) {
     const pid = pids[index];
-    if ((pid && frozenPids.has(pid)) || item.stalled) {
-      this.log.info(`CDP data for '${item.webview}' cannot be collected since its process is frozen or stuck`);
+    if (pid && frozenPids.has(pid)) {
+      this.log.info(`CDP data for '${item.webview}' cannot be collected since its process is frozen`);
+      continue;
+    }
+    if (stalledProcs.has(item.proc)) {
+      this.log.debug(`CDP data for '${item.webview}' cannot be collected since its socket has unaccepted connections`);
       continue;
     }
     detailCollectors.push(
@@ -920,11 +931,41 @@ async function procFromWebview(this: AndroidDriver, webview: string): Promise<st
  * See https://cs.chromium.org/chromium/src/chrome/browser/devtools/device/android_device_info_query.cc
  * for more details.
  *
- * A listening socket whose owner does not accept connections (e.g. a frozen process)
- * keeps them queued, and the kernel reports each of them as an extra entry with the
- * same path in the connecting state. Such sockets are returned as `stalled`.
+ * `stalled` holds the sockets whose queued connections are not accepted (e.g. a frozen owner).
  */
 async function getPotentialWebviewProcs(this: AndroidDriver): Promise<{names: string[]; stalled: Set<string>}> {
+  const first = await readUnixSockets.bind(this)();
+  if (util.isEmpty(first.names)) {
+    this.log.debug('Found no active devtools sockets');
+    if (!util.isEmpty(first.allMatches)) {
+      this.log.debug(`Other sockets are: ${JSON.stringify(first.allMatches, null, 2)}`);
+    }
+  } else {
+    this.log.debug(
+      `Parsed ${first.names.length} active devtools ${util.pluralize('socket', first.names.length, false)}: ` +
+        JSON.stringify(first.names),
+    );
+  }
+  let stalled = new Set(first.names.filter((name) => first.queued.has(name)));
+  if (stalled.size > 0) {
+    // A connection may sit in the queue for a moment even if the owner is alive
+    await sleep(STALL_RECHECK_DELAY_MS);
+    const {queued} = await readUnixSockets.bind(this)();
+    stalled = new Set([...stalled].filter((name) => queued.has(name)));
+    if (stalled.size > 0) {
+      this.log.debug(`Devtools sockets with connections nobody accepts: ${JSON.stringify([...stalled])}`);
+    }
+  }
+  return {names: first.names, stalled};
+}
+
+/**
+ * Parses /proc/net/unix. Each connection queued on a listening socket is listed
+ * as an extra entry with the same path in the connecting state.
+ */
+async function readUnixSockets(
+  this: AndroidDriver,
+): Promise<{names: string[]; queued: Set<string>; allMatches: string[]}> {
   const out = await this.adb.shell(['cat', '/proc/net/unix']);
   const names: string[] = [];
   const queued = new Set<string>();
@@ -951,24 +992,8 @@ async function getPotentialWebviewProcs(this: AndroidDriver): Promise<{names: st
 
     names.push(sockPath);
   }
-  if (util.isEmpty(names)) {
-    this.log.debug('Found no active devtools sockets');
-    if (!util.isEmpty(allMatches)) {
-      this.log.debug(`Other sockets are: ${JSON.stringify(allMatches, null, 2)}`);
-    }
-  } else {
-    this.log.debug(
-      `Parsed ${names.length} active devtools ${util.pluralize('socket', names.length, false)}: ` +
-        JSON.stringify(names),
-    );
-  }
   // sometimes the webview process shows up multiple times per app
-  const uniqueNames = util.uniq(names);
-  const stalled = new Set(uniqueNames.filter((name) => queued.has(name)));
-  if (stalled.size > 0) {
-    this.log.debug(`Devtools sockets with connections nobody accepts: ${JSON.stringify([...stalled])}`);
-  }
-  return {names: uniqueNames, stalled};
+  return {names: util.uniq(names), queued, allMatches};
 }
 
 /**
@@ -979,9 +1004,12 @@ async function getPotentialWebviewProcs(this: AndroidDriver): Promise<{names: st
  * same as chrome-backed webviews).
  *
  * @param deviceSocket - The explicitly-named device socket to use, or null to find all webviews
- * @returns An array of webview process objects with proc and webview properties
+ * @returns The webview process objects with proc and webview properties, and the sockets with unaccepted connections
  */
-async function webviewsFromProcs(this: AndroidDriver, deviceSocket: string | null = null): Promise<WebviewProc[]> {
+async function webviewsFromProcs(
+  this: AndroidDriver,
+  deviceSocket: string | null = null,
+): Promise<{webviews: WebviewProc[]; stalled: Set<string>}> {
   const {names: socketNames, stalled} = await getPotentialWebviewProcs.bind(this)();
   const webviews: WebviewProc[] = [];
   for (const socketName of socketNames) {
@@ -989,7 +1017,6 @@ async function webviewsFromProcs(this: AndroidDriver, deviceSocket: string | nul
       webviews.push({
         proc: socketName,
         webview: CHROMIUM_WIN,
-        ...(stalled.has(socketName) && {stalled: true}),
       });
       continue;
     }
@@ -1010,11 +1037,10 @@ async function webviewsFromProcs(this: AndroidDriver, deviceSocket: string | nul
         webview: matchedSocketName
           ? `${WEBVIEW_BASE}${matchedSocketName}`
           : `${WEBVIEW_BASE}${crosswalkMatch?.[1] ?? ''}`,
-        ...(stalled.has(socketName) && {stalled: true}),
       });
     }
   }
-  return webviews;
+  return {webviews, stalled};
 }
 
 /**

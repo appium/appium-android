@@ -253,6 +253,35 @@ describe('Webview Helpers', function () {
           assert.strictEqual(adbExec.firstCall.args[0][2], 'localabstract:com.example.app_devtools_remote');
         });
 
+        it('then the webview is asked for its pages if the connection is accepted meanwhile', async function () {
+          const stalledSockets = header + listening(1, 'Terrace_devtools_remote') + queued('Terrace_devtools_remote');
+          const healthySockets = header + listening(1, 'Terrace_devtools_remote');
+          adbShell = sandbox.stub(adb, 'shell');
+          adbShell.onFirstCall().resolves(stalledSockets);
+          adbShell.resolves(healthySockets);
+          adbExec = sandbox.stub(adb, 'adbExec').rejects(new Error('forward failed'));
+          await webviewHelpers.getWebViewsMapping.bind(driver)();
+          assertPagesRequested();
+        });
+
+        it('then an accepted connection does not stall the webview', async function () {
+          const accepted = '0000000000000000: 00000003 00000000 00000000 0001 03 12345 @Terrace_devtools_remote\n';
+          await getWebviews(frozenApps(), header + listening(1, 'Terrace_devtools_remote') + accepted);
+          assertPagesRequested();
+        });
+
+        it('then the stalled flag is not exposed in the mapping', async function () {
+          await getWebviews(
+            frozenApps(),
+            header + listening(1, 'Terrace_devtools_remote') + queued('Terrace_devtools_remote'),
+          );
+          const [item] = await webviewHelpers.getWebViewsMapping.bind(driver)({
+            ensureWebviewsHavePages: false,
+            enableWebviewDetailsCollection: false,
+          });
+          assert.ok(!('stalled' in item));
+        });
+
         it('then queued connections to a non-devtools socket are ignored', async function () {
           await getWebviews(
             frozenApps(),
