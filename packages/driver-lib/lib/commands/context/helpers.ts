@@ -79,6 +79,9 @@ const CDP_REQ_TIMEOUT = 2000; // ms
 const FROZEN_PIDS_TIMEOUT_MS = 1000;
 const FROZEN_APPS_HEADER_PATTERN = /^\s*Apps frozen:\s*(\d+)/m;
 const FROZEN_APP_PATTERN = /^\s+\d+:\s+(\d+)\s/;
+// /proc/net/unix columns of a queued, not yet accepted, connection to a listening socket
+const UNIX_SOCKET_NO_FLAGS = '00000000';
+const UNIX_SOCKET_CONNECTING = '02';
 const DEVTOOLS_PORTS_RANGE = [10900, 11000] as const;
 const DEVTOOLS_PORT_ALLOCATION_GUARD = util.getLockFileGuard(path.resolve(os.tmpdir(), 'android_devtools_port_guard'), {
   timeout: 7,
@@ -823,8 +826,8 @@ async function collectWebviewsDetails(
   const detailCollectors: Promise<void>[] = [];
   for (const [index, item] of webviewsMapping.entries()) {
     const pid = pids[index];
-    if (pid && frozenPids.has(pid)) {
-      this.log.info(`CDP data for '${item.webview}' cannot be collected since its process is frozen`);
+    if ((pid && frozenPids.has(pid)) || item.stalled) {
+      this.log.info(`CDP data for '${item.webview}' cannot be collected since its process is frozen or stuck`);
       continue;
     }
     detailCollectors.push(
@@ -916,10 +919,15 @@ async function procFromWebview(this: AndroidDriver, webview: string): Promise<st
  * Gets a list of Android system processes that look like webviews.
  * See https://cs.chromium.org/chromium/src/chrome/browser/devtools/device/android_device_info_query.cc
  * for more details.
+ *
+ * A listening socket whose owner does not accept connections (e.g. a frozen process)
+ * keeps them queued, and the kernel reports each of them as an extra entry with the
+ * same path in the connecting state. Such sockets are returned as `stalled`.
  */
-async function getPotentialWebviewProcs(this: AndroidDriver): Promise<string[]> {
+async function getPotentialWebviewProcs(this: AndroidDriver): Promise<{names: string[]; stalled: Set<string>}> {
   const out = await this.adb.shell(['cat', '/proc/net/unix']);
   const names: string[] = [];
+  const queued = new Set<string>();
   const allMatches: string[] = [];
   for (const line of out.split('\n')) {
     // Num RefCount Protocol Flags Type St Inode Path
@@ -929,6 +937,10 @@ async function getPotentialWebviewProcs(this: AndroidDriver): Promise<string[]> 
     }
     if (sockPath.startsWith('@')) {
       allMatches.push(line.trim());
+    }
+    if (flags === UNIX_SOCKET_NO_FLAGS && st === UNIX_SOCKET_CONNECTING) {
+      queued.add(sockPath);
+      continue;
     }
     if (flags !== '00010000' || st !== '01') {
       continue;
@@ -951,7 +963,12 @@ async function getPotentialWebviewProcs(this: AndroidDriver): Promise<string[]> 
     );
   }
   // sometimes the webview process shows up multiple times per app
-  return util.uniq(names);
+  const uniqueNames = util.uniq(names);
+  const stalled = new Set(uniqueNames.filter((name) => queued.has(name)));
+  if (stalled.size > 0) {
+    this.log.debug(`Devtools sockets with connections nobody accepts: ${JSON.stringify([...stalled])}`);
+  }
+  return {names: uniqueNames, stalled};
 }
 
 /**
@@ -965,13 +982,14 @@ async function getPotentialWebviewProcs(this: AndroidDriver): Promise<string[]> 
  * @returns An array of webview process objects with proc and webview properties
  */
 async function webviewsFromProcs(this: AndroidDriver, deviceSocket: string | null = null): Promise<WebviewProc[]> {
-  const socketNames = await getPotentialWebviewProcs.bind(this)();
+  const {names: socketNames, stalled} = await getPotentialWebviewProcs.bind(this)();
   const webviews: WebviewProc[] = [];
   for (const socketName of socketNames) {
     if (deviceSocket === CHROMIUM_DEVTOOLS_SOCKET && socketName === `@${deviceSocket}`) {
       webviews.push({
         proc: socketName,
         webview: CHROMIUM_WIN,
+        ...(stalled.has(socketName) && {stalled: true}),
       });
       continue;
     }
@@ -992,6 +1010,7 @@ async function webviewsFromProcs(this: AndroidDriver, deviceSocket: string | nul
         webview: matchedSocketName
           ? `${WEBVIEW_BASE}${matchedSocketName}`
           : `${WEBVIEW_BASE}${crosswalkMatch?.[1] ?? ''}`,
+        ...(stalled.has(socketName) && {stalled: true}),
       });
     }
   }

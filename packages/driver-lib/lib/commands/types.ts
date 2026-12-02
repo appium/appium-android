@@ -607,15 +607,7 @@ export interface DetailCollectionOptions {
   enableWebviewDetailsCollection?: boolean | null;
 }
 
-export interface WebviewProps {
-  /**
-   * The name of the Devtools Unix socket
-   */
-  proc: string;
-  /**
-   * The web view alias. Looks like `WEBVIEW_` prefix plus PID or package name
-   */
-  webview: string;
+export interface WebviewProps extends WebviewProc {
   /**
    * Webview information as it is retrieved by /json/version CDP endpoint
    */
@@ -635,6 +627,11 @@ export interface WebviewProc {
    * The actual webview context name
    */
   webview: string;
+  /**
+   * Set if the devtools socket has connections that nobody accepts, which means
+   * the owning process is frozen or stuck and must not be probed
+   */
+  stalled?: boolean;
 }
 
 export interface FastUnlockOptions {

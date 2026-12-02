@@ -198,6 +198,69 @@ describe('Webview Helpers', function () {
         );
         assertPagesRequested();
       });
+
+      describe('and its socket has connections nobody accepts', function () {
+        const header = 'Num       RefCount Protocol Flags    Type St Inode Path\n';
+        const listening = (inode: number, name: string): string =>
+          `0000000000000000: 00000002 00000000 00010000 0001 01 ${inode} @${name}\n`;
+        const queued = (name: string): string =>
+          `0000000000000000: 00000003 00000000 00000000 0001 02     0 @${name}\n`;
+
+        it('then the webview is not asked for its pages', async function () {
+          await getWebviews(
+            frozenApps(),
+            header + listening(1, 'Terrace_devtools_remote') + queued('Terrace_devtools_remote'),
+          );
+          assert.strictEqual(adbExec.callCount, 0);
+        });
+
+        it('then the webview without a process id stays listed', async function () {
+          const unixSockets = header + listening(1, 'Terrace_devtools_remote') + queued('Terrace_devtools_remote');
+          await getWebviews(frozenApps(), unixSockets);
+          const mapping = await webviewHelpers.getWebViewsMapping.bind(driver)({
+            ensureWebviewsHavePages: false,
+            enableWebviewDetailsCollection: false,
+          });
+          assert.deepStrictEqual(
+            mapping.map(({webview}) => webview),
+            ['WEBVIEW_Terrace'],
+          );
+        });
+
+        it('then a webview with a process id is skipped too', async function () {
+          await getWebviews(frozenApps(), pidSockets + queued('webview_devtools_remote_123'));
+          assert.strictEqual(adbExec.callCount, 0);
+        });
+
+        it('then the chromium socket is skipped too', async function () {
+          adbShell = sandbox
+            .stub(adb, 'shell')
+            .resolves(header + listening(1, 'chrome_devtools_remote') + queued('chrome_devtools_remote'));
+          adbExec = sandbox.stub(adb, 'adbExec').rejects(new Error('forward failed'));
+          await webviewHelpers.getWebViewsMapping.bind(driver)({androidDeviceSocket: 'chrome_devtools_remote'});
+          assert.strictEqual(adbExec.callCount, 0);
+        });
+
+        it('then other webviews are still asked for their pages', async function () {
+          await getWebviews(
+            frozenApps(),
+            header +
+              listening(1, 'Terrace_devtools_remote') +
+              queued('Terrace_devtools_remote') +
+              listening(2, 'com.example.app_devtools_remote'),
+          );
+          assert.strictEqual(adbExec.callCount, 1);
+          assert.strictEqual(adbExec.firstCall.args[0][2], 'localabstract:com.example.app_devtools_remote');
+        });
+
+        it('then queued connections to a non-devtools socket are ignored', async function () {
+          await getWebviews(
+            frozenApps(),
+            pidSockets + queued('some_other_socket') + queued('webview_devtools_remote_999'),
+          );
+          assertPagesRequested();
+        });
+      });
     });
 
     describe('and no webviews exist', function () {
