@@ -25,6 +25,7 @@ declare module '../../driver.js' {
     networkSpeed(...args: Parameters<typeof networkSpeed>): ReturnType<typeof networkSpeed>;
     mobileNetworkSpeed(...args: Parameters<typeof mobileNetworkSpeed>): ReturnType<typeof mobileNetworkSpeed>;
     sensorSet(...args: Parameters<typeof sensorSet>): ReturnType<typeof sensorSet>;
+    mobileShake(...args: Parameters<typeof mobileShake>): ReturnType<typeof mobileShake>;
   }
 }
 
@@ -186,4 +187,20 @@ export async function sensorSet(this: AndroidDriver, sensorType: string, value: 
     throw new errors.InvalidArgumentError(`'value' argument is required`);
   }
   await this.adb.sensorSet(sensorType, value as any);
+}
+
+/**
+ * Shakes the emulator.
+ *
+ * The emulated accelerometer swings from side to side along the device x axis
+ * for about 3 seconds (about 14 seconds on API level 30) and then returns
+ * to its value at rest.
+ * Android has no API to inject motion on real devices,
+ * so this is only supported on emulators.
+ *
+ * @throws {Error} If the device under test is not an emulator
+ */
+export async function mobileShake(this: AndroidDriver): Promise<void> {
+  requireEmulator.bind(this)('shake is only available for emulators');
+  await this.adb.shake();
 }

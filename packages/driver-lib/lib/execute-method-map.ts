@@ -443,6 +443,9 @@ export const executeMethodMap = {
       required: ['sensorType', 'value'],
     },
   },
+  'mobile: shake': {
+    command: 'mobileShake',
+  },
 
   'mobile: getCurrentActivity': {
     command: 'getCurrentActivity',
