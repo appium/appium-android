@@ -2,6 +2,7 @@ import net from 'node:net';
 import path from 'node:path';
 
 import {util, fs} from '@appium/support';
+import {sleep} from 'asyncbox';
 import * as ini from 'ini';
 
 import type {ADB} from '../adb.js';
@@ -17,6 +18,7 @@ import type {
   GsmVoiceStates,
   NetworkSpeed,
   ExecTelnetOptions,
+  ShakeOptions,
 } from './types.js';
 
 /**
@@ -96,6 +98,88 @@ export async function sensorSet(this: ADB, sensor: string, value: Sensors): Prom
     );
   }
   await this.adbExecEmu(['sensor', 'set', sensor, `${value}`]);
+}
+
+/**
+ * Read the current value of a sensor on the connected emulator
+ * through the emulator console.
+ *
+ * The console is used rather than `adb emu` because some adb versions
+ * do not print the console reply of `adb emu` commands.
+ *
+ * @param sensor - Sensor type declared in SENSORS items.
+ * @returns The sensor value components, for example `[x, y, z]`
+ * for the accelerometer in m/s^2.
+ * @throws If the sensor type is not supported or the console reply cannot be parsed.
+ */
+export async function sensorGet(this: ADB, sensor: Sensors): Promise<number[]> {
+  if (!(Object.values(this.SENSORS) as string[]).includes(sensor)) {
+    throw new TypeError(
+      `Unsupported sensor sent '${sensor}'. Supported values: ${Object.values(this.SENSORS).join(', ')}`,
+    );
+  }
+  const output = await this.execEmuConsoleCommand(['sensor', 'get', sensor]);
+  // e.g. 'acceleration = 0:9.77631:0.812349'
+  const match = new RegExp(`^${sensor}\\s*=\\s*(\\S+)`, 'm').exec(output);
+  const values = match ? match[1].split(':').map(Number) : [];
+  if (values.length === 0 || values.some((v) => !Number.isFinite(v))) {
+    throw new Error(`Cannot parse the '${sensor}' sensor value from the emulator console output: '${output}'`);
+  }
+  return values;
+}
+
+/**
+ * Shake the connected emulator.
+ *
+ * The accelerometer reading at rest is read first. Then its x axis swings by
+ * `amplitude` m/s^2 to alternating sides for `halfCycles` phases of `phaseMs`
+ * milliseconds each, and finally the reading at rest is restored, also if
+ * the shake fails midway. With the defaults the device reports about 2.7 g
+ * for 3 s, swinging twenty times at about the pace of a hand shaking a phone.
+ * Common shake detectors recognise that: Square's Seismic, and React
+ * Native's ShakeDetector, which by default waits for 16 changes of direction
+ * and samples only every 67 ms or so, so twenty swings leave it room to miss
+ * one or two. 2.7 g stays inside the 2.8 g range some emulator images report.
+ * On API level 30 the default is sixteen 900 ms swings (see below).
+ *
+ * @param opts - Shake options
+ * @throws If the accelerometer cannot be read or written through the emulator console.
+ */
+export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
+  // Android 11 emulator images never send 'set-delay' to the emulator, so the emulator
+  // pushes sensor values to them only every 800 ms (its default). Each swing must last
+  // longer than that to be seen, and React Native needs sixteen of them, so there the
+  // shake takes about 14 s.
+  const isSlowSensorPush = (await this.getApiLevel()) === 30;
+  const {amplitude = 25, halfCycles = isSlowSensorPush ? 16 : 20, phaseMs = isSlowSensorPush ? 900 : 150} = opts;
+  if (!(Number.isFinite(amplitude) && amplitude > 0)) {
+    throw new TypeError(`The shake amplitude must be a positive number of m/s^2. '${amplitude}' was given`);
+  }
+  if (!(Number.isInteger(halfCycles) && halfCycles > 0)) {
+    throw new TypeError(`The number of shake half cycles must be a positive integer. '${halfCycles}' was given`);
+  }
+  if (!(Number.isInteger(phaseMs) && phaseMs > 0)) {
+    throw new TypeError(`The shake phase duration must be a positive integer of ms. '${phaseMs}' was given`);
+  }
+  const sensor = this.SENSORS.ACCELERATION;
+  const atRest = await this.sensorGet(sensor);
+  if (atRest.length !== 3) {
+    throw new Error(`The emulator accelerometer returned an unexpected value: ${atRest.join(':')}`);
+  }
+  const [x, ...yz] = atRest;
+  const setAcceleration = async (values: number[]) =>
+    await this.execEmuConsoleCommand(['sensor', 'set', sensor, values.join(':')]);
+  log.debug(`Shaking the emulator around the accelerometer value at rest ${atRest.join(':')}`);
+  const startedAt = Date.now();
+  try {
+    for (let i = 0; i < halfCycles; i++) {
+      await setAcceleration([i % 2 === 0 ? x + amplitude : x - amplitude, ...yz]);
+      // Schedule against the start time, so slow console replies do not stretch the shake
+      await sleep(Math.max(0, startedAt + (i + 1) * phaseMs - Date.now()));
+    }
+  } finally {
+    await setAcceleration(atRest);
+  }
 }
 
 /**

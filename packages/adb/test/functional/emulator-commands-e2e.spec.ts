@@ -32,6 +32,30 @@ describe('emulator commands', function () {
     });
   });
 
+  describe('sensorGet', function () {
+    it('should read the three accelerometer axes', async function () {
+      const values = await adb.sensorGet(adb.SENSORS.ACCELERATION);
+      assert.strictEqual(values.length, 3);
+    });
+  });
+
+  describe('shake', function () {
+    it('should swing the accelerometer and restore its value at rest', async function () {
+      const sensor = adb.SENSORS.ACCELERATION;
+      const atRest = await adb.sensorGet(sensor);
+      const shaking = adb.shake();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const [x] = await adb.sensorGet(sensor);
+      await shaking;
+      assert.ok(Math.abs(Math.abs(x - atRest[0]) - 25) < 0.01, `x was ${x} during the shake, ${atRest[0]} at rest`);
+      const restored = await adb.sensorGet(sensor);
+      assert.ok(
+        restored.every((v, i) => Math.abs(v - atRest[i]) < 0.001),
+        `${restored.join(':')} after the shake, ${atRest.join(':')} before`,
+      );
+    });
+  });
+
   describe('getEmuImageProperties', function () {
     it('should get emulator image properties', async function (ctx: TestContext) {
       if (process.env.CI) {

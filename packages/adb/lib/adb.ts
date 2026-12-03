@@ -266,6 +266,8 @@ export class ADB implements ADBOptions {
   rotate = emuCommands.rotate;
   powerAC = emuCommands.powerAC;
   sensorSet = emuCommands.sensorSet;
+  sensorGet = emuCommands.sensorGet;
+  shake = emuCommands.shake;
   powerCapacity = emuCommands.powerCapacity;
   powerOFF = emuCommands.powerOFF;
   sendSMS = emuCommands.sendSMS;
