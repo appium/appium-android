@@ -270,6 +270,19 @@ describe('Webview Helpers', function () {
           assertPagesRequested();
         });
 
+        it('then the sockets are read once if no details are collected', async function () {
+          await getWebviews(
+            frozenApps(),
+            header + listening(1, 'Terrace_devtools_remote') + queued('Terrace_devtools_remote'),
+          );
+          adbShell.resetHistory();
+          await webviewHelpers.getWebViewsMapping.bind(driver)({
+            ensureWebviewsHavePages: false,
+            enableWebviewDetailsCollection: false,
+          });
+          assert.strictEqual(adbShell.callCount, 1);
+        });
+
         it('then the stalled flag is not exposed in the mapping', async function () {
           await getWebviews(
             frozenApps(),

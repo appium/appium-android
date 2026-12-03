@@ -172,9 +172,14 @@ export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsO
 
   let webviewsMapping: WebviewsMapping[];
   let stalledProcs: Set<string>;
+  // Stalled sockets matter only if the details get collected
+  const detectStalled = Boolean(ensureWebviewsHavePages || enableWebviewDetailsCollection);
   const timer = new timing.Timer().start();
   do {
-    ({webviews: webviewsMapping, stalled: stalledProcs} = await webviewsFromProcs.bind(this)(androidDeviceSocket));
+    ({webviews: webviewsMapping, stalled: stalledProcs} = await webviewsFromProcs.bind(this)(
+      androidDeviceSocket,
+      detectStalled,
+    ));
 
     if (webviewsMapping.length > 0) {
       break;
@@ -933,7 +938,10 @@ async function procFromWebview(this: AndroidDriver, webview: string): Promise<st
  *
  * `stalled` holds the sockets whose queued connections are not accepted (e.g. a frozen owner).
  */
-async function getPotentialWebviewProcs(this: AndroidDriver): Promise<{names: string[]; stalled: Set<string>}> {
+async function getPotentialWebviewProcs(
+  this: AndroidDriver,
+  detectStalled = true,
+): Promise<{names: string[]; stalled: Set<string>}> {
   const first = await readUnixSockets.bind(this)();
   if (util.isEmpty(first.names)) {
     this.log.debug('Found no active devtools sockets');
@@ -946,7 +954,7 @@ async function getPotentialWebviewProcs(this: AndroidDriver): Promise<{names: st
         JSON.stringify(first.names),
     );
   }
-  let stalled = new Set(first.names.filter((name) => first.queued.has(name)));
+  let stalled = new Set(detectStalled ? first.names.filter((name) => first.queued.has(name)) : []);
   if (stalled.size > 0) {
     // A connection may sit in the queue for a moment even if the owner is alive
     await sleep(STALL_RECHECK_DELAY_MS);
@@ -1009,8 +1017,9 @@ async function readUnixSockets(
 async function webviewsFromProcs(
   this: AndroidDriver,
   deviceSocket: string | null = null,
+  detectStalled = true,
 ): Promise<{webviews: WebviewProc[]; stalled: Set<string>}> {
-  const {names: socketNames, stalled} = await getPotentialWebviewProcs.bind(this)();
+  const {names: socketNames, stalled} = await getPotentialWebviewProcs.bind(this)(detectStalled);
   const webviews: WebviewProc[] = [];
   for (const socketName of socketNames) {
     if (deviceSocket === CHROMIUM_DEVTOOLS_SOCKET && socketName === `@${deviceSocket}`) {
