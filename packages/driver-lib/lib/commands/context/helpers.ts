@@ -4,12 +4,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-import {util, timing, net as supportNet} from '@appium/support';
+import {util, net as supportNet} from '@appium/support';
 import type {StringRecord} from '@appium/types';
 import {Chromedriver} from 'appium-chromedriver';
 import type {ChromedriverOpts} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
-import {sleep, waitForCondition} from 'asyncbox';
+import {ConditionUnmetError, sleep, waitForCondition} from 'asyncbox';
 import axios from 'axios';
 
 import type {AndroidDriver, AndroidDriverOpts} from '../../driver.js';
@@ -170,38 +170,41 @@ export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsO
     waitMs = parseInt(`${waitMs}`, 10) || 0;
   }
 
-  let webviewsMapping: WebviewsMapping[];
-  let stalledProcs: Set<string>;
+  let webviewsMapping: WebviewsMapping[] = [];
+  let stalledProcs = new Set<string>();
   // Stalled sockets matter only if the details get collected
   const detectStalled = Boolean(ensureWebviewsHavePages || enableWebviewDetailsCollection);
-  const timer = new timing.Timer().start();
-  const isTimedOut = (): boolean => timer.getDuration().asMilliSeconds >= Number(waitMs);
-  do {
-    ({webviews: webviewsMapping, stalled: stalledProcs} = await webviewsFromProcs.bind(this)(
-      androidDeviceSocket,
-      detectStalled,
-    ));
-
-    if (webviewsMapping.length > 0) {
-      await collectWebviewsDetails.bind(this)(
-        webviewsMapping,
-        {
-          ensureWebviewsHavePages,
-          enableWebviewDetailsCollection,
-          webviewDevtoolsPort,
-        },
-        stalledProcs,
-      );
-      // Sockets of non-webview apps (e.g. Stetho) have no pages, so keep waiting for a real one
-      if (!ensureWebviewsHavePages || webviewsMapping.some(({pages}) => pages?.length) || isTimedOut()) {
-        break;
-      }
-      this.log.debug(`No webviews with pages found in ${timer.getDuration().asMilliSeconds.toFixed(0)}ms`);
-    } else {
-      this.log.debug(`No webviews found in ${timer.getDuration().asMilliSeconds.toFixed(0)}ms`);
+  try {
+    await waitForCondition(
+      async () => {
+        ({webviews: webviewsMapping, stalled: stalledProcs} = await webviewsFromProcs.bind(this)(
+          androidDeviceSocket,
+          detectStalled,
+        ));
+        if (webviewsMapping.length === 0) {
+          this.log.debug('No webviews found yet');
+          return false;
+        }
+        await collectWebviewsDetails.bind(this)(
+          webviewsMapping,
+          {
+            ensureWebviewsHavePages,
+            enableWebviewDetailsCollection,
+            webviewDevtoolsPort,
+          },
+          stalledProcs,
+        );
+        // Sockets of non-webview apps (e.g. Stetho) have no pages, so keep waiting for a real one
+        return !ensureWebviewsHavePages || webviewsMapping.some(({pages}) => pages?.length);
+      },
+      {waitMs, intervalMs: WEBVIEW_WAIT_INTERVAL_MS},
+    );
+  } catch (e) {
+    // the last scan is returned on timeout
+    if (!(e instanceof ConditionUnmetError)) {
+      throw e;
     }
-    await sleep(WEBVIEW_WAIT_INTERVAL_MS);
-  } while (!isTimedOut());
+  }
 
   for (const webviewMapping of webviewsMapping) {
     const {webview, info} = webviewMapping;
