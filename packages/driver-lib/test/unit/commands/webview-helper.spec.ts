@@ -371,6 +371,17 @@ describe('Webview Helpers', function () {
         ]);
       });
 
+      it('then a stetho app target is not returned as a webview', async function () {
+        stubSockets(stetho);
+        const mapping = await webviewHelpers.getWebViewsMapping.bind(driver)();
+        assert.strictEqual(mapping.length, 1);
+        assert.deepStrictEqual(webviewHelpers.parseWebviewNames.bind(driver)(mapping), []);
+        assert.deepStrictEqual(
+          webviewHelpers.parseWebviewNames.bind(driver)(mapping, {ensureWebviewsHavePages: false}),
+          ['WEBVIEW_stetho_com.example.app'],
+        );
+      });
+
       it('then it returns webviews without pages after the timeout', async function () {
         stubSockets(unreachable);
         const mapping = await webviewHelpers.getWebViewsMapping.bind(driver)({waitForWebviewMs: 300});

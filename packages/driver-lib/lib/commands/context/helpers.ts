@@ -128,8 +128,8 @@ export function parseWebviewNames(
 
   const result: string[] = [];
   for (const {webview, pages, proc, webviewName} of webviewsMapping) {
-    if (ensureWebviewsHavePages && !pages?.length) {
-      this.log.info(`Skipping the webview '${webview}' at '${proc}' since it has reported having zero pages`);
+    if (ensureWebviewsHavePages && !pages?.some(isWebPage)) {
+      this.log.info(`Skipping the webview '${webview}' at '${proc}' since it has reported having no web pages`);
       continue;
     }
     if (webviewName) {
