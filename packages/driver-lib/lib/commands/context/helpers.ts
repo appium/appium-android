@@ -82,9 +82,11 @@ const FROZEN_APP_PATTERN = /^\s+\d+:\s+(\d+)\s/;
 // /proc/net/unix columns of a queued, not yet accepted, connection to a listening socket
 const UNIX_SOCKET_NO_FLAGS = '00000000';
 const UNIX_SOCKET_CONNECTING = '02';
-const STETHO_TARGET_TYPE = 'app';
+// Target types of /json/list that are usable web pages, unlike e.g. the Stetho 'app' or workers
+const WEB_PAGE_TARGET_TYPES: ReadonlySet<unknown> = new Set(['page', 'webview']);
 const STALL_RECHECK_DELAY_MS = 100;
-const isWebPage = (target: {type?: string}): boolean => target.type !== STETHO_TARGET_TYPE;
+const hasWebPages = (pages: unknown): boolean =>
+  Array.isArray(pages) && pages.some((target) => WEB_PAGE_TARGET_TYPES.has((target as {type?: unknown} | null)?.type));
 const DEVTOOLS_PORTS_RANGE = [10900, 11000] as const;
 const DEVTOOLS_PORT_ALLOCATION_GUARD = util.getLockFileGuard(path.resolve(os.tmpdir(), 'android_devtools_port_guard'), {
   timeout: 7,
@@ -128,7 +130,7 @@ export function parseWebviewNames(
 
   const result: string[] = [];
   for (const {webview, pages, proc, webviewName} of webviewsMapping) {
-    if (ensureWebviewsHavePages && !pages?.some(isWebPage)) {
+    if (ensureWebviewsHavePages && !hasWebPages(pages)) {
       this.log.info(`Skipping the webview '${webview}' at '${proc}' since it has reported having no web pages`);
       continue;
     }
@@ -196,8 +198,8 @@ export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsO
           },
           stalledProcs,
         );
-        // Stetho lists its own 'app' target instead of web pages, so keep waiting for a real one
-        return !ensureWebviewsHavePages || webviewsMapping.some(({pages}) => pages?.some(isWebPage));
+        // Stetho and others list non-page targets, so keep waiting for a real web page
+        return !ensureWebviewsHavePages || webviewsMapping.some(({pages}) => hasWebPages(pages));
       },
       {waitMs, intervalMs: WEBVIEW_WAIT_INTERVAL_MS},
     );
