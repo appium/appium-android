@@ -443,6 +443,12 @@ export const executeMethodMap = {
       required: ['sensorType', 'value'],
     },
   },
+  'mobile: sensorGet': {
+    command: 'sensorGet',
+    params: {
+      required: ['sensorType'],
+    },
+  },
 
   'mobile: getCurrentActivity': {
     command: 'getCurrentActivity',

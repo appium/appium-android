@@ -1,4 +1,5 @@
 import {util} from '@appium/support';
+import type {ADB} from 'appium-adb';
 import {errors} from 'appium/driver.js';
 
 import type {AndroidDriverConstraints} from '../../constraints.js';
@@ -25,6 +26,7 @@ declare module '../../driver.js' {
     networkSpeed(...args: Parameters<typeof networkSpeed>): ReturnType<typeof networkSpeed>;
     mobileNetworkSpeed(...args: Parameters<typeof mobileNetworkSpeed>): ReturnType<typeof mobileNetworkSpeed>;
     sensorSet(...args: Parameters<typeof sensorSet>): ReturnType<typeof sensorSet>;
+    sensorGet(...args: Parameters<typeof sensorGet>): ReturnType<typeof sensorGet>;
   }
 }
 
@@ -186,4 +188,19 @@ export async function sensorSet(this: AndroidDriver, sensorType: string, value: 
     throw new errors.InvalidArgumentError(`'value' argument is required`);
   }
   await this.adb.sensorSet(sensorType, value as any);
+}
+
+/**
+ * Gets a sensor value from the emulator.
+ *
+ * @param sensorType - Sensor type as declared in `adb.SENSORS`
+ * @returns The sensor value components, for example `[x, y, z]` for the acceleration sensor in m/s^2
+ * @throws {errors.InvalidArgumentError} If sensorType is not provided
+ */
+export async function sensorGet(this: AndroidDriver, sensorType: string): Promise<number[]> {
+  requireEmulator.bind(this)('sensorGet is only available for emulators');
+  if (!util.hasValue(sensorType)) {
+    throw new errors.InvalidArgumentError(`'sensorType' argument is required`);
+  }
+  return await this.adb.sensorGet(sensorType as Parameters<ADB['sensorGet']>[0]);
 }
