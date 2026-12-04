@@ -416,6 +416,33 @@ describe('emulator commands', function () {
           .rejects(new Error('restore timed out'));
         await assert.rejects(adb.shake({durationMs: 2, phaseMs: 1}), /console is gone/);
       });
+      it('should reject with the value at rest when the final restore fails', async function () {
+        mocks.adb
+          .expects('execEmuConsoleCommand')
+          .withExactArgs(['sensor', 'get', 'acceleration'])
+          .once()
+          .returns('acceleration = 0:9.8:0');
+        mocks.adb
+          .expects('execEmuConsoleCommand')
+          .withExactArgs(['sensor', 'set', 'acceleration', '33:9.8:0'])
+          .once()
+          .returns('');
+        mocks.adb
+          .expects('execEmuConsoleCommand')
+          .withExactArgs(['sensor', 'set', 'acceleration', '0:9.8:0'])
+          .once()
+          .rejects(new Error('restore timed out'));
+        await assert.rejects(
+          adb.shake({durationMs: 1, phaseMs: 1}),
+          /Could not restore the emulator accelerometer to 0:9.8:0: restore timed out/,
+        );
+      });
+      for (const value of ['33:9.8:0.5', '9.8:-33:0.5']) {
+        it(`should not shake around ${value}, which is not a device at rest`, async function () {
+          mocks.adb.expects('execEmuConsoleCommand').once().returns(`acceleration = ${value}`);
+          await assert.rejects(adb.shake({durationMs: 2, phaseMs: 1}), /not a device at rest/);
+        });
+      }
       it('should hold each swing for the full phase when the console replies slowly', async function () {
         const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'Date']});
         mocks.adb

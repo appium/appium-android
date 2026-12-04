@@ -22,6 +22,8 @@ import type {
 } from './types.js';
 
 const SHAKE_GUARD = new AsyncLock();
+// m/s^2: standard gravity with a margin
+const MAX_SCREEN_AXIS_AT_REST = 1.25 * 9.80665;
 
 /**
  * Check the emulator state.
@@ -156,7 +158,8 @@ export async function sensorGet(this: ADB, sensor: Sensors): Promise<number[]> {
  * On API level 30 the default is sixteen 900 ms swings (see below).
  *
  * @param opts - Shake options
- * @throws If the accelerometer cannot be read or written through the emulator console.
+ * @throws If the accelerometer cannot be read or written through the emulator console,
+ * or its reading is not one of a device at rest (x or y well above gravity).
  */
 export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
   // Android 11 emulator images never send 'set-delay' to the emulator, so the emulator
@@ -182,9 +185,29 @@ export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
     if (atRest.length !== 3) {
       throw new Error(`The emulator accelerometer returned an unexpected value: ${atRest.join(':')}`);
     }
+    // At rest the screen-plane axes carry gravity at most. More than that is most likely
+    // a swing that an earlier shake could not restore, and shaking around it would keep it.
+    if (Math.abs(atRest[0]) > MAX_SCREEN_AXIS_AT_REST || Math.abs(atRest[1]) > MAX_SCREEN_AXIS_AT_REST) {
+      throw new Error(
+        `The emulator accelerometer reads ${atRest.join(':')}, which is not a device at rest. ` +
+          `Set it back first, for example with 'sensor set acceleration 0:9.81:0' in the emulator console`,
+      );
+    }
     const axis = Math.abs(atRest[0]) <= Math.abs(atRest[1]) ? 0 : 1;
     const setAcceleration = async (values: number[]) =>
       await execSensorConsoleCommand(this, ['sensor', 'set', sensor, values.join(':')]);
+    const restore = async () => {
+      try {
+        await setAcceleration(atRest);
+      } catch (e) {
+        throw new Error(
+          `Could not restore the emulator accelerometer to ${atRest.join(':')}: ${(e as Error).message}`,
+          {
+            cause: e,
+          },
+        );
+      }
+    };
     log.debug(`Shaking the emulator around the accelerometer value at rest ${atRest.join(':')}`);
     try {
       for (let i = 0; i < halfCycles; i++) {
@@ -194,16 +217,16 @@ export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
         await sleep(phaseMs);
       }
     } catch (e) {
+      // The swing error is the cause; a failed restore after it is only logged
       try {
-        await setAcceleration(atRest);
+        await restore();
       } catch (restoreError) {
-        log.warn(
-          `Could not restore the emulator accelerometer to ${atRest.join(':')}: ${(restoreError as Error).message}`,
-        );
+        log.warn((restoreError as Error).message);
       }
       throw e;
     }
-    await setAcceleration(atRest);
+    // Not best effort: if the reading at rest cannot be restored, the caller must know
+    await restore();
   });
 }
 
