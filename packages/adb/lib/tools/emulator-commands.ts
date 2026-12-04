@@ -133,33 +133,15 @@ export async function sensorGet(this: ADB, sensor: Sensors): Promise<number[]> {
 }
 
 /**
- * Shake the connected emulator.
+ * Shake the connected emulator by swinging its accelerometer.
  *
- * The accelerometer reading at rest is read first. Then the axis in the
- * screen plane that carries the least gravity (x in portrait, y in landscape)
- * swings by `amplitude` m/s^2 to alternating sides for `durationMs`
- * milliseconds. Each swing is held for `phaseMs` milliseconds after the
- * emulator applied it. Finally the reading at rest is restored, also if the
- * shake fails midway.
- * Shakes of the same device run one after another, so that none of them
- * takes another's swing for the reading at rest.
- *
- * With the defaults the device reports about 3.5 g for about 3 s, swinging
- * twenty times at about the pace of a hand shaking a phone. Common shake
- * detectors recognise that: Square's Seismic, g-force thresholds of up to
- * 3.5 g, and React Native's ShakeDetector, which waits for 8 changes of
- * direction, or 16 in the bridgeless dev support manager that new React
- * Native apps use. It samples only every 67 ms or so, so twenty swings leave
- * it room to miss one or two. The linear acceleration sensor, which Android
- * derives from the accelerometer, swings along.
- * Emulators pass accelerometer values through unclamped. 3.5 g stays inside
- * the 39.3 m/s^2 range that images of API level 29 and later report (older
- * images report 2.8, less than gravity).
- * On API level 30 the default is sixteen 900 ms swings (see below).
+ * The screen-plane axis with the least gravity (x in portrait, y in landscape) swings
+ * to alternating sides, then the reading at rest is restored, also on failure.
+ * The defaults (about 3.5 g, twenty 150 ms swings) trigger common detectors such as
+ * Seismic and React Native's dev menu. Shakes of the same device run one after another.
  *
  * @param opts - Shake options
- * @throws If the accelerometer cannot be read or written through the emulator console,
- * or its reading is not one of a device at rest (x or y well above gravity).
+ * @throws If the emulator console fails, or the accelerometer does not read a device at rest.
  */
 export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
   // Android 11 emulator images never send 'set-delay' to the emulator, so the emulator
