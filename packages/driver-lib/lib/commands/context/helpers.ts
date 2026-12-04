@@ -82,7 +82,9 @@ const FROZEN_APP_PATTERN = /^\s+\d+:\s+(\d+)\s/;
 // /proc/net/unix columns of a queued, not yet accepted, connection to a listening socket
 const UNIX_SOCKET_NO_FLAGS = '00000000';
 const UNIX_SOCKET_CONNECTING = '02';
+const STETHO_TARGET_TYPE = 'app';
 const STALL_RECHECK_DELAY_MS = 100;
+const isWebPage = (target: {type?: string}): boolean => target.type !== STETHO_TARGET_TYPE;
 const DEVTOOLS_PORTS_RANGE = [10900, 11000] as const;
 const DEVTOOLS_PORT_ALLOCATION_GUARD = util.getLockFileGuard(path.resolve(os.tmpdir(), 'android_devtools_port_guard'), {
   timeout: 7,
@@ -194,8 +196,8 @@ export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsO
           },
           stalledProcs,
         );
-        // Sockets of non-webview apps (e.g. Stetho) have no pages, so keep waiting for a real one
-        return !ensureWebviewsHavePages || webviewsMapping.some(({pages}) => pages?.length);
+        // Stetho lists its own 'app' target instead of web pages, so keep waiting for a real one
+        return !ensureWebviewsHavePages || webviewsMapping.some(({pages}) => pages?.some(isWebPage));
       },
       {waitMs, intervalMs: WEBVIEW_WAIT_INTERVAL_MS},
     );

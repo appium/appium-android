@@ -309,6 +309,7 @@ describe('Webview Helpers', function () {
     describe('and the wait for webviews with pages is requested', function () {
       const header = 'Num       RefCount Protocol Flags    Type St Inode Path\n';
       const stetho = '0000000000000000: 00000002 00000000 00010000 0001 01 1 @stetho_com.example.app_devtools_remote\n';
+      const unreachable = '0000000000000000: 00000002 00000000 00010000 0001 01 3 @com.example.app_devtools_remote\n';
       const webview = '0000000000000000: 00000002 00000000 00010000 0001 01 2 @webview_devtools_remote_123\n';
       let adbShell: sinon.SinonStub;
       let servers: http.Server[];
@@ -317,11 +318,16 @@ describe('Webview Helpers', function () {
         servers = [];
         sandbox.stub(adb, 'getProcessNameById').resolves('io.appium.android.apis');
         sandbox.stub(adb, 'removePortForward').resolves();
-        // Only the app webview answers CDP requests, the stetho socket does not
+        // Stetho lists its own "app" target, the unreachable socket cannot be forwarded
         sandbox.stub(adb, 'adbExec').callsFake(async (args) => {
           const [, tcpPort, remote] = args as string[];
-          if (remote.includes('webview_devtools_remote')) {
-            const server = http.createServer((_req, res) => res.end(JSON.stringify([{id: 'page'}])));
+          const targets = remote.includes('webview_devtools_remote')
+            ? [{id: 'page', type: 'page'}]
+            : remote.includes('stetho')
+              ? [{id: 'app', type: 'app'}]
+              : null;
+          if (targets) {
+            const server = http.createServer((_req, res) => res.end(JSON.stringify(targets)));
             servers.push(server);
             await new Promise<void>((resolve) =>
               server.listen(Number(tcpPort.replace('tcp:', '')), '127.0.0.1', resolve),
@@ -349,8 +355,15 @@ describe('Webview Helpers', function () {
         adbShell.resolves(header + snapshots[snapshots.length - 1]);
       }
 
-      it('then it waits until a webview with pages appears', async function () {
+      it('then it waits past a stetho target until a webview with pages appears', async function () {
         stubSockets(stetho, stetho + webview);
+        const mapping = await webviewHelpers.getWebViewsMapping.bind(driver)({waitForWebviewMs: 5000});
+        assert.strictEqual(socketReads(), 2);
+        assert.ok(mapping.some(({webview}) => webview === 'WEBVIEW_123'));
+      });
+
+      it('then it waits past an unreachable socket until a webview with pages appears', async function () {
+        stubSockets(unreachable, unreachable + webview);
         const mapping = await webviewHelpers.getWebViewsMapping.bind(driver)({waitForWebviewMs: 5000});
         assert.strictEqual(socketReads(), 2);
         assert.deepStrictEqual(webviewHelpers.parseWebviewNames.bind(driver)(mapping), [
@@ -359,7 +372,7 @@ describe('Webview Helpers', function () {
       });
 
       it('then it returns webviews without pages after the timeout', async function () {
-        stubSockets(stetho);
+        stubSockets(unreachable);
         const mapping = await webviewHelpers.getWebViewsMapping.bind(driver)({waitForWebviewMs: 300});
         assert.ok(socketReads() > 1);
         assert.strictEqual(mapping.length, 1);
@@ -367,13 +380,13 @@ describe('Webview Helpers', function () {
       });
 
       it('then it does not wait if no timeout is set', async function () {
-        stubSockets(stetho);
+        stubSockets(unreachable);
         await webviewHelpers.getWebViewsMapping.bind(driver)();
         assert.strictEqual(socketReads(), 1);
       });
 
       it('then it does not wait for pages if they are not required', async function () {
-        stubSockets(stetho);
+        stubSockets(unreachable);
         await webviewHelpers.getWebViewsMapping.bind(driver)({
           waitForWebviewMs: 5000,
           ensureWebviewsHavePages: false,
