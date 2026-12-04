@@ -170,16 +170,16 @@ export interface ExecTelnetOptions {
 
 export interface ShakeOptions {
   /**
-   * How far the accelerometer x axis swings from its value at rest, in m/s^2.
+   * How far the accelerometer swings from its value at rest, in m/s^2.
    * 25 by default.
    */
   amplitude?: number;
   /**
-   * How many times the x axis swings to a side. 20 by default (16 on API level 30).
+   * How many times the accelerometer swings to a side. 20 by default (16 on API level 30).
    */
   halfCycles?: number;
   /**
-   * How long each swing lasts, in milliseconds. 150 by default (900 on API level 30).
+   * How long each swing is held, in milliseconds. 150 by default (900 on API level 30).
    */
   phaseMs?: number;
 }

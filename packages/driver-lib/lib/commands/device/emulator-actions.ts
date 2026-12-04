@@ -193,8 +193,8 @@ export async function sensorSet(this: AndroidDriver, sensorType: string, value: 
  * Shakes the emulator.
  *
  * The emulated accelerometer swings from side to side along the device x axis
- * for about 3 seconds (about 14 seconds on API level 30) and then returns
- * to its value at rest.
+ * (y in landscape) for about 3 seconds (about 14 seconds on API level 30)
+ * and then returns to its value at rest.
  * Android has no API to inject motion on real devices,
  * so this is only supported on emulators.
  *

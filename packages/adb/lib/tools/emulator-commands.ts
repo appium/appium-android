@@ -2,7 +2,7 @@ import net from 'node:net';
 import path from 'node:path';
 
 import {util, fs} from '@appium/support';
-import {sleep} from 'asyncbox';
+import {AsyncLock, sleep} from 'asyncbox';
 import * as ini from 'ini';
 
 import type {ADB} from '../adb.js';
@@ -20,6 +20,8 @@ import type {
   ExecTelnetOptions,
   ShakeOptions,
 } from './types.js';
+
+const SHAKE_GUARD = new AsyncLock();
 
 /**
  * Check the emulator state.
@@ -118,7 +120,7 @@ export async function sensorGet(this: ADB, sensor: Sensors): Promise<number[]> {
       `Unsupported sensor sent '${sensor}'. Supported values: ${Object.values(this.SENSORS).join(', ')}`,
     );
   }
-  const output = await this.execEmuConsoleCommand(['sensor', 'get', sensor]);
+  const output = await execSensorConsoleCommand(this, ['sensor', 'get', sensor]);
   // e.g. 'acceleration = 0:9.77631:0.812349'
   const match = new RegExp(`^${sensor}\\s*=\\s*(\\S+)`, 'm').exec(output);
   const values = match ? match[1].split(':').map(Number) : [];
@@ -131,15 +133,21 @@ export async function sensorGet(this: ADB, sensor: Sensors): Promise<number[]> {
 /**
  * Shake the connected emulator.
  *
- * The accelerometer reading at rest is read first. Then its x axis swings by
- * `amplitude` m/s^2 to alternating sides for `halfCycles` phases of `phaseMs`
- * milliseconds each, and finally the reading at rest is restored, also if
- * the shake fails midway. With the defaults the device reports about 2.7 g
- * for 3 s, swinging twenty times at about the pace of a hand shaking a phone.
- * Common shake detectors recognise that: Square's Seismic, and React
- * Native's ShakeDetector, which by default waits for 16 changes of direction
- * and samples only every 67 ms or so, so twenty swings leave it room to miss
- * one or two. 2.7 g stays inside the 2.8 g range some emulator images report.
+ * The accelerometer reading at rest is read first. Then the axis in the
+ * screen plane that carries the least gravity (x in portrait, y in landscape)
+ * swings by `amplitude` m/s^2 to alternating sides `halfCycles` times, and
+ * each swing is held for `phaseMs` milliseconds after the emulator applied it.
+ * Finally the reading at rest is restored, also if the shake fails midway.
+ * Shakes of the same device run one after another, so that none of them
+ * takes another's swing for the reading at rest.
+ *
+ * With the defaults the device reports about 2.7 g for about 3 s, swinging
+ * twenty times at about the pace of a hand shaking a phone. Common shake
+ * detectors recognise that: Square's Seismic, and React Native's
+ * ShakeDetector, which waits for 8 changes of direction, or 16 in the
+ * bridgeless dev support manager that new React Native apps use. It samples
+ * only every 67 ms or so, so twenty swings leave it room to miss one or two.
+ * 2.7 g stays inside the 2.8 g range some emulator images report.
  * On API level 30 the default is sixteen 900 ms swings (see below).
  *
  * @param opts - Shake options
@@ -148,9 +156,10 @@ export async function sensorGet(this: ADB, sensor: Sensors): Promise<number[]> {
 export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
   // Android 11 emulator images never send 'set-delay' to the emulator, so the emulator
   // pushes sensor values to them only every 800 ms (its default). Each swing must last
-  // longer than that to be seen, and React Native needs sixteen of them, so there the
+  // longer than that to be seen, and React Native may need sixteen of them, so there the
   // shake takes about 14 s.
-  const isSlowSensorPush = (await this.getApiLevel()) === 30;
+  const isSlowSensorPush =
+    (opts.halfCycles === undefined || opts.phaseMs === undefined) && (await this.getApiLevel()) === 30;
   const {amplitude = 25, halfCycles = isSlowSensorPush ? 16 : 20, phaseMs = isSlowSensorPush ? 900 : 150} = opts;
   if (!(Number.isFinite(amplitude) && amplitude > 0)) {
     throw new TypeError(`The shake amplitude must be a positive number of m/s^2. '${amplitude}' was given`);
@@ -161,25 +170,35 @@ export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
   if (!(Number.isInteger(phaseMs) && phaseMs > 0)) {
     throw new TypeError(`The shake phase duration must be a positive integer of ms. '${phaseMs}' was given`);
   }
-  const sensor = this.SENSORS.ACCELERATION;
-  const atRest = await this.sensorGet(sensor);
-  if (atRest.length !== 3) {
-    throw new Error(`The emulator accelerometer returned an unexpected value: ${atRest.join(':')}`);
-  }
-  const [x, ...yz] = atRest;
-  const setAcceleration = async (values: number[]) =>
-    await this.execEmuConsoleCommand(['sensor', 'set', sensor, values.join(':')]);
-  log.debug(`Shaking the emulator around the accelerometer value at rest ${atRest.join(':')}`);
-  const startedAt = Date.now();
-  try {
-    for (let i = 0; i < halfCycles; i++) {
-      await setAcceleration([i % 2 === 0 ? x + amplitude : x - amplitude, ...yz]);
-      // Schedule against the start time, so slow console replies do not stretch the shake
-      await sleep(Math.max(0, startedAt + (i + 1) * phaseMs - Date.now()));
+  await SHAKE_GUARD.acquire(this.curDeviceId ?? '', async () => {
+    const sensor = this.SENSORS.ACCELERATION;
+    const atRest = await this.sensorGet(sensor);
+    if (atRest.length !== 3) {
+      throw new Error(`The emulator accelerometer returned an unexpected value: ${atRest.join(':')}`);
     }
-  } finally {
+    const axis = Math.abs(atRest[0]) <= Math.abs(atRest[1]) ? 0 : 1;
+    const setAcceleration = async (values: number[]) =>
+      await execSensorConsoleCommand(this, ['sensor', 'set', sensor, values.join(':')]);
+    log.debug(`Shaking the emulator around the accelerometer value at rest ${atRest.join(':')}`);
+    try {
+      for (let i = 0; i < halfCycles; i++) {
+        const swing = [...atRest];
+        swing[axis] += i % 2 === 0 ? amplitude : -amplitude;
+        await setAcceleration(swing);
+        await sleep(phaseMs);
+      }
+    } catch (e) {
+      try {
+        await setAcceleration(atRest);
+      } catch (restoreError) {
+        log.warn(
+          `Could not restore the emulator accelerometer to ${atRest.join(':')}: ${(restoreError as Error).message}`,
+        );
+      }
+      throw e;
+    }
     await setAcceleration(atRest);
-  }
+  });
 }
 
 /**
@@ -574,6 +593,19 @@ async function getAndroidPrefsRoot(): Promise<string | null> {
  */
 async function dirExists(location: string): Promise<boolean> {
   return (await fs.exists(location)) && (await fs.stat(location)).isDirectory();
+}
+
+/**
+ * Runs an emulator console command for the sensor helpers.
+ * `execEmuConsoleCommand` rejects console `KO` replies with a plain string,
+ * for example when the sensor is disabled on the AVD. This turns them into errors.
+ */
+async function execSensorConsoleCommand(adb: ADB, cmd: string[]): Promise<string> {
+  try {
+    return await adb.execEmuConsoleCommand(cmd);
+  } catch (e) {
+    throw e instanceof Error ? e : new Error(`The emulator console rejected '${cmd.join(' ')}': ${String(e)}`);
+  }
 }
 
 // #endregion

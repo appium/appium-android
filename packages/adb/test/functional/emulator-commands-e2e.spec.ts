@@ -43,11 +43,20 @@ describe('emulator commands', function () {
     it('should swing the accelerometer and restore its value at rest', async function () {
       const sensor = adb.SENSORS.ACCELERATION;
       const atRest = await adb.sensorGet(sensor);
-      const shaking = adb.shake();
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      const [x] = await adb.sensorGet(sensor);
+      let isShaking = true;
+      const shaking = adb.shake().finally(() => (isShaking = false));
+      // A swing moves x (or y in landscape) 25 m/s^2 away from the value at rest
+      const isSwung = (values: number[]) =>
+        values.slice(0, 2).some((v, i) => Math.abs(Math.abs(v - atRest[i]) - 25) < 0.01);
+      let sawSwing = false;
+      while (isShaking && !sawSwing) {
+        sawSwing = isSwung(await adb.sensorGet(sensor));
+        if (!sawSwing) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
       await shaking;
-      assert.ok(Math.abs(Math.abs(x - atRest[0]) - 25) < 0.01, `x was ${x} during the shake, ${atRest[0]} at rest`);
+      assert.ok(sawSwing, 'no swing was seen during the shake');
       const restored = await adb.sensorGet(sensor);
       assert.ok(
         restored.every((v, i) => Math.abs(v - atRest[i]) < 0.001),
