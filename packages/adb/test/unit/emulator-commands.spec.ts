@@ -352,12 +352,12 @@ describe('emulator commands', function () {
             setCalls.push(cmd.join(' '));
             return '';
           });
-        await adb.shake({halfCycles: 4, phaseMs: 1});
+        await adb.shake({durationMs: 4, phaseMs: 1});
         assert.deepStrictEqual(setCalls, [
-          'sensor set acceleration 26:9.8:0.5',
-          'sensor set acceleration -24:9.8:0.5',
-          'sensor set acceleration 26:9.8:0.5',
-          'sensor set acceleration -24:9.8:0.5',
+          'sensor set acceleration 34:9.8:0.5',
+          'sensor set acceleration -32:9.8:0.5',
+          'sensor set acceleration 34:9.8:0.5',
+          'sensor set acceleration -32:9.8:0.5',
           'sensor set acceleration 1:9.8:0.5',
         ]);
       });
@@ -370,7 +370,7 @@ describe('emulator commands', function () {
           .returns('acceleration = 0:9.8:0');
         mocks.adb
           .expects('execEmuConsoleCommand')
-          .withExactArgs(['sensor', 'set', 'acceleration', '25:9.8:0'])
+          .withExactArgs(['sensor', 'set', 'acceleration', '33:9.8:0'])
           .once()
           .rejects(new Error('console is gone'));
         mocks.adb
@@ -395,8 +395,8 @@ describe('emulator commands', function () {
             setCalls.push(cmd[3]);
             return '';
           });
-        await adb.shake({halfCycles: 2, phaseMs: 1});
-        assert.deepStrictEqual(setCalls, ['9.8:25:0.5', '9.8:-25:0.5', '9.8:0:0.5']);
+        await adb.shake({durationMs: 2, phaseMs: 1});
+        assert.deepStrictEqual(setCalls, ['9.8:33:0.5', '9.8:-33:0.5', '9.8:0:0.5']);
       });
       it('should report the swing error when the restore fails too', async function () {
         mocks.adb
@@ -406,7 +406,7 @@ describe('emulator commands', function () {
           .returns('acceleration = 0:9.8:0');
         mocks.adb
           .expects('execEmuConsoleCommand')
-          .withExactArgs(['sensor', 'set', 'acceleration', '25:9.8:0'])
+          .withExactArgs(['sensor', 'set', 'acceleration', '33:9.8:0'])
           .once()
           .rejects(new Error('console is gone'));
         mocks.adb
@@ -414,7 +414,7 @@ describe('emulator commands', function () {
           .withExactArgs(['sensor', 'set', 'acceleration', '0:9.8:0'])
           .once()
           .rejects(new Error('restore timed out'));
-        await assert.rejects(adb.shake({halfCycles: 2, phaseMs: 1}), /console is gone/);
+        await assert.rejects(adb.shake({durationMs: 2, phaseMs: 1}), /console is gone/);
       });
       it('should hold each swing for the full phase when the console replies slowly', async function () {
         const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'Date']});
@@ -430,7 +430,7 @@ describe('emulator commands', function () {
           .callsFake(() => new Promise((resolve) => setTimeout(() => resolve(''), 300)));
         let done = false;
         // 300 ms per reply: swing, hold 150 ms, swing, hold 150 ms, restore
-        const shaking = adb.shake({halfCycles: 2, phaseMs: 150}).then(() => (done = true));
+        const shaking = adb.shake({durationMs: 300, phaseMs: 150}).then(() => (done = true));
         await clock.tickAsync(1199);
         assert.strictEqual(done, false);
         await clock.tickAsync(1);
@@ -450,11 +450,11 @@ describe('emulator commands', function () {
             x = Number(cmd[3].split(':')[0]);
             return '';
           });
-        await Promise.all([adb.shake({halfCycles: 2, phaseMs: 1}), adb.shake({halfCycles: 2, phaseMs: 1})]);
+        await Promise.all([adb.shake({durationMs: 2, phaseMs: 1}), adb.shake({durationMs: 2, phaseMs: 1})]);
         const restCycle = [
           'get acceleration',
-          'set acceleration 25:9.8:0',
-          'set acceleration -25:9.8:0',
+          'set acceleration 33:9.8:0',
+          'set acceleration -33:9.8:0',
           'set acceleration 0:9.8:0',
         ];
         assert.deepStrictEqual(calls, [...restCycle, ...restCycle]);
@@ -504,7 +504,30 @@ describe('emulator commands', function () {
         await clock.tickAsync(1);
         await shaking;
       });
-      for (const opts of [{amplitude: 0}, {halfCycles: 1.5}, {phaseMs: -1}]) {
+      for (const [apiLevel, durationMs, swings] of [
+        [34, 1000, 7],
+        [34, 50, 1],
+        [30, 3000, 3],
+      ]) {
+        it(`should round ${durationMs} ms to ${swings} swings on API level ${apiLevel}`, async function () {
+          mocks.adb.expects('getApiLevel').once().returns(apiLevel);
+          mocks.adb
+            .expects('execEmuConsoleCommand')
+            .withExactArgs(['sensor', 'get', 'acceleration'])
+            .once()
+            .returns('acceleration = 0:9.8:0');
+          mocks.adb
+            .expects('execEmuConsoleCommand')
+            .withArgs(sinon.match((cmd: string[]) => cmd[1] === 'set'))
+            .exactly(swings + 1)
+            .returns('');
+          const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'Date']});
+          const shaking = adb.shake({durationMs});
+          await clock.tickAsync(swings * (apiLevel === 30 ? 900 : 150));
+          await shaking;
+        });
+      }
+      for (const opts of [{amplitude: 0}, {durationMs: 1.5}, {durationMs: 0}, {phaseMs: -1}]) {
         it(`should reject invalid options ${JSON.stringify(opts)}`, async function () {
           mocks.adb.expects('getApiLevel').once().returns(34);
           mocks.adb.expects('execEmuConsoleCommand').never();

@@ -135,19 +135,24 @@ export async function sensorGet(this: ADB, sensor: Sensors): Promise<number[]> {
  *
  * The accelerometer reading at rest is read first. Then the axis in the
  * screen plane that carries the least gravity (x in portrait, y in landscape)
- * swings by `amplitude` m/s^2 to alternating sides `halfCycles` times, and
- * each swing is held for `phaseMs` milliseconds after the emulator applied it.
- * Finally the reading at rest is restored, also if the shake fails midway.
+ * swings by `amplitude` m/s^2 to alternating sides for `durationMs`
+ * milliseconds. Each swing is held for `phaseMs` milliseconds after the
+ * emulator applied it. Finally the reading at rest is restored, also if the
+ * shake fails midway.
  * Shakes of the same device run one after another, so that none of them
  * takes another's swing for the reading at rest.
  *
- * With the defaults the device reports about 2.7 g for about 3 s, swinging
+ * With the defaults the device reports about 3.5 g for about 3 s, swinging
  * twenty times at about the pace of a hand shaking a phone. Common shake
- * detectors recognise that: Square's Seismic, and React Native's
- * ShakeDetector, which waits for 8 changes of direction, or 16 in the
- * bridgeless dev support manager that new React Native apps use. It samples
- * only every 67 ms or so, so twenty swings leave it room to miss one or two.
- * 2.7 g stays inside the 2.8 g range some emulator images report.
+ * detectors recognise that: Square's Seismic, g-force thresholds of up to
+ * 3.5 g, and React Native's ShakeDetector, which waits for 8 changes of
+ * direction, or 16 in the bridgeless dev support manager that new React
+ * Native apps use. It samples only every 67 ms or so, so twenty swings leave
+ * it room to miss one or two. The linear acceleration sensor, which Android
+ * derives from the accelerometer, swings along.
+ * Emulators pass accelerometer values through unclamped. 3.5 g stays inside
+ * the 39.3 m/s^2 range that images of API level 29 and later report (older
+ * images report 2.8, less than gravity).
  * On API level 30 the default is sixteen 900 ms swings (see below).
  *
  * @param opts - Shake options
@@ -159,17 +164,18 @@ export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
   // longer than that to be seen, and React Native may need sixteen of them, so there the
   // shake takes about 14 s.
   const isSlowSensorPush =
-    (opts.halfCycles === undefined || opts.phaseMs === undefined) && (await this.getApiLevel()) === 30;
-  const {amplitude = 25, halfCycles = isSlowSensorPush ? 16 : 20, phaseMs = isSlowSensorPush ? 900 : 150} = opts;
+    (opts.durationMs === undefined || opts.phaseMs === undefined) && (await this.getApiLevel()) === 30;
+  const {amplitude = 33, durationMs = isSlowSensorPush ? 14400 : 3000, phaseMs = isSlowSensorPush ? 900 : 150} = opts;
   if (!(Number.isFinite(amplitude) && amplitude > 0)) {
     throw new TypeError(`The shake amplitude must be a positive number of m/s^2. '${amplitude}' was given`);
   }
-  if (!(Number.isInteger(halfCycles) && halfCycles > 0)) {
-    throw new TypeError(`The number of shake half cycles must be a positive integer. '${halfCycles}' was given`);
+  if (!(Number.isInteger(durationMs) && durationMs > 0)) {
+    throw new TypeError(`The shake duration must be a positive integer of ms. '${durationMs}' was given`);
   }
   if (!(Number.isInteger(phaseMs) && phaseMs > 0)) {
     throw new TypeError(`The shake phase duration must be a positive integer of ms. '${phaseMs}' was given`);
   }
+  const halfCycles = Math.max(1, Math.round(durationMs / phaseMs));
   await SHAKE_GUARD.acquire(this.curDeviceId ?? '', async () => {
     const sensor = this.SENSORS.ACCELERATION;
     const atRest = await this.sensorGet(sensor);

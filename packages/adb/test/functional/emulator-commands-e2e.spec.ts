@@ -45,9 +45,9 @@ describe('emulator commands', function () {
       const atRest = await adb.sensorGet(sensor);
       let isShaking = true;
       const shaking = adb.shake().finally(() => (isShaking = false));
-      // A swing moves x (or y in landscape) 25 m/s^2 away from the value at rest
+      // A swing moves x (or y in landscape) 33 m/s^2 away from the value at rest
       const isSwung = (values: number[]) =>
-        values.slice(0, 2).some((v, i) => Math.abs(Math.abs(v - atRest[i]) - 25) < 0.01);
+        values.slice(0, 2).some((v, i) => Math.abs(Math.abs(v - atRest[i]) - 33) < 0.01);
       let sawSwing = false;
       while (isShaking && !sawSwing) {
         sawSwing = isSwung(await adb.sensorGet(sensor));
