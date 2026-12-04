@@ -554,6 +554,28 @@ describe('emulator commands', function () {
           await shaking;
         });
       }
+      for (const [apiLevel, swings] of [
+        [30, 16],
+        [34, 20],
+      ]) {
+        it(`should swing ${swings} times of a given phase by default on API level ${apiLevel}`, async function () {
+          mocks.adb.expects('getApiLevel').once().returns(apiLevel);
+          mocks.adb
+            .expects('execEmuConsoleCommand')
+            .withExactArgs(['sensor', 'get', 'acceleration'])
+            .once()
+            .returns('acceleration = 0:9.8:0');
+          mocks.adb
+            .expects('execEmuConsoleCommand')
+            .withArgs(sinon.match((cmd: string[]) => cmd[1] === 'set'))
+            .exactly(swings + 1)
+            .returns('');
+          const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'Date']});
+          const shaking = adb.shake({phaseMs: 100});
+          await clock.tickAsync(swings * 100);
+          await shaking;
+        });
+      }
       for (const opts of [{amplitude: 0}, {durationMs: 1.5}, {durationMs: 0}, {phaseMs: -1}]) {
         it(`should reject invalid options ${JSON.stringify(opts)}`, async function () {
           mocks.adb.expects('getApiLevel').once().returns(34);

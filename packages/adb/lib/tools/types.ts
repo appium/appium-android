@@ -176,7 +176,8 @@ export interface ShakeOptions {
   amplitude?: number;
   /**
    * How long the shake lasts, in milliseconds. It is rounded to a whole number of swings, one at least.
-   * 3000 by default (14400 on API level 30).
+   * Twenty swings of `phaseMs` by default (sixteen on API level 30), so 3000 (14400 on API level 30)
+   * with the default `phaseMs`.
    */
   durationMs?: number;
   /**

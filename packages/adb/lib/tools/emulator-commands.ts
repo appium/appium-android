@@ -168,15 +168,17 @@ export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
   // shake takes about 14 s.
   const isSlowSensorPush =
     (opts.durationMs === undefined || opts.phaseMs === undefined) && (await this.getApiLevel()) === 30;
-  const {amplitude = 33, durationMs = isSlowSensorPush ? 14400 : 3000, phaseMs = isSlowSensorPush ? 900 : 150} = opts;
+  const {amplitude = 33, phaseMs = isSlowSensorPush ? 900 : 150} = opts;
   if (!(Number.isFinite(amplitude) && amplitude > 0)) {
     throw new TypeError(`The shake amplitude must be a positive number of m/s^2. '${amplitude}' was given`);
   }
-  if (!(Number.isInteger(durationMs) && durationMs > 0)) {
-    throw new TypeError(`The shake duration must be a positive integer of ms. '${durationMs}' was given`);
-  }
   if (!(Number.isInteger(phaseMs) && phaseMs > 0)) {
     throw new TypeError(`The shake phase duration must be a positive integer of ms. '${phaseMs}' was given`);
+  }
+  // The default is a number of swings, whatever their length
+  const {durationMs = (isSlowSensorPush ? 16 : 20) * phaseMs} = opts;
+  if (!(Number.isInteger(durationMs) && durationMs > 0)) {
+    throw new TypeError(`The shake duration must be a positive integer of ms. '${durationMs}' was given`);
   }
   const halfCycles = Math.max(1, Math.round(durationMs / phaseMs));
   await SHAKE_GUARD.acquire(this.curDeviceId ?? '', async () => {
@@ -190,7 +192,8 @@ export async function shake(this: ADB, opts: ShakeOptions = {}): Promise<void> {
     if (Math.abs(atRest[0]) > MAX_SCREEN_AXIS_AT_REST || Math.abs(atRest[1]) > MAX_SCREEN_AXIS_AT_REST) {
       throw new Error(
         `The emulator accelerometer reads ${atRest.join(':')}, which is not a device at rest. ` +
-          `Set it back first, for example with 'sensor set acceleration 0:9.81:0' in the emulator console`,
+          `Set it back to the reading it had before in the emulator console first ` +
+          `(for example 'sensor set acceleration 0:9.81:0' in portrait)`,
       );
     }
     const axis = Math.abs(atRest[0]) <= Math.abs(atRest[1]) ? 0 : 1;
