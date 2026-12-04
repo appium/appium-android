@@ -81,7 +81,6 @@ import {
   networkSpeed,
   mobileNetworkSpeed,
   sensorSet,
-  mobileShake,
 } from './commands/device/emulator-actions.js';
 import {mobileExecEmuConsoleCommand} from './commands/device/emulator-console.js';
 import {mobileDeviceidle} from './commands/deviceidle.js';
@@ -481,7 +480,6 @@ Object.assign(AndroidDriver.prototype, {
   networkSpeed,
   mobileNetworkSpeed,
   sensorSet,
-  mobileShake,
 
   // device/emulator-console
   mobileExecEmuConsoleCommand,
