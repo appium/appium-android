@@ -3,6 +3,28 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [16.1.17](https://github.com/appium/appium-android/compare/appium-android-driver@16.1.16...appium-android-driver@16.1.17) (2026-12-04)
+
+### Bug Fixes
+
+* **driver-lib:** keep waiting for webviews with pages if waitForWebviewMs is set ([#201](https://github.com/appium/appium-android/issues/201)) ([133d4ca](https://github.com/appium/appium-android/commit/133d4cab1bd5b6c03161a19b18e65e522b10b051))
+
+
+## [16.1.16](https://github.com/appium/appium-android/compare/appium-android-driver@16.1.15...appium-android-driver@16.1.16) (2026-12-04)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [16.1.15](https://github.com/appium/appium-android/compare/appium-android-driver@16.1.14...appium-android-driver@16.1.15) (2026-12-03)
+
+### Bug Fixes
+
+* **driver-lib:** skip CDP probes to devtools sockets with unaccepted connections ([#196](https://github.com/appium/appium-android/issues/196)) ([911a0c4](https://github.com/appium/appium-android/commit/911a0c48dca8d0d0c84a4cd3e8544f2b0b88f41b))
+
+
 ## [16.1.14](https://github.com/appium/appium-android/compare/appium-android-driver@16.1.13...appium-android-driver@16.1.14) (2026-12-03)
 
 **Note:** Version bump only for package appium-android-driver

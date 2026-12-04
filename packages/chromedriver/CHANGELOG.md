@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.2.4](https://github.com/appium/appium-android/compare/appium-chromedriver@11.2.3...appium-chromedriver@11.2.4) (2026-12-04)
+
+### Miscellaneous Chores
+
+* **chromedriver:** Edge WebDriver Checksums Bump to v158.0.4370.45 ([#202](https://github.com/appium/appium-android/issues/202)) ([89ebca8](https://github.com/appium/appium-android/commit/89ebca8a6c22d74ec3a27ae9f26529a9779b1da4))
+
+
 ## [11.2.3](https://github.com/appium/appium-android/compare/appium-chromedriver@11.2.2...appium-chromedriver@11.2.3) (2026-12-03)
 
 ### Miscellaneous Chores
