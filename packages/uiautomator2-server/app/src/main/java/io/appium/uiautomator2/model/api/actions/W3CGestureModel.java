@@ -10,6 +10,8 @@ public class W3CGestureModel extends BaseModel {
     public Object origin;
     public Double x;
     public Double y;
+    public Double deltaX;
+    public Double deltaY;
     public Integer button;
     public String value;
     public Double size;

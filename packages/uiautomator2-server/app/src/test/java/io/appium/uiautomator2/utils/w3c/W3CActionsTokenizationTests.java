@@ -760,6 +760,250 @@ public class W3CActionsTokenizationTests {
         actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
     }
 
+    private static ActionTokens tokenizeWheelItems(String items) {
+        final String actionJson = "[ {\"type\": \"wheel\", \"id\": \"wheel\", \"actions\": [" + items + "]} ]";
+        return actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
+    }
+
+    @Test
+    public void verifyScrollWithoutDurationIsCompiledToSingleEvent() {
+        final ActionTokens eventsChain = tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 100, \"y\": 200, \"deltaX\": -30, \"deltaY\": 120}");
+        assertThat(eventsChain.size(), equalTo(1));
+        assertThat(eventsChain.timeDeltaAt(0), equalTo(0L));
+        final List<InputEventParams> events = eventsChain.eventsAtIndex(0);
+        assertThat(events.size(), equalTo(1));
+        assertThat(events.get(0), is(instanceOf(WheelInputEventParams.class)));
+        final WheelInputEventParams wheel = (WheelInputEventParams) events.get(0);
+        assertThat(wheel.target.isViewport(), is(true));
+        assertThat(wheel.target.resolve()[0], equalTo(100f));
+        assertThat(wheel.target.resolve()[1], equalTo(200f));
+        assertThat(wheel.deltaX, equalTo(-30));
+        assertThat(wheel.deltaY, equalTo(120));
+    }
+
+    @Test
+    public void verifyScrollIsSpreadOverDuration() {
+        final ActionTokens eventsChain = tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 100, \"duration\": 100}," +
+                "{\"type\": \"pause\", \"duration\": 40}," +
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 5, \"deltaY\": 0}");
+        int totalDeltaY = 0;
+        int scrollsCount = 0;
+        for (int i = 0; i < eventsChain.size(); i++) {
+            for (InputEventParams params : eventsChain.eventsAtIndex(i)) {
+                final WheelInputEventParams wheel = (WheelInputEventParams) params;
+                if (wheel.deltaY != 0) {
+                    assertThat(wheel.startDelta < 100, is(true));
+                    totalDeltaY += wheel.deltaY;
+                    scrollsCount++;
+                } else {
+                    // The second scroll starts after the first one and the pause
+                    assertThat(wheel.startDelta, equalTo(140L));
+                    assertThat(wheel.deltaX, equalTo(5));
+                }
+            }
+        }
+        assertThat(totalDeltaY, equalTo(100));
+        assertThat(scrollsCount, equalTo(5));
+        assertThat(eventsChain.maxTimeDelta(), equalTo(140L));
+    }
+
+    @Test
+    public void verifyWheelScrollsAreAlignedToTicksOfOtherSources() {
+        final String actionJson = "[ {" +
+                "\"type\": \"none\"," +
+                "\"id\": \"none1\"," +
+                "\"actions\": [{\"type\": \"pause\", \"duration\": 200}]" +
+                "}, {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 10}," +
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 20}]" +
+                "} ]";
+        final ActionTokens eventsChain = actionsTokenizer.tokenize(
+                actionsPreprocessor.preprocess(toActionItems(actionJson)));
+        int firstScrollTotal = 0;
+        int firstScrollEvents = 0;
+        int secondScrollEvents = 0;
+        for (int i = 0; i < eventsChain.size(); i++) {
+            for (InputEventParams params : eventsChain.eventsAtIndex(i)) {
+                final WheelInputEventParams wheel = (WheelInputEventParams) params;
+                if (wheel.deltaY == 20) {
+                    // The second scroll starts after the 200ms tick
+                    assertThat(wheel.startDelta, equalTo(200L));
+                    secondScrollEvents++;
+                } else {
+                    // The first scroll has no duration, so it lasts as long as the tick does
+                    assertThat(wheel.startDelta < 200, is(true));
+                    firstScrollTotal += wheel.deltaY;
+                    firstScrollEvents++;
+                }
+            }
+        }
+        assertThat(firstScrollTotal, equalTo(10));
+        assertThat(firstScrollEvents > 1, is(true));
+        assertThat(secondScrollEvents, equalTo(1));
+    }
+
+    @Test
+    public void verifyWheelPauseWithoutDurationSitsOutTheTick() {
+        final String actionJson = "[ {" +
+                "\"type\": \"none\"," +
+                "\"id\": \"none1\"," +
+                "\"actions\": [{\"type\": \"pause\", \"duration\": 100}, {\"type\": \"pause\", \"duration\": 0}]" +
+                "}, {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"pause\"}," +
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 10, \"duration\": 0}]" +
+                "} ]";
+        final ActionTokens eventsChain = actionsTokenizer.tokenize(
+                actionsPreprocessor.preprocess(toActionItems(actionJson)));
+        final List<InputEventParams> scrolls = eventsChain.eventsAt(100L);
+        assertThat(scrolls.size(), equalTo(1));
+        assertThat(scrolls.get(0), is(instanceOf(WheelInputEventParams.class)));
+    }
+
+    @Test
+    public void verifyKeyActionsAreAlignedToTicksOfWheel() {
+        final String actionJson = "[ {" +
+                "\"type\": \"key\"," +
+                "\"id\": \"kb\"," +
+                "\"actions\": [{\"type\": \"keyDown\", \"value\": \"a\"}, {\"type\": \"keyUp\", \"value\": \"a\"}]" +
+                "}, {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 10, \"duration\": 200}," +
+                "{\"type\": \"pause\", \"duration\": 0}]" +
+                "} ]";
+        final ActionTokens eventsChain = actionsTokenizer.tokenize(
+                actionsPreprocessor.preprocess(toActionItems(actionJson)));
+        // The modifier must be released after the scroll is finished
+        final List<InputEventParams> atStart = eventsChain.eventsAt(0L);
+        assertThat(atStart.stream().filter(e -> e instanceof KeyInputEventParams).count(), equalTo(1L));
+        final List<InputEventParams> atEnd = eventsChain.eventsAt(200L);
+        assertThat(atEnd.stream().filter(e -> e instanceof KeyInputEventParams).count(), equalTo(1L));
+    }
+
+    @Test
+    public void verifyPointerActionsAreAlignedToTicksOfWheel() {
+        final String actionJson = "[ {" +
+                "\"type\": \"pointer\"," +
+                "\"id\": \"mouse1\"," +
+                "\"parameters\": {\"pointerType\": \"mouse\"}," +
+                "\"actions\": [" +
+                "{\"type\": \"pointerMove\", \"duration\": 0, \"x\": 10, \"y\": 10}," +
+                "{\"type\": \"pointerDown\", \"button\": 0}]" +
+                "}, {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 10, \"duration\": 200}," +
+                "{\"type\": \"pause\", \"duration\": 0}]" +
+                "} ]";
+        final ActionTokens eventsChain = actionsTokenizer.tokenize(
+                actionsPreprocessor.preprocess(toActionItems(actionJson)));
+        final long downs = eventsChain.eventsAt(200L).stream()
+                .filter(e -> e instanceof MotionInputEventParams).count();
+        assertThat(downs, equalTo(1L));
+    }
+
+    @Test
+    public void verifyScrollWithLateFirstPixelStartsWithTargetResolution() {
+        final ActionTokens eventsChain = tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 1, \"duration\": 1000}");
+        final List<InputEventParams> first = eventsChain.eventsAt(0L);
+        assertThat(first.size(), equalTo(1));
+        final WheelInputEventParams wheel = (WheelInputEventParams) first.get(0);
+        assertThat(wheel.deltaX, equalTo(0));
+        assertThat(wheel.deltaY, equalTo(0));
+    }
+
+    @Test
+    public void verifyZeroScrollStillHasTargetResolutionEvent() {
+        final ActionTokens eventsChain = tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 10, \"y\": 10, \"deltaX\": 0, \"deltaY\": 0}");
+        assertThat(eventsChain.eventsAt(0L).size(), equalTo(1));
+        assertThat(eventsChain.eventsAt(0L).get(0), is(instanceOf(WheelInputEventParams.class)));
+    }
+
+    @Test
+    public void verifyKeyItemDurationDoesNotAffectTickDuration() {
+        final String actionJson = "[ {" +
+                "\"type\": \"key\"," +
+                "\"id\": \"kb\"," +
+                "\"actions\": [{\"type\": \"keyDown\", \"value\": \"a\", \"duration\": 61000}]" +
+                "}, {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 10}]" +
+                "} ]";
+        final ActionTokens eventsChain = actionsTokenizer.tokenize(
+                actionsPreprocessor.preprocess(toActionItems(actionJson)));
+        assertThat(eventsChain.maxTimeDelta(), equalTo(0L));
+    }
+
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithTooLongInheritedDuration() {
+        final String actionJson = "[ {" +
+                "\"type\": \"none\"," +
+                "\"id\": \"none1\"," +
+                "\"actions\": [{\"type\": \"pause\", \"duration\": 61000}]" +
+                "}, {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 10}]" +
+                "} ]";
+        actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
+    }
+
+    @Test
+    public void verifyScrollDeltasAreRounded() {
+        final ActionTokens eventsChain = tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 1.5, \"y\": 2, \"deltaX\": 10.4, \"deltaY\": -10.6}");
+        final WheelInputEventParams wheel = (WheelInputEventParams) eventsChain.eventsAtIndex(0).get(0);
+        assertThat(wheel.deltaX, equalTo(10));
+        assertThat(wheel.deltaY, equalTo(-11));
+    }
+
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithoutDeltas() {
+        tokenizeWheelItems("{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaY\": 10}");
+    }
+
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithoutCoordinates() {
+        tokenizeWheelItems("{\"type\": \"scroll\", \"deltaX\": 0, \"deltaY\": 10}");
+    }
+
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithPointerOrigin() {
+        tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"origin\": \"pointer\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 10}");
+    }
+
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithOutOfRangeDelta() {
+        tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 3000000000}");
+    }
+
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithTooLongDuration() {
+        tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 10, \"duration\": 2000000000}");
+    }
+
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithNegativeDuration() {
+        tokenizeWheelItems(
+                "{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 10, \"duration\": -1}");
+    }
+
     @Test(expected = ActionsParseException.class)
     public void verifyChainCompilationFailsIfUpActionPreceedsDownAtTheSameTime() {
         final String actionJson = "[ {" +

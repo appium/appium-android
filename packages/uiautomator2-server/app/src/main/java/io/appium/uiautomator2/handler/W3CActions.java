@@ -59,6 +59,11 @@ public class W3CActions extends SafeRequestHandler {
      * The value of size can be used to determine fat touch events.</li>
      * </ul>
      * <p>
+     * The <b>wheel</b> source supports <em>scroll</em> (deltaX/deltaY in pixels, positive is
+     * right/down; the origin is the viewport or an element) and <em>pause</em> items.
+     * The scrolled distance is approximate, because the target view decides how
+     * it rounds and scales the wheel axis values (e.g. WebView or custom views).
+     * <p>
      * Applicable key and meta key codes for <b>key</b> input source can be found in
      * {@link KeyEvent} documentation. Value transformation to a numeric key code is
      * done via {@link String#charAt(int)} method call, which means, for example,
