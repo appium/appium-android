@@ -27,7 +27,7 @@ public class ActionsConstants {
     public static final String ACTION_TYPE_NONE = "none";
     public static final String ACTION_TYPE_WHEEL = "wheel";
     public static final List<String> ACTION_TYPES = Arrays.asList(ACTION_TYPE_POINTER,
-            ACTION_TYPE_KEY, ACTION_TYPE_NONE);
+            ACTION_TYPE_KEY, ACTION_TYPE_NONE, ACTION_TYPE_WHEEL);
 
     public static final String ACTION_KEY_ID = "id";
 
@@ -49,6 +49,7 @@ public class ActionsConstants {
     public static final String ACTION_ITEM_TYPE_PAUSE = "pause";
     public static final String ACTION_ITEM_TYPE_KEY_UP = "keyUp";
     public static final String ACTION_ITEM_TYPE_KEY_DOWN = "keyDown";
+    public static final String ACTION_ITEM_TYPE_SCROLL = "scroll";
     public static final List<String> POINTER_ITEM_TYPES = Arrays.asList(
             ACTION_ITEM_TYPE_POINTER_MOVE, ACTION_ITEM_TYPE_POINTER_UP,
             ACTION_ITEM_TYPE_POINTER_DOWN, ACTION_ITEM_TYPE_POINTER_CANCEL, ACTION_ITEM_TYPE_PAUSE);
@@ -56,6 +57,8 @@ public class ActionsConstants {
             ACTION_ITEM_TYPE_KEY_UP, ACTION_ITEM_TYPE_KEY_DOWN, ACTION_ITEM_TYPE_PAUSE);
     public static final List<String> NONE_ITEM_TYPES =
             Collections.singletonList(ACTION_ITEM_TYPE_PAUSE);
+    public static final List<String> WHEEL_ITEM_TYPES =
+            Arrays.asList(ACTION_ITEM_TYPE_SCROLL, ACTION_ITEM_TYPE_PAUSE);
 
     public static final String ACTION_ITEM_VALUE_KEY = "value";
     public static final String ACTION_ITEM_PRESSURE_KEY = "pressure";
@@ -73,6 +76,8 @@ public class ActionsConstants {
 
     public static final String ACTION_ITEM_X_KEY = "x";
     public static final String ACTION_ITEM_Y_KEY = "y";
+    public static final String ACTION_ITEM_DELTA_X_KEY = "deltaX";
+    public static final String ACTION_ITEM_DELTA_Y_KEY = "deltaY";
 
     public static final int EVENT_INJECTION_DELAY_MS = 20;
 }
