@@ -30,8 +30,6 @@ const APKS_CACHE = new LRUCache<string, string>({
 const APKS_CACHE_GUARD = new AsyncLock();
 const BUNDLETOOL_TIMEOUT_MS = 4 * 60 * 1000;
 const APKS_INSTALL_TIMEOUT = APK_INSTALL_TIMEOUT * 2;
-const ANDROID_L_API_LEVEL = 21;
-const ANDROID_M_API_LEVEL = 23;
 
 process.on('exit', () => {
   if (!APKS_CACHE.size) {
@@ -162,24 +160,14 @@ export async function installApks(this: ADB, apks: string, options: InstallApksO
       tmpRoot,
     );
     const apkPaths = selected.map(({path: apkPath}) => path.resolve(tmpRoot, apkPath));
-    const apiLevel = await this.getApiLevel();
     const installTimeout = timeout || APKS_INSTALL_TIMEOUT;
     try {
-      if (apiLevel < ANDROID_L_API_LEVEL) {
-        // Split APKs are not supported before Lollipop; bundletool picks a standalone APK there
-        await this.adbExec(['install', ...buildInstallArgs(apiLevel, {allowTestPackages}), ...apkPaths], {
-          timeout: Number(installTimeout),
-          timeoutCapName,
-        });
-      } else {
-        await this.installMultipleApks(apkPaths, {
-          allowTestPackages,
-          // Runtime permissions exist since Marshmallow
-          grantPermissions: Boolean(grantPermissions) && apiLevel >= ANDROID_M_API_LEVEL,
-          timeout: installTimeout,
-          timeoutCapName,
-        });
-      }
+      await this.installMultipleApks(apkPaths, {
+        allowTestPackages,
+        grantPermissions,
+        timeout: installTimeout,
+        timeoutCapName,
+      });
     } catch (e) {
       throw new Error(
         `Cannot install '${path.basename(apks)}' to the device ${this.curDeviceId}. Original error: ${(e as Error).message}`,

@@ -7,10 +7,6 @@ import {DeviceSpecError} from './errors.js';
 import type {DeviceSpec} from './proto/devices_pb.js';
 import {DeviceSpecSchema} from './proto/devices_pb.js';
 
-const ANDROID_L = 21;
-const ANDROID_M = 23;
-const SDK_N_MR1 = 25;
-
 /** The subset of {@link ADB} needed for probing (simplifies mocking in tests) */
 export interface Prober {
   shell(cmd: string[]): Promise<string>;
@@ -27,8 +23,6 @@ export async function probeDeviceSpec(adb: Prober): Promise<DeviceSpec> {
   if (!(sdkVersion > 1)) {
     throw new DeviceSpecError('Error retrieving device SDK version. Please try again.');
   }
-  // ddmlib reports the API level (not feature level) for the property-based locale fallback
-  const apiLevel = parseInt(prop('ro.build.version.sdk') ?? '', 10) || sdkVersion;
   const codename = prop('ro.build.version.codename');
 
   const screenDensity = await probeDensity(adb, prop);
@@ -36,10 +30,10 @@ export async function probeDeviceSpec(adb: Prober): Promise<DeviceSpec> {
     throw new DeviceSpecError('Error retrieving device density. Please try again.');
   }
 
-  const amConfig = apiLevel >= ANDROID_L ? splitLines(await adb.shell(['am', 'get-config'])) : [];
+  const amConfig = splitLines(await adb.shell(['am', 'get-config']));
   let locales = parseAmLocales(amConfig);
   if (!locales.length) {
-    locales = [mainLocaleFromProps(apiLevel, prop)];
+    locales = [mainLocaleFromProps(prop)];
   }
   let abis = parseAmAbis(amConfig);
   if (!abis.length) {
@@ -49,15 +43,14 @@ export async function probeDeviceSpec(adb: Prober): Promise<DeviceSpec> {
     throw new DeviceSpecError('Error retrieving device ABIs. Please try again.');
   }
 
-  const isApi25Watch = apiLevel === SDK_N_MR1 && (prop('ro.build.characteristics') ?? '').includes('watch');
   const spec = create(DeviceSpecSchema, {
     sdkVersion,
     supportedAbis: abis,
     supportedLocales: locales,
     screenDensity,
     deviceFeatures: parseFeatures(splitLines(await adb.shell(['pm', 'list', 'features']))),
-    glExtensions: isApi25Watch ? [] : parseGlExtensions(splitLines(await adb.shell(['dumpsys', 'SurfaceFlinger']))),
-    sdkRuntime: {supported: await supportsPrivacySandbox(adb, apiLevel)},
+    glExtensions: parseGlExtensions(splitLines(await adb.shell(['dumpsys', 'SurfaceFlinger']))),
+    sdkRuntime: {supported: await supportsPrivacySandbox(adb, sdkVersion)},
     ramBytes: await probeRamBytes(adb),
   });
   if (codename && codename !== 'REL') {
@@ -247,15 +240,8 @@ function parseBcp47(tag: string): string | undefined {
   return region === undefined ? undefined : region === null ? language : `${language}-${region}`;
 }
 
-function mainLocaleFromProps(apiLevel: number, prop: (name: string) => string | undefined): string {
-  let locale: string | undefined;
-  if (apiLevel < ANDROID_M) {
-    const language = prop('ro.product.locale.language');
-    const region = prop('ro.product.locale.region');
-    locale = language && region ? `${language}-${region}` : undefined;
-  } else {
-    locale = prop('persist.sys.locale') ?? prop('ro.product.locale');
-  }
+function mainLocaleFromProps(prop: (name: string) => string | undefined): string {
+  const locale = prop('persist.sys.locale') ?? prop('ro.product.locale');
   if (!locale) {
     log.warn("Cannot detect the device locale, will use 'en-US'.");
   }

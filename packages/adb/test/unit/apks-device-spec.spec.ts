@@ -164,27 +164,13 @@ describe('probeDeviceSpec', function () {
     assert.equal(spec.sdkRuntime?.supported, false);
   });
 
-  it('does not call am get-config before Lollipop and uses legacy locale properties', async function () {
-    const spec = await probeDeviceSpec(
-      fakeDevice(
-        {
-          getprop: [
-            '[ro.build.version.sdk]: [19]',
-            '[ro.sf.lcd_density]: [240]',
-            '[ro.product.locale.language]: [fr]',
-            '[ro.product.locale.region]: [CA]',
-            '[ro.product.cpu.abi]: [armeabi-v7a]',
-            '[ro.product.cpu.abi2]: [armeabi]',
-          ].join('\n'),
-          'pm list features': 'feature:android.hardware.wifi',
-          'dumpsys SurfaceFlinger': '',
-          'cat /proc/meminfo': 'MemTotal: 1024 kB',
-        },
-        19,
-      ),
-    );
-    assert.deepEqual(spec.supportedLocales, ['fr-CA']);
-    assert.deepEqual(spec.supportedAbis, ['armeabi-v7a', 'armeabi']);
+  it('falls back to ro.product.locale and then to en-US', async function () {
+    const withProps = (props: string) => fakeDevice({...shells, getprop: props, 'am get-config': 'abi: x86\nconfig: '});
+    const base = '[ro.build.version.sdk]: [34]\n[ro.sf.lcd_density]: [240]';
+    assert.deepEqual((await probeDeviceSpec(withProps(`${base}\n[ro.product.locale]: [fr-CA]`))).supportedLocales, [
+      'fr-CA',
+    ]);
+    assert.deepEqual((await probeDeviceSpec(withProps(base))).supportedLocales, ['en-US']);
   });
 
   it('reports pre-release codenames', async function () {
