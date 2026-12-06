@@ -31,18 +31,26 @@ export class DeviceSpecProbe {
   async probe(): Promise<DeviceSpec> {
     this.props = parseGetprop(await this.adb.shell(['getprop']));
     const sdkVersion = await this.getSdkVersion();
-    const screenDensity = await this.getScreenDensity();
-    this.amConfig = splitLines(await this.adb.shell(['am', 'get-config']));
+    // The remaining reads are independent of each other
+    const [screenDensity, amConfig, features, glExtensions, supportsSdkRuntime, ramBytes] = await Promise.all([
+      this.getScreenDensity(),
+      this.adb.shell(['am', 'get-config']),
+      this.adb.shell(['pm', 'list', 'features']),
+      this.adb.shell(['dumpsys', 'SurfaceFlinger']),
+      this.supportsPrivacySandbox(sdkVersion),
+      this.getRamBytes(),
+    ]);
+    this.amConfig = splitLines(amConfig);
 
     const spec = create(DeviceSpecSchema, {
       sdkVersion,
       supportedAbis: this.getAbis(),
       supportedLocales: this.getLocales(),
       screenDensity,
-      deviceFeatures: parseFeatures(splitLines(await this.adb.shell(['pm', 'list', 'features']))),
-      glExtensions: parseGlExtensions(splitLines(await this.adb.shell(['dumpsys', 'SurfaceFlinger']))),
-      sdkRuntime: {supported: await this.supportsPrivacySandbox(sdkVersion)},
-      ramBytes: await this.getRamBytes(),
+      deviceFeatures: parseFeatures(splitLines(features)),
+      glExtensions: parseGlExtensions(splitLines(glExtensions)),
+      sdkRuntime: {supported: supportsSdkRuntime},
+      ramBytes,
       codename: this.getCodename(),
       buildBrand: this.prop('ro.product.brand') ?? '',
       buildDevice: this.prop('ro.product.device') ?? '',
