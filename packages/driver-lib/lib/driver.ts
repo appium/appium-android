@@ -38,6 +38,7 @@ import {
   isAppInstalled,
 } from './commands/app-management.js';
 import {mobileGetUiMode, mobileSetUiMode} from './commands/appearance.js';
+import {BIDI_EVENTS} from './commands/bidi/events.js';
 import {mobileBluetooth} from './commands/bluetooth.js';
 import {
   getContexts,
@@ -249,6 +250,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
   implements ExternalDriver<C, string, StringRecord>
 {
   static newMethodMap = newMethodMap;
+  static newBidiEvents = BIDI_EVENTS;
   static executeMethodMap = executeMethodMap;
 
   jwpProxyAvoid!: RouteMatcher[];
