@@ -123,6 +123,9 @@ export async function installMultipleApks(
   options: InstallMultipleApksOptions = {},
 ): Promise<string> {
   const installArgs = buildInstallArgs(await this.getApiLevel(), options);
+  if (options.noIncremental && (await this.isIncrementalInstallSupported())) {
+    installArgs.push('--no-incremental');
+  }
   return await this.adbExec(['install-multiple', ...installArgs, ...apkPathsToInstall], {
     // @ts-ignore This validation works
     timeout: isNaN(Number(options.timeout)) ? undefined : options.timeout,
@@ -140,7 +143,7 @@ export async function installMultipleApks(
  * @throws {Error} If the .apks bundle cannot be installed
  */
 export async function installApks(this: ADB, apks: string, options: InstallApksOptions = {}): Promise<void> {
-  const {grantPermissions, allowTestPackages, timeout, timeoutCapName} = options;
+  const {timeout, timeoutCapName, ...installOptions} = options;
 
   const toc = await readToc(apks);
   const spec = await probeDeviceSpec(this);
@@ -162,13 +165,24 @@ export async function installApks(this: ADB, apks: string, options: InstallApksO
     const apkPaths = selected.map(({path: apkPath}) => path.resolve(tmpRoot, apkPath));
     const installTimeout = timeout || APKS_INSTALL_TIMEOUT;
     try {
-      await this.installMultipleApks(apkPaths, {
-        allowTestPackages,
-        grantPermissions,
+      const output = await this.installMultipleApks(apkPaths, {
+        ...installOptions,
         timeout: installTimeout,
         timeoutCapName,
       });
+      // Older adb versions may report failures with a zero exit code
+      if (/\[INSTALL[A-Z_]+FAILED[A-Z_]+\]/.test(output)) {
+        throw new Error(output);
+      }
     } catch (e) {
+      const message = (e as Error).message;
+      if (message.includes('INSTALL_FAILED_ALREADY_EXISTS')) {
+        log.debug(`'${path.basename(apks)}' is already installed. Continuing.`);
+        return;
+      }
+      if (isTestPackageOnlyError(message)) {
+        log.warn(`Set 'allowTestPackages' capability to true in order to allow test packages installation.`);
+      }
       throw new Error(
         `Cannot install '${path.basename(apks)}' to the device ${this.curDeviceId}. Original error: ${(e as Error).message}`,
         {

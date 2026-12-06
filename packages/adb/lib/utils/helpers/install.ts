@@ -6,6 +6,7 @@ export interface BuildInstallArgsOptions {
   useSdcard?: boolean;
   grantPermissions?: boolean;
   partialInstall?: boolean;
+  allowDowngrade?: boolean;
 }
 
 /**
@@ -32,6 +33,9 @@ export function buildInstallArgs(_apiLevel: number, options: BuildInstallArgsOpt
   }
   if (options.partialInstall) {
     result.push('-p');
+  }
+  if (options.allowDowngrade) {
+    result.push('-d');
   }
 
   return result;
