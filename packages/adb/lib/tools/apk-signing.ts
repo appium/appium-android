@@ -163,8 +163,12 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
     throw new Error(`'${apk}' doesn't exist.`);
   }
 
-  assertSecret(this.keystorePassword, 'keystore password');
-  assertSecret(this.keyPassword, 'key password');
+  try {
+    assertSecret(this.keystorePassword, 'keystore password');
+    assertSecret(this.keyPassword, 'key password');
+  } catch (e) {
+    throw new Error(`Could not sign with custom certificate. Original error: ${(e as Error).message}`, {cause: e});
+  }
 
   try {
     // passwords are passed via env to keep them out of the process list

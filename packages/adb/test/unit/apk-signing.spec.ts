@@ -241,6 +241,22 @@ describe('signing', function () {
       }
     });
 
+    it('should fail with a clear error if a password is not set', async function () {
+      adb.useKeystore = true;
+      const origPass = adb.keyPassword;
+      adb.keyPassword = undefined;
+      try {
+        mocks.fs.expects('exists').once().withExactArgs(keystorePath).returns(true);
+        mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
+        await assert.rejects(
+          adb.signWithCustomCert(apiDemosPath),
+          /Could not sign with custom certificate.*key password must be a non-empty string/,
+        );
+      } finally {
+        adb.keyPassword = origPass;
+      }
+    });
+
     it('should fail with a clear error if the keystore path is not set', async function () {
       const origPath = adb.keystorePath;
       adb.keystorePath = undefined;

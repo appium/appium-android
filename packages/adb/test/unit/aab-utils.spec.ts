@@ -50,4 +50,21 @@ describe('extractUniversalApk', function () {
       await fs.rimraf(tmp);
     }
   });
+
+  it('should reject passwords with line breaks', async function () {
+    const tmp = await tempDir.openDir();
+    try {
+      const aab = path.join(tmp, 'app.aab');
+      const keystore = path.join(tmp, 'my.keystore');
+      await fs.writeFile(aab, 'aab');
+      await fs.writeFile(keystore, 'ks');
+      const adb = new ADB();
+      await assert.rejects(
+        adb.extractUniversalApk(aab, {keystore, keystorePassword: 'a\nb', keyAlias: 'alias', keyPassword: 'c'}),
+        /line breaks/,
+      );
+    } finally {
+      await fs.rimraf(tmp);
+    }
+  });
 });
