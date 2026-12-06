@@ -43,9 +43,34 @@ const KEYPASS_ENV = 'APPIUM_ADB_KEYPASS';
  * @throws If the alias is empty or could be interpreted as a launcher option.
  */
 function assertSafeKeyAlias(keyAlias: unknown): asserts keyAlias is string {
-  if (typeof keyAlias !== 'string' || !keyAlias || /^[-@]/.test(keyAlias)) {
+  if (typeof keyAlias !== 'string' || !keyAlias || !isLauncherSafe(keyAlias)) {
     throw new Error(`The keystore alias '${String(keyAlias)}' must not be empty or start with '-' or '@'`);
   }
+}
+
+function isLauncherSafe(value: string): boolean {
+  return !/^[-@]/.test(value);
+}
+
+/**
+ * Extracts the entry of the given alias from the `keytool -v -list` output of a whole keystore.
+ *
+ * @throws If the alias is not present in the output.
+ */
+function extractKeystoreEntry(listing: string, keyAlias: string): string {
+  const entries = listing.split(/^(?=Alias name:)/im).filter((x) => /^Alias name:/i.test(x));
+  const entry = entries.find(
+    (x) =>
+      x
+        .split(/\r?\n/, 1)[0]
+        .replace(/^Alias name:\s*/i, '')
+        .trim()
+        .toLowerCase() === keyAlias.toLowerCase(),
+  );
+  if (!entry) {
+    throw new Error(`The '${keyAlias}' alias cannot be found in the keystore`);
+  }
+  return entry;
 }
 
 /**
@@ -398,18 +423,20 @@ export async function checkApkCert(this: ADB, appPath: string, opts: CertCheckOp
  */
 export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   log.debug(`Getting hash of the '${this.keystorePath}' keystore`);
-  assertSafeKeyAlias(this.keyAlias);
+  assertSecret(this.keyAlias, 'keystore alias');
   assertSecret(this.keystorePassword, 'keystore password');
   const keystorePath = await resolveKeystorePath(this.keystorePath);
   const keytool = path.resolve(await getJavaHome(), 'bin', `keytool${system.isWindows() ? '.exe' : ''}`);
   if (!(await fs.exists(keytool))) {
     throw new Error(`The keytool utility cannot be found at '${keytool}'`);
   }
+  // An alias that the JDK launcher could treat as an option is never passed in argv:
+  // the whole keystore is listed instead and the matching entry is picked from the output.
+  const passAlias = isLauncherSafe(this.keyAlias);
   const args: string[] = [
     '-v',
     '-list',
-    '-alias',
-    this.keyAlias,
+    ...(passAlias ? ['-alias', this.keyAlias] : []),
     '-keystore',
     keystorePath,
     '-storepass:env',
@@ -417,9 +444,10 @@ export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   ];
   log.info(`Running '${keytool}' with arguments: ${util.quote(redactSecrets(args))}`);
   try {
-    const {stdout} = await exec(keytool, args, {
+    const {stdout: rawStdout} = await exec(keytool, args, {
       env: {...process.env, [STOREPASS_ENV]: this.keystorePassword},
     });
+    const stdout = passAlias ? rawStdout : extractKeystoreEntry(rawStdout, this.keyAlias);
     const result: KeystoreHash = {};
     const hashNames: Array<keyof KeystoreHash> = [SHA512, SHA256, SHA1, MD5];
     for (const hashName of hashNames) {
