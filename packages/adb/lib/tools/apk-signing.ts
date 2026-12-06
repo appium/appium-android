@@ -33,6 +33,29 @@ const SIGNED_APPS_CACHE = new LRUCache<string, SignedAppCacheValue>({
   max: 30,
 });
 
+const STOREPASS_ENV = 'APPIUM_ADB_STOREPASS';
+const KEYPASS_ENV = 'APPIUM_ADB_KEYPASS';
+
+/**
+ * Validate user-controlled values before passing them to JDK tools (keytool, jarsigner).
+ * The JDK launcher treats any `-J...` argument as a JVM option (and expands `@argfiles`),
+ * which would allow arbitrary command execution.
+ *
+ * @returns The absolute keystore path.
+ * @throws If the alias is unsafe or the keystore does not exist.
+ */
+async function validateJdkToolInputs(keystorePath: string, keyAlias: string): Promise<string> {
+  if (!keyAlias || /^[-@]/.test(keyAlias)) {
+    throw new Error(`The keystore alias '${keyAlias}' must not be empty or start with '-' or '@'`);
+  }
+  // an absolute path can never be interpreted as an option
+  const absPath = path.resolve(keystorePath);
+  if (!(await fs.exists(absPath))) {
+    throw new Error(`Keystore: ${keystorePath} doesn't exist.`);
+  }
+  return absPath;
+}
+
 /**
  * Execute apksigner utility with given arguments.
  *
@@ -117,9 +140,7 @@ export async function signWithDefaultCert(this: ADB, apk: string): Promise<void>
  */
 export async function signWithCustomCert(this: ADB, apk: string): Promise<void> {
   log.debug(`Signing '${apk}' with custom cert`);
-  if (!(await fs.exists(this.keystorePath as string))) {
-    throw new Error(`Keystore: ${this.keystorePath} doesn't exist.`);
-  }
+  const keystorePath = await validateJdkToolInputs(this.keystorePath as string, this.keyAlias as string);
   if (!(await fs.exists(apk))) {
     throw new Error(`'${apk}' doesn't exist.`);
   }
@@ -128,7 +149,7 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
     await this.executeApksigner([
       'sign',
       '--ks',
-      this.keystorePath as string,
+      keystorePath,
       '--ks-key-alias',
       this.keyAlias as string,
       '--ks-pass',
@@ -157,17 +178,23 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
         '-digestalg',
         'SHA1',
         '-keystore',
-        this.keystorePath as string,
-        '-storepass',
-        this.keystorePassword as string,
-        '-keypass',
-        this.keyPassword as string,
+        keystorePath,
+        '-storepass:env',
+        STOREPASS_ENV,
+        '-keypass:env',
+        KEYPASS_ENV,
         apk,
         this.keyAlias as string,
       ];
       log.debug(`Starting jarsigner: ${util.quote(redactSecrets(fullCmd))}`);
       try {
-        await exec(fullCmd[0], fullCmd.slice(1));
+        await exec(fullCmd[0], fullCmd.slice(1), {
+          env: {
+            ...process.env,
+            [STOREPASS_ENV]: this.keystorePassword as string,
+            [KEYPASS_ENV]: this.keyPassword as string,
+          },
+        });
       } catch (e) {
         throw redactExecError(e, fullCmd[0], fullCmd.slice(1));
       }
@@ -351,6 +378,7 @@ export async function checkApkCert(this: ADB, appPath: string, opts: CertCheckOp
  */
 export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   log.debug(`Getting hash of the '${this.keystorePath}' keystore`);
+  const keystorePath = await validateJdkToolInputs(this.keystorePath as string, this.keyAlias as string);
   const keytool = path.resolve(await getJavaHome(), 'bin', `keytool${system.isWindows() ? '.exe' : ''}`);
   if (!(await fs.exists(keytool))) {
     throw new Error(`The keytool utility cannot be found at '${keytool}'`);
@@ -361,13 +389,15 @@ export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
     '-alias',
     this.keyAlias as string,
     '-keystore',
-    this.keystorePath as string,
-    '-storepass',
-    this.keystorePassword as string,
+    keystorePath,
+    '-storepass:env',
+    STOREPASS_ENV,
   ];
   log.info(`Running '${keytool}' with arguments: ${util.quote(redactSecrets(args))}`);
   try {
-    const {stdout} = await exec(keytool, args);
+    const {stdout} = await exec(keytool, args, {
+      env: {...process.env, [STOREPASS_ENV]: this.keystorePassword as string},
+    });
     const result: KeystoreHash = {};
     const hashNames: Array<keyof KeystoreHash> = [SHA512, SHA256, SHA1, MD5];
     for (const hashName of hashNames) {
