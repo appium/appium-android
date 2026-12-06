@@ -194,12 +194,13 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
         `Original error: ${error.stderr || error.stdout || error.message}`,
     );
     try {
+      // validate before the apk is modified
+      assertSafeKeyAlias(this.keyAlias);
       if (await unsignApk(apk)) {
         log.debug(`'${apk}' has been successfully unsigned`);
       } else {
         log.debug(`'${apk}' does not need to be unsigned`);
       }
-      assertSafeKeyAlias(this.keyAlias);
       const jarsigner = path.resolve(await getJavaHome(), 'bin', `jarsigner${system.isWindows() ? '.exe' : ''}`);
       const fullCmd: string[] = [
         jarsigner,

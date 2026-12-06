@@ -92,6 +92,7 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
     // bundletool only supports `pass:` and `file:` secrets; use owner-only files (0600 is a no-op on Windows)
     // to keep them out of argv
     const secretFiles: string[] = [];
+    let cleanupFailure: PromiseRejectedResult | undefined;
     const writeSecretFile = async (name: string, value: string): Promise<string> => {
       const filePath = path.join(tmpRoot, name);
       await fs.writeFile(filePath, value, {mode: 0o600});
@@ -129,7 +130,12 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
         log.debug(`Preparing universal .apks bundle from '${aabPath}'`);
         await this.execBundletool(args, `Cannot build a universal .apks bundle from '${aabPath}'`);
       } finally {
-        await Promise.allSettled(secretFiles.map((f) => fs.rimraf(f)));
+        const results = await Promise.allSettled(secretFiles.map((f) => fs.rimraf(f)));
+        cleanupFailure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      }
+      if (cleanupFailure) {
+        // the outer catch removes the whole temp dir instead of caching it
+        throw new Error('Cannot remove the temporary secret files', {cause: cleanupFailure.reason});
       }
 
       log.debug(`Unpacking universal application bundle at '${tmpApksPath}' to '${tmpRoot}'`);

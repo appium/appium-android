@@ -233,9 +233,11 @@ describe('signing', function () {
         const execStub = sandbox.stub();
         execStub.withArgs(javaDummyPath).throws(new Error('apksigner failed'));
         currentExec = execStub;
-        currentReadEntries = async () => {};
+        const readEntriesStub = sandbox.stub().resolves();
+        currentReadEntries = readEntriesStub;
         await assert.rejects(adb.signWithCustomCert(apiDemosPath), /alias/);
         assert.strictEqual(execStub.callCount, 1);
+        assert.ok(readEntriesStub.notCalled, 'the apk must not be unsigned');
       } finally {
         adb.keyAlias = origAlias;
       }

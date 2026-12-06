@@ -67,4 +67,37 @@ describe('extractUniversalApk', function () {
       await fs.rimraf(tmp);
     }
   });
+
+  it('should not cache the output if the secret files cannot be removed', async function () {
+    const tmp = await tempDir.openDir();
+    const origRimraf = fs.rimraf;
+    try {
+      const aab = path.join(tmp, 'app.aab');
+      const keystore = path.join(tmp, 'my.keystore');
+      await fs.writeFile(aab, 'aab');
+      await fs.writeFile(keystore, 'ks');
+      const adb = new ADB();
+      adb.initAapt2 = async () => ({}) as any;
+      adb.binaries = {aapt2: 'aapt2'} as typeof adb.binaries;
+      let workDir = '';
+      adb.execBundletool = async (args: string[]) => {
+        workDir = path.dirname(args[args.indexOf('--output') + 1]);
+        return '';
+      };
+      fs.rimraf = (async (p: string) => {
+        if (p.endsWith('.ks-pass')) {
+          throw new Error('cannot remove');
+        }
+        return await origRimraf(p);
+      }) as typeof fs.rimraf;
+      await assert.rejects(
+        adb.extractUniversalApk(aab, {keystore, keystorePassword: 'a', keyAlias: 'alias', keyPassword: 'b'}),
+        /secret files/,
+      );
+      assert.ok(!(await fs.exists(workDir)));
+    } finally {
+      fs.rimraf = origRimraf;
+      await fs.rimraf(tmp);
+    }
+  });
 });
