@@ -155,20 +155,24 @@ describe('signing', function () {
       innerExecStub = sandbox.stub();
       innerExecStub.withArgs(javaDummyPath).throws(new Error('apksigner failed'));
       innerExecStub
-        .withArgs(jarsigner, [
-          '-sigalg',
-          'MD5withRSA',
-          '-digestalg',
-          'SHA1',
-          '-keystore',
-          keystorePath,
-          '-storepass:env',
-          'APPIUM_ADB_STOREPASS',
-          '-keypass:env',
-          'APPIUM_ADB_KEYPASS',
-          apiDemosPath,
-          keyAlias,
-        ], sinon.match({env: sinon.match({APPIUM_ADB_STOREPASS: password, APPIUM_ADB_KEYPASS: password})}))
+        .withArgs(
+          jarsigner,
+          [
+            '-sigalg',
+            'MD5withRSA',
+            '-digestalg',
+            'SHA1',
+            '-keystore',
+            keystorePath,
+            '-storepass:env',
+            'APPIUM_ADB_STOREPASS',
+            '-keypass:env',
+            'APPIUM_ADB_KEYPASS',
+            apiDemosPath,
+            keyAlias,
+          ],
+          sinon.match({env: sinon.match({APPIUM_ADB_STOREPASS: password, APPIUM_ADB_KEYPASS: password})}),
+        )
         .returns({});
       currentExec = innerExecStub;
       // Mock zip.readEntries to indicate no META-INF (so unsignApk returns false)
