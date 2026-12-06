@@ -184,6 +184,55 @@ describe('signing', function () {
       await adb.signWithCustomCert(apiDemosPath);
       assert.strictEqual(innerExecStub.callCount, 2);
     });
+
+    it('should not reject an alias that is only unsafe for the JDK launcher when apksigner is used', async function () {
+      adb.useKeystore = true;
+      const origAlias = adb.keyAlias;
+      adb.keyAlias = '@release';
+      try {
+        mocks.fs.expects('exists').once().withExactArgs(keystorePath).returns(true);
+        mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
+        mocks.adb.expects('getBinaryFromSdkRoot').once().withExactArgs('apksigner.jar').returns(apksignerDummyPath);
+        currentGetJavaForOs = sandbox.stub().returns(javaDummyPath);
+        const execStub = sandbox.stub().resolves({stdout: '', stderr: ''});
+        currentExec = execStub;
+        await adb.signWithCustomCert(apiDemosPath);
+        assert.strictEqual(execStub.callCount, 1);
+      } finally {
+        adb.keyAlias = origAlias;
+      }
+    });
+
+    it('should not run jarsigner with an unsafe alias', async function () {
+      adb.useKeystore = true;
+      const origAlias = adb.keyAlias;
+      adb.keyAlias = '-J-XX:OnError=touch x';
+      try {
+        mocks.fs.expects('exists').once().withExactArgs(keystorePath).returns(true);
+        mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
+        mocks.adb.expects('getBinaryFromSdkRoot').once().withExactArgs('apksigner.jar').returns(apksignerDummyPath);
+        currentGetJavaForOs = sandbox.stub().returns(javaDummyPath);
+        currentGetJavaHome = sandbox.stub().returns(javaHome);
+        const execStub = sandbox.stub();
+        execStub.withArgs(javaDummyPath).throws(new Error('apksigner failed'));
+        currentExec = execStub;
+        currentReadEntries = async () => {};
+        await assert.rejects(adb.signWithCustomCert(apiDemosPath), /alias/);
+        assert.strictEqual(execStub.callCount, 1);
+      } finally {
+        adb.keyAlias = origAlias;
+      }
+    });
+
+    it('should fail with a clear error if the keystore path is not set', async function () {
+      const origPath = adb.keystorePath;
+      adb.keystorePath = undefined;
+      try {
+        await assert.rejects(adb.signWithCustomCert(apiDemosPath), /keystore path must be a non-empty string/);
+      } finally {
+        adb.keystorePath = origPath;
+      }
+    });
   });
 
   describe('getKeystoreHash', function () {
@@ -215,6 +264,29 @@ describe('signing', function () {
         }
       });
     }
+
+    it('should reject a missing keystore password', async function () {
+      const origPass = adb.keystorePassword;
+      adb.keystorePassword = undefined;
+      try {
+        const execStub = sandbox.stub();
+        currentExec = execStub;
+        await assert.rejects(adb.getKeystoreHash(), /keystore password must be a non-empty string/);
+        assert.ok(execStub.notCalled);
+      } finally {
+        adb.keystorePassword = origPass;
+      }
+    });
+
+    it('should reject a missing keystore path', async function () {
+      const origPath = adb.keystorePath;
+      adb.keystorePath = undefined;
+      try {
+        await assert.rejects(adb.getKeystoreHash(), /keystore path must be a non-empty string/);
+      } finally {
+        adb.keystorePath = origPath;
+      }
+    });
 
     it('should reject a non-existing keystore path', async function () {
       const origPath = adb.keystorePath;

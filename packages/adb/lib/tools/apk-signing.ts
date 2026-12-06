@@ -37,18 +37,34 @@ const STOREPASS_ENV = 'APPIUM_ADB_STOREPASS';
 const KEYPASS_ENV = 'APPIUM_ADB_KEYPASS';
 
 /**
- * Validate user-controlled values before passing them to JDK tools (keytool, jarsigner).
- * The JDK launcher treats any `-J...` argument as a JVM option (and expands `@argfiles`),
- * which would allow arbitrary command execution.
+ * The JDK launcher treats any `-J...` argument as a JVM option and expands `@argfiles`,
+ * so user-controlled values passed to keytool/jarsigner must be validated.
  *
- * @returns The absolute keystore path.
- * @throws If the alias is unsafe or the keystore does not exist.
+ * @throws If the alias is empty or could be interpreted as a launcher option.
  */
-async function validateJdkToolInputs(keystorePath: string, keyAlias: string): Promise<string> {
-  if (!keyAlias || /^[-@]/.test(keyAlias)) {
+function assertSafeKeyAlias(keyAlias: unknown): asserts keyAlias is string {
+  if (typeof keyAlias !== 'string' || !keyAlias || /^[-@]/.test(keyAlias)) {
     throw new Error(`The keystore alias '${keyAlias}' must not be empty or start with '-' or '@'`);
   }
-  // an absolute path can never be interpreted as an option
+}
+
+/**
+ * @throws If the value is not a non-empty string.
+ */
+function assertSecret(value: unknown, name: string): asserts value is string {
+  if (typeof value !== 'string' || !value) {
+    throw new Error(`The ${name} must be a non-empty string`);
+  }
+}
+
+/**
+ * @returns The absolute keystore path (it can never be interpreted as an option).
+ * @throws If the path is not set or the keystore does not exist.
+ */
+async function resolveKeystorePath(keystorePath: unknown): Promise<string> {
+  if (typeof keystorePath !== 'string' || !keystorePath) {
+    throw new Error('The keystore path must be a non-empty string');
+  }
   const absPath = path.resolve(keystorePath);
   if (!(await fs.exists(absPath))) {
     throw new Error(`Keystore: ${keystorePath} doesn't exist.`);
@@ -140,7 +156,7 @@ export async function signWithDefaultCert(this: ADB, apk: string): Promise<void>
  */
 export async function signWithCustomCert(this: ADB, apk: string): Promise<void> {
   log.debug(`Signing '${apk}' with custom cert`);
-  const keystorePath = await validateJdkToolInputs(this.keystorePath as string, this.keyAlias as string);
+  const keystorePath = await resolveKeystorePath(this.keystorePath);
   if (!(await fs.exists(apk))) {
     throw new Error(`'${apk}' doesn't exist.`);
   }
@@ -170,6 +186,9 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
       } else {
         log.debug(`'${apk}' does not need to be unsigned`);
       }
+      assertSafeKeyAlias(this.keyAlias);
+      assertSecret(this.keystorePassword, 'keystore password');
+      assertSecret(this.keyPassword, 'key password');
       const jarsigner = path.resolve(await getJavaHome(), 'bin', `jarsigner${system.isWindows() ? '.exe' : ''}`);
       const fullCmd: string[] = [
         jarsigner,
@@ -183,16 +202,16 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
         STOREPASS_ENV,
         '-keypass:env',
         KEYPASS_ENV,
-        apk,
-        this.keyAlias as string,
+        path.resolve(apk),
+        this.keyAlias,
       ];
       log.debug(`Starting jarsigner: ${util.quote(redactSecrets(fullCmd))}`);
       try {
         await exec(fullCmd[0], fullCmd.slice(1), {
           env: {
             ...process.env,
-            [STOREPASS_ENV]: this.keystorePassword as string,
-            [KEYPASS_ENV]: this.keyPassword as string,
+            [STOREPASS_ENV]: this.keystorePassword,
+            [KEYPASS_ENV]: this.keyPassword,
           },
         });
       } catch (e) {
@@ -378,7 +397,9 @@ export async function checkApkCert(this: ADB, appPath: string, opts: CertCheckOp
  */
 export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   log.debug(`Getting hash of the '${this.keystorePath}' keystore`);
-  const keystorePath = await validateJdkToolInputs(this.keystorePath as string, this.keyAlias as string);
+  assertSafeKeyAlias(this.keyAlias);
+  assertSecret(this.keystorePassword, 'keystore password');
+  const keystorePath = await resolveKeystorePath(this.keystorePath);
   const keytool = path.resolve(await getJavaHome(), 'bin', `keytool${system.isWindows() ? '.exe' : ''}`);
   if (!(await fs.exists(keytool))) {
     throw new Error(`The keytool utility cannot be found at '${keytool}'`);
@@ -387,7 +408,7 @@ export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
     '-v',
     '-list',
     '-alias',
-    this.keyAlias as string,
+    this.keyAlias,
     '-keystore',
     keystorePath,
     '-storepass:env',
@@ -396,7 +417,7 @@ export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   log.info(`Running '${keytool}' with arguments: ${util.quote(redactSecrets(args))}`);
   try {
     const {stdout} = await exec(keytool, args, {
-      env: {...process.env, [STOREPASS_ENV]: this.keystorePassword as string},
+      env: {...process.env, [STOREPASS_ENV]: this.keystorePassword},
     });
     const result: KeystoreHash = {};
     const hashNames: Array<keyof KeystoreHash> = [SHA512, SHA256, SHA1, MD5];
