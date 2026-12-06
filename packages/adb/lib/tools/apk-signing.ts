@@ -81,11 +81,7 @@ async function resolveKeystorePath(keystorePath: unknown): Promise<string> {
  * @throws If apksigner binary is not present on the local file system
  *                 or the return code is not equal to zero.
  */
-export async function executeApksigner(
-  this: ADB,
-  args: string[],
-  env?: Record<string, string>,
-): Promise<string> {
+export async function executeApksigner(this: ADB, args: string[], env?: Record<string, string>): Promise<string> {
   const apkSignerJar = await getApksignerForOs.bind(this)();
   const fullCmd = [await getJavaForOs(), '-Xmx1024M', '-Xss1m', '-jar', apkSignerJar, ...args];
   log.debug(`Starting apksigner: ${util.quote(redactSecrets(fullCmd))}`);
