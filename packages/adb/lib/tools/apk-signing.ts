@@ -44,7 +44,7 @@ const KEYPASS_ENV = 'APPIUM_ADB_KEYPASS';
  */
 function assertSafeKeyAlias(keyAlias: unknown): asserts keyAlias is string {
   if (typeof keyAlias !== 'string' || !keyAlias || /^[-@]/.test(keyAlias)) {
-    throw new Error(`The keystore alias '${keyAlias}' must not be empty or start with '-' or '@'`);
+    throw new Error(`The keystore alias '${String(keyAlias)}' must not be empty or start with '-' or '@'`);
   }
 }
 
