@@ -132,12 +132,25 @@ describe('signing', function () {
       mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
       mocks.adb.expects('getBinaryFromSdkRoot').once().withExactArgs('apksigner.jar').returns(apksignerDummyPath);
       currentGetJavaForOs = sandbox.stub().returns(javaDummyPath);
-      currentExec = sandbox
-        .stub()
-        .withArgs(javaDummyPath, sinon.match.array)
-        .onFirstCall()
-        .returns({stdout: '', stderr: ''});
+      const execStub = sandbox.stub().returns({stdout: '', stderr: ''});
+      currentExec = execStub;
       await adb.signWithCustomCert(apiDemosPath);
+      const [, args, opts] = execStub.firstCall.args;
+      assert.ok(!args.includes(`pass:${password}`) && !args.includes(password));
+      assert.deepEqual(args.slice(-10), [
+        'sign',
+        '--ks',
+        keystorePath,
+        '--ks-key-alias',
+        keyAlias,
+        '--ks-pass',
+        'env:APPIUM_ADB_STOREPASS',
+        '--key-pass',
+        'env:APPIUM_ADB_KEYPASS',
+        apiDemosPath,
+      ]);
+      assert.strictEqual(opts.env.APPIUM_ADB_STOREPASS, password);
+      assert.strictEqual(opts.env.APPIUM_ADB_KEYPASS, password);
     });
 
     it('should fallback to jarsigner if apksigner fails', async function () {

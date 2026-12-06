@@ -76,11 +76,16 @@ async function resolveKeystorePath(keystorePath: unknown): Promise<string> {
  * Execute apksigner utility with given arguments.
  *
  * @param args - The list of tool arguments.
+ * @param env - Extra environment variables for the process (e.g. to pass secrets via `env:` args).
  * @returns - Command stdout
  * @throws If apksigner binary is not present on the local file system
  *                 or the return code is not equal to zero.
  */
-export async function executeApksigner(this: ADB, args: string[]): Promise<string> {
+export async function executeApksigner(
+  this: ADB,
+  args: string[],
+  env?: Record<string, string>,
+): Promise<string> {
   const apkSignerJar = await getApksignerForOs.bind(this)();
   const fullCmd = [await getJavaForOs(), '-Xmx1024M', '-Xss1m', '-jar', apkSignerJar, ...args];
   log.debug(`Starting apksigner: ${util.quote(redactSecrets(fullCmd))}`);
@@ -90,6 +95,7 @@ export async function executeApksigner(this: ADB, args: string[]): Promise<strin
   try {
     ({stdout, stderr} = await exec(fullCmd[0], fullCmd.slice(1), {
       cwd: path.dirname(apkSignerJar),
+      ...(env ? {env: {...process.env, ...env}} : {}),
     }));
   } catch (e) {
     throw redactExecError(e, fullCmd[0], fullCmd.slice(1));
@@ -161,19 +167,26 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
     throw new Error(`'${apk}' doesn't exist.`);
   }
 
+  assertSecret(this.keystorePassword, 'keystore password');
+  assertSecret(this.keyPassword, 'key password');
+
   try {
-    await this.executeApksigner([
-      'sign',
-      '--ks',
-      keystorePath,
-      '--ks-key-alias',
-      this.keyAlias as string,
-      '--ks-pass',
-      `pass:${this.keystorePassword}`,
-      '--key-pass',
-      `pass:${this.keyPassword}`,
-      apk,
-    ]);
+    // passwords are passed via env to keep them out of the process list
+    await this.executeApksigner(
+      [
+        'sign',
+        '--ks',
+        keystorePath,
+        '--ks-key-alias',
+        this.keyAlias as string,
+        '--ks-pass',
+        `env:${STOREPASS_ENV}`,
+        '--key-pass',
+        `env:${KEYPASS_ENV}`,
+        apk,
+      ],
+      {[STOREPASS_ENV]: this.keystorePassword, [KEYPASS_ENV]: this.keyPassword},
+    );
   } catch (err) {
     const error = err as ExecError;
     log.warn(
@@ -187,8 +200,6 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
         log.debug(`'${apk}' does not need to be unsigned`);
       }
       assertSafeKeyAlias(this.keyAlias);
-      assertSecret(this.keystorePassword, 'keystore password');
-      assertSecret(this.keyPassword, 'key password');
       const jarsigner = path.resolve(await getJavaHome(), 'bin', `jarsigner${system.isWindows() ? '.exe' : ''}`);
       const fullCmd: string[] = [
         jarsigner,
