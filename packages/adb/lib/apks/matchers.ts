@@ -50,8 +50,13 @@ export function localeToLanguage(locale: string): string {
 
 export function screenDensityToDpi(density: ScreenDensity): number {
   switch (density.densityOneof.case) {
-    case 'densityAlias':
-      return DENSITY_ALIAS_TO_DPI[density.densityOneof.value];
+    case 'densityAlias': {
+      const dpi = DENSITY_ALIAS_TO_DPI[density.densityOneof.value];
+      if (dpi === undefined) {
+        throw new InvalidApksError(`Unknown screen density alias ${density.densityOneof.value}.`);
+      }
+      return dpi;
+    }
     case 'densityDpi':
       return density.densityOneof.value;
     default:

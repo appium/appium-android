@@ -1,5 +1,4 @@
-// Dev-time only (needs Java + bundletool jar): regenerates test/fixtures/apks/oracle.json,
-// the expected `extract-apks` selections of bundletool for the synthetic .apks fixtures.
+// Dev-time only (needs Java): regenerates test/fixtures/apks/oracle.json from bundletool `extract-apks`.
 // Usage: npm run build && BUNDLETOOL_JAR=/path/to/bundletool-all-1.18.3.jar node scripts/regen-apks-oracle.mjs
 import {execFile} from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -74,15 +73,6 @@ async function worker() {
       result = {apks: (await fs.readdir(outDir)).sort()};
     } catch (e) {
       const text = `${e.stderr || e.message}`;
-      if (
-        process.env.ORACLE_DEBUG &&
-        fixture === process.env.ORACLE_DEBUG &&
-        init.glExtensions?.length &&
-        !text.includes('SDK version')
-      ) {
-        process.stderr.write(`${text.split('\n').slice(0, 12).join('\n')}\n`);
-        process.exit(1);
-      }
       result = {error: (text.match(/Exception: (.*)|ERROR: (.*)/)?.[0] ?? text).split('\n')[0].slice(0, 300)};
     }
     (oracle.fixtures[fixture] ??= {})[specName] = {spec: init, ...result};

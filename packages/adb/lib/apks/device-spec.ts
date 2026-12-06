@@ -249,14 +249,17 @@ function mainLocaleFromProps(prop: (name: string) => string | undefined): string
 }
 
 function abisFromProps(prop: (name: string) => string | undefined): string[] {
+  const known = (abi: string) => abi in ABI_PLATFORM_TO_ALIAS;
   const list = prop('ro.product.cpu.abilist');
   if (list) {
     return list
       .split(',')
       .map((abi) => abi.trim())
-      .filter(Boolean);
+      .filter(known);
   }
-  return [prop('ro.product.cpu.abi'), prop('ro.product.cpu.abi2')].filter((abi): abi is string => Boolean(abi));
+  return [prop('ro.product.cpu.abi'), prop('ro.product.cpu.abi2')].filter(
+    (abi): abi is string => abi !== undefined && known(abi),
+  );
 }
 
 async function probeDensity(adb: Prober, prop: (name: string) => string | undefined): Promise<number> {
