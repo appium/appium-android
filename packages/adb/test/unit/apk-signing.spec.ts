@@ -243,6 +243,27 @@ describe('signing', function () {
       }
     });
 
+    it('should accept empty passwords and pass them to apksigner unchanged', async function () {
+      adb.useKeystore = true;
+      const origPasswords = [adb.keystorePassword, adb.keyPassword];
+      adb.keystorePassword = '';
+      adb.keyPassword = '';
+      try {
+        mocks.fs.expects('exists').once().withExactArgs(keystorePath).returns(true);
+        mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
+        mocks.adb.expects('getBinaryFromSdkRoot').once().withExactArgs('apksigner.jar').returns(apksignerDummyPath);
+        currentGetJavaForOs = sandbox.stub().returns(javaDummyPath);
+        const execStub = sandbox.stub().resolves({stdout: '', stderr: ''});
+        currentExec = execStub;
+        await adb.signWithCustomCert(apiDemosPath);
+        const [, , opts] = execStub.firstCall.args;
+        assert.strictEqual(opts.env.APPIUM_ADB_STOREPASS, '');
+        assert.strictEqual(opts.env.APPIUM_ADB_KEYPASS, '');
+      } finally {
+        [adb.keystorePassword, adb.keyPassword] = origPasswords;
+      }
+    });
+
     it('should fail with a clear error if a password is not set', async function () {
       adb.useKeystore = true;
       const origPass = adb.keyPassword;
@@ -252,7 +273,7 @@ describe('signing', function () {
         mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
         await assert.rejects(
           adb.signWithCustomCert(apiDemosPath),
-          /Could not sign with custom certificate.*key password must be a non-empty string/,
+          /Could not sign with custom certificate.*key password must be a string/,
         );
       } finally {
         adb.keyPassword = origPass;
@@ -343,7 +364,7 @@ describe('signing', function () {
       try {
         const execStub = sandbox.stub();
         currentExec = execStub;
-        await assert.rejects(adb.getKeystoreHash(), /keystore password must be a non-empty string/);
+        await assert.rejects(adb.getKeystoreHash(), /keystore password must be a string/);
         assert.ok(execStub.notCalled);
       } finally {
         adb.keystorePassword = origPass;

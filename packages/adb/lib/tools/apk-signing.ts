@@ -74,11 +74,13 @@ function extractKeystoreEntry(listing: string, keyAlias: string): string {
 }
 
 /**
- * @throws If the value is not a non-empty string.
+ * An empty string is a valid secret (e.g. a PKCS#12 keystore with an empty password).
+ *
+ * @throws If the value is not a string.
  */
 function assertSecret(value: unknown, name: string): asserts value is string {
-  if (typeof value !== 'string' || !value) {
-    throw new Error(`The ${name} must be a non-empty string`);
+  if (typeof value !== 'string') {
+    throw new Error(`The ${name} must be a string`);
   }
 }
 
@@ -434,7 +436,9 @@ export async function checkApkCert(this: ADB, appPath: string, opts: CertCheckOp
  */
 export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   log.debug(`Getting hash of the '${this.keystorePath}' keystore`);
-  assertSecret(this.keyAlias, 'keystore alias');
+  if (typeof this.keyAlias !== 'string' || !this.keyAlias) {
+    throw new Error('The keystore alias must be a non-empty string');
+  }
   assertSecret(this.keystorePassword, 'keystore password');
   const keystorePath = await resolveKeystorePath(this.keystorePath);
   const keytool = path.resolve(await getJavaHome(), 'bin', `keytool${system.isWindows() ? '.exe' : ''}`);
