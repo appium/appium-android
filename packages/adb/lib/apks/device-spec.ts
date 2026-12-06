@@ -14,54 +14,133 @@ export interface Prober {
   curDeviceId?: string | null;
 }
 
-/** Probes the device (selected in `adb`) and builds the same `DeviceSpec` as `bundletool get-device-spec`. */
+/** Probes the device and builds the same `DeviceSpec` as `bundletool get-device-spec` does. */
+export class DeviceSpecProbe {
+  private props = new Map<string, string>();
+  private amConfig: string[] = [];
+
+  /** @param adb - The adb instance bound to the device under test */
+  constructor(private readonly adb: Prober) {}
+
+  /**
+   * Retrieves the device properties and builds the spec from them.
+   *
+   * @returns The spec of the device
+   * @throws {DeviceSpecError} If a mandatory property cannot be detected
+   */
+  async probe(): Promise<DeviceSpec> {
+    this.props = parseGetprop(await this.adb.shell(['getprop']));
+    const sdkVersion = await this.getSdkVersion();
+    const screenDensity = await this.getScreenDensity();
+    this.amConfig = splitLines(await this.adb.shell(['am', 'get-config']));
+
+    const spec = create(DeviceSpecSchema, {
+      sdkVersion,
+      supportedAbis: this.getAbis(),
+      supportedLocales: this.getLocales(),
+      screenDensity,
+      deviceFeatures: parseFeatures(splitLines(await this.adb.shell(['pm', 'list', 'features']))),
+      glExtensions: parseGlExtensions(splitLines(await this.adb.shell(['dumpsys', 'SurfaceFlinger']))),
+      sdkRuntime: {supported: await this.supportsPrivacySandbox(sdkVersion)},
+      ramBytes: await this.getRamBytes(),
+      codename: this.getCodename(),
+      buildBrand: this.prop('ro.product.brand') ?? '',
+      buildDevice: this.prop('ro.product.device') ?? '',
+      socManufacturer: this.prop('ro.soc.manufacturer') ?? '',
+      socModel: this.prop('ro.soc.model') ?? '',
+    });
+    log.debug(`Probed device spec: ${JSON.stringify(deviceSpecToJson(spec))}`);
+    return spec;
+  }
+
+  private prop(name: string): string | undefined {
+    return this.props.get(name) || undefined;
+  }
+
+  private async getSdkVersion(): Promise<number> {
+    const sdkVersion = await this.adb.getApiLevel();
+    if (!(sdkVersion > 1)) {
+      throw new DeviceSpecError('Error retrieving device SDK version. Please try again.');
+    }
+    return sdkVersion;
+  }
+
+  /** Empty for release builds, as bundletool treats a missing codename as `REL`. */
+  private getCodename(): string {
+    const codename = this.prop('ro.build.version.codename');
+    return codename && codename !== 'REL' ? codename : '';
+  }
+
+  private async getScreenDensity(): Promise<number> {
+    const isEmulator = Boolean(this.adb.curDeviceId?.startsWith('emulator-'));
+    const names = isEmulator
+      ? ['qemu.sf.lcd_density', 'ro.sf.lcd_density']
+      : ['ro.sf.lcd_density', 'qemu.sf.lcd_density'];
+    for (const name of names) {
+      const density = parseInt(this.prop(name) ?? '', 10);
+      if (density > 0) {
+        return density;
+      }
+    }
+    // e.g. Android S emulators do not expose the properties
+    const m = /Physical density:\s*(\d+)/.exec(await this.adb.shell(['wm', 'density']));
+    if (!m) {
+      throw new DeviceSpecError('Error retrieving device density. Please try again.');
+    }
+    return parseInt(m[1], 10);
+  }
+
+  private getLocales(): string[] {
+    const locales = parseAmLocales(this.amConfig);
+    if (locales.length) {
+      return locales;
+    }
+    const locale = this.prop('persist.sys.locale') ?? this.prop('ro.product.locale');
+    if (!locale) {
+      log.warn("Cannot detect the device locale, will use 'en-US'.");
+    }
+    return [locale ?? 'en-US'];
+  }
+
+  private getAbis(): string[] {
+    const known = (abi: string) => abi in ABI_PLATFORM_TO_ALIAS;
+    let abis = parseAmAbis(this.amConfig);
+    if (!abis.length) {
+      const list = this.prop('ro.product.cpu.abilist');
+      abis = (list ? list.split(',') : [this.prop('ro.product.cpu.abi'), this.prop('ro.product.cpu.abi2')])
+        .map((abi) => abi?.trim())
+        .filter((abi): abi is string => Boolean(abi) && known(abi as string));
+    }
+    if (!abis.length) {
+      throw new DeviceSpecError('Error retrieving device ABIs. Please try again.');
+    }
+    return abis;
+  }
+
+  private async supportsPrivacySandbox(sdkVersion: number): Promise<boolean> {
+    if (sdkVersion < SDK_SANDBOX_MIN_VERSION) {
+      return false;
+    }
+    return /\bsdk_sandbox\b/.test(await this.adb.shell(['service', 'list']));
+  }
+
+  private async getRamBytes(): Promise<bigint> {
+    const m = /MemTotal:\s*(\d+)/i.exec(await this.adb.shell(['cat', '/proc/meminfo']));
+    if (!m) {
+      throw new DeviceSpecError('Error retrieving device RAM size. Please try again.');
+    }
+    return BigInt(m[1]) * 1024n;
+  }
+}
+
+/**
+ * Probes the device (selected in `adb`) and builds the same `DeviceSpec` as `bundletool get-device-spec`.
+ *
+ * @param adb - The adb instance bound to the device under test
+ * @returns The spec of the device
+ */
 export async function probeDeviceSpec(adb: Prober): Promise<DeviceSpec> {
-  const props = parseGetprop(await adb.shell(['getprop']));
-  const prop = (name: string) => props.get(name) || undefined;
-
-  const sdkVersion = await adb.getApiLevel();
-  if (!(sdkVersion > 1)) {
-    throw new DeviceSpecError('Error retrieving device SDK version. Please try again.');
-  }
-  const codename = prop('ro.build.version.codename');
-
-  const screenDensity = await probeDensity(adb, prop);
-  if (!(screenDensity > 0)) {
-    throw new DeviceSpecError('Error retrieving device density. Please try again.');
-  }
-
-  const amConfig = splitLines(await adb.shell(['am', 'get-config']));
-  let locales = parseAmLocales(amConfig);
-  if (!locales.length) {
-    locales = [mainLocaleFromProps(prop)];
-  }
-  let abis = parseAmAbis(amConfig);
-  if (!abis.length) {
-    abis = abisFromProps(prop);
-  }
-  if (!abis.length) {
-    throw new DeviceSpecError('Error retrieving device ABIs. Please try again.');
-  }
-
-  const spec = create(DeviceSpecSchema, {
-    sdkVersion,
-    supportedAbis: abis,
-    supportedLocales: locales,
-    screenDensity,
-    deviceFeatures: parseFeatures(splitLines(await adb.shell(['pm', 'list', 'features']))),
-    glExtensions: parseGlExtensions(splitLines(await adb.shell(['dumpsys', 'SurfaceFlinger']))),
-    sdkRuntime: {supported: await supportsPrivacySandbox(adb, sdkVersion)},
-    ramBytes: await probeRamBytes(adb),
-  });
-  if (codename && codename !== 'REL') {
-    spec.codename = codename;
-  }
-  spec.buildBrand = prop('ro.product.brand') ?? '';
-  spec.buildDevice = prop('ro.product.device') ?? '';
-  spec.socManufacturer = prop('ro.soc.manufacturer') ?? '';
-  spec.socModel = prop('ro.soc.model') ?? '';
-  log.debug(`Probed device spec: ${JSON.stringify(deviceSpecToJson(spec))}`);
-  return spec;
+  return await new DeviceSpecProbe(adb).probe();
 }
 
 /** Serializes the spec in the proto-JSON format that bundletool reads (`--device-spec`). */
@@ -239,57 +318,4 @@ function parseBcp47(tag: string): string | undefined {
   };
   const region = regionOf();
   return region === undefined ? undefined : region === null ? language : `${language}-${region}`;
-}
-
-function mainLocaleFromProps(prop: (name: string) => string | undefined): string {
-  const locale = prop('persist.sys.locale') ?? prop('ro.product.locale');
-  if (!locale) {
-    log.warn("Cannot detect the device locale, will use 'en-US'.");
-  }
-  return locale ?? 'en-US';
-}
-
-function abisFromProps(prop: (name: string) => string | undefined): string[] {
-  const known = (abi: string) => abi in ABI_PLATFORM_TO_ALIAS;
-  const list = prop('ro.product.cpu.abilist');
-  if (list) {
-    return list
-      .split(',')
-      .map((abi) => abi.trim())
-      .filter(known);
-  }
-  return [prop('ro.product.cpu.abi'), prop('ro.product.cpu.abi2')].filter(
-    (abi): abi is string => abi !== undefined && known(abi),
-  );
-}
-
-async function probeDensity(adb: Prober, prop: (name: string) => string | undefined): Promise<number> {
-  const isEmulator = Boolean(adb.curDeviceId?.startsWith('emulator-'));
-  const names = isEmulator
-    ? ['qemu.sf.lcd_density', 'ro.sf.lcd_density']
-    : ['ro.sf.lcd_density', 'qemu.sf.lcd_density'];
-  for (const name of names) {
-    const density = parseInt(prop(name) ?? '', 10);
-    if (density > 0) {
-      return density;
-    }
-  }
-  // e.g. Android S emulators do not expose the properties
-  const m = /Physical density:\s*(\d+)/.exec(await adb.shell(['wm', 'density']));
-  return m ? parseInt(m[1], 10) : -1;
-}
-
-async function supportsPrivacySandbox(adb: Prober, apiLevel: number): Promise<boolean> {
-  if (apiLevel < SDK_SANDBOX_MIN_VERSION) {
-    return false;
-  }
-  return /\bsdk_sandbox\b/.test(await adb.shell(['service', 'list']));
-}
-
-async function probeRamBytes(adb: Prober): Promise<bigint> {
-  const m = /MemTotal:\s*(\d+)/i.exec(await adb.shell(['cat', '/proc/meminfo']));
-  if (!m) {
-    throw new DeviceSpecError('Error retrieving device RAM size. Please try again.');
-  }
-  return BigInt(m[1]) * 1024n;
 }
