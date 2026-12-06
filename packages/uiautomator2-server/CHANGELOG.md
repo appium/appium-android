@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.7.0](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.6.5...appium-uiautomator2-server@11.7.0) (2026-12-06)
+
+### Features
+
+* **uiautomator2-server:** support the wheel input source in W3C actions ([#198](https://github.com/appium/appium-android/issues/198)) ([e7c165c](https://github.com/appium/appium-android/commit/e7c165cb88afba75496c6a4e45dc9f7ccd78fbc0))
+
+
 ## [11.6.5](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.6.4...appium-uiautomator2-server@11.6.5) (2026-12-04)
 
 **Note:** Version bump only for package appium-uiautomator2-server
