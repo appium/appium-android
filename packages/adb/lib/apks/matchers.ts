@@ -48,6 +48,7 @@ export function localeToLanguage(locale: string): string {
   return ({he: 'iw', id: 'in', yi: 'ji'} as Record<string, string>)[language] ?? language;
 }
 
+/** Converts a `ScreenDensity` proto (alias or explicit dpi) to the dpi value. */
 export function screenDensityToDpi(density: ScreenDensity): number {
   switch (density.densityOneof.case) {
     case 'densityAlias': {
@@ -64,20 +65,6 @@ export function screenDensityToDpi(density: ScreenDensity): number {
   }
 }
 
-function abiAlias(platformName: string): Abi_AbiAlias {
-  const alias = ABI_PLATFORM_TO_ALIAS[platformName];
-  if (alias === undefined) {
-    throw new IncompatibleDeviceError(`Unrecognized ABI '${platformName}' in device spec.`);
-  }
-  return alias;
-}
-
-const abiRank = (a: Abi_AbiAlias) => ARCHITECTURE_ORDERING.indexOf(a);
-const tcfRank = (a: TcfAlias) => TEXTURE_COMPRESSION_FORMAT_ORDERING.indexOf(a);
-
-/** Sorts ABIs from the most to the least preferable. */
-const sortAbisDesc = (abis: Iterable<Abi_AbiAlias>) => [...abis].sort((a, b) => abiRank(b) - abiRank(a));
-
 /** `MULTI_ABI_ALIAS_COMPARATOR`: lexicographic comparison of the sorted (best first) sets. */
 export function compareMultiAbi(a: Iterable<Abi_AbiAlias>, b: Iterable<Abi_AbiAlias>): number {
   const sa = sortAbisDesc(a);
@@ -90,20 +77,6 @@ export function compareMultiAbi(a: Iterable<Abi_AbiAlias>, b: Iterable<Abi_AbiAl
     }
   }
   return sa.length - sb.length;
-}
-
-const aliasSet = (abis: Abi[]) => new Set(abis.map((abi) => abi.alias));
-const multiAbiSet = (m: MultiAbi) => aliasSet(m.abi);
-const isSubset = (sub: Set<unknown>, sup: Set<unknown>) => [...sub].every((x) => sup.has(x));
-const intersects = <T>(a: Iterable<T>, b: Set<T>) => [...a].some((x) => b.has(x));
-
-function assertDisjoint<T>(values: Set<T>, alternatives: Set<T>): void {
-  const both = [...values].filter((v) => alternatives.has(v));
-  if (both.length) {
-    throw new InvalidApksError(
-      `Expected targeting values and alternatives to be mutually exclusive, but both contain: ${both.join(', ')}`,
-    );
-  }
 }
 
 /**
@@ -133,6 +106,7 @@ export class DeviceMatcher {
 
   // --- variant level ---
 
+  /** Whether the variant targeting matches the device. Dimensions missing in the device spec are ignored. */
   matchesVariant(targeting: VariantTargeting | undefined): boolean {
     const t = targeting ?? ({} as VariantTargeting);
     const sdk = this.sdkVersion !== 0 ? this.matchesSdk(t.sdkVersionTargeting) : true;
@@ -144,6 +118,7 @@ export class DeviceMatcher {
     return sdk && abi && multi && density && tcf && runtime;
   }
 
+  /** @throws {IncompatibleDeviceError} If the device cannot be served by the variant at all */
   checkCompatibleWithVariant(targeting: VariantTargeting | undefined): void {
     const t = targeting ?? ({} as VariantTargeting);
     if (this.sdkVersion !== 0) {
@@ -160,6 +135,7 @@ export class DeviceMatcher {
 
   // --- APK level ---
 
+  /** Whether the split APK targeting matches the device. */
   matchesApk(targeting: ApkTargeting | undefined): boolean {
     const t = targeting ?? ({} as ApkTargeting);
     return (
@@ -172,6 +148,7 @@ export class DeviceMatcher {
     );
   }
 
+  /** @throws {IncompatibleDeviceError} If the device cannot be served by the split APK at all */
   checkCompatibleWithApk(targeting: ApkTargeting | undefined): void {
     const t = targeting ?? ({} as ApkTargeting);
     if (this.sdkVersion !== 0) {
@@ -188,6 +165,7 @@ export class DeviceMatcher {
 
   // --- module level ---
 
+  /** Whether the module delivery conditions (SDK, device features, OpenGL) match the device. */
   matchesModule(targeting: ModuleTargeting | undefined): boolean {
     const t = targeting ?? ({} as ModuleTargeting);
     const sdk = this.sdkVersion === 0 || this.matchesSdk(t.sdkVersionTargeting);
@@ -197,6 +175,14 @@ export class DeviceMatcher {
       sdk &&
       (!featuresPresent || (this.matchesDeviceFeatures(featureTargetings) && this.matchesOpenGl(featureTargetings)))
     );
+  }
+
+  /** Whether the device is able to run SDK sandbox (privacy sandbox) variants. */
+  get supportsSdkRuntime(): boolean {
+    if (this.spec.sdkRuntime) {
+      return this.spec.sdkRuntime.supported;
+    }
+    return this.sdkVersion === 0 || this.sdkVersion >= SDK_SANDBOX_MIN_VERSION;
   }
 
   // --- dimension implementations ---
@@ -362,13 +348,6 @@ export class DeviceMatcher {
     return !targeting?.requiresSdkRuntime || Boolean(this.spec.sdkRuntime?.supported);
   }
 
-  get supportsSdkRuntime(): boolean {
-    if (this.spec.sdkRuntime) {
-      return this.spec.sdkRuntime.supported;
-    }
-    return this.sdkVersion === 0 || this.sdkVersion >= SDK_SANDBOX_MIN_VERSION;
-  }
-
   private matchesDeviceFeatures(targetings: DeviceFeatureTargeting[]): boolean {
     return targetings
       .map((t) => t.requiredFeature?.featureName ?? '')
@@ -412,19 +391,7 @@ export class DeviceMatcher {
   }
 }
 
-/** `Integer.decode`-like parsing (decimal, 0x hex, leading-zero octal). */
-function decodeInt(raw: string): number | undefined {
-  const s = raw.trim();
-  if (/^-?0[xX][0-9a-fA-F]+$/.test(s) || /^-?[1-9]\d*$|^0$/.test(s)) {
-    return Number(s);
-  }
-  if (/^-?0[0-7]+$/.test(s)) {
-    return parseInt(s, 8);
-  }
-  return undefined;
-}
-
-/** `ScreenDensitySelector.selectBestDensity` (Android framework density matching). */
+/** `ScreenDensitySelector.selectBestDensity`: picks the density the Android framework would choose. */
 export function selectBestDensity(densities: number[], desiredDpi: number): number {
   const desired = desiredDpi === DEFAULT_DENSITY || desiredDpi === ANY_DENSITY ? MDPI : desiredDpi;
   if (desired === NONE_DENSITY) {
@@ -454,4 +421,44 @@ export function selectBestDensity(densities: number[], desiredDpi: number): numb
   return densities.reduce((best, cur) => (compare(cur, best) > 0 ? cur : best));
 }
 
-export const platformAbiToAlias = abiAlias;
+// --- private helpers ---
+
+function abiAlias(platformName: string): Abi_AbiAlias {
+  const alias = ABI_PLATFORM_TO_ALIAS[platformName];
+  if (alias === undefined) {
+    throw new IncompatibleDeviceError(`Unrecognized ABI '${platformName}' in device spec.`);
+  }
+  return alias;
+}
+
+const abiRank = (a: Abi_AbiAlias) => ARCHITECTURE_ORDERING.indexOf(a);
+const tcfRank = (a: TcfAlias) => TEXTURE_COMPRESSION_FORMAT_ORDERING.indexOf(a);
+
+/** Sorts ABIs from the most to the least preferable. */
+const sortAbisDesc = (abis: Iterable<Abi_AbiAlias>) => [...abis].sort((a, b) => abiRank(b) - abiRank(a));
+
+const aliasSet = (abis: Abi[]) => new Set(abis.map((abi) => abi.alias));
+const multiAbiSet = (m: MultiAbi) => aliasSet(m.abi);
+const isSubset = (sub: Set<unknown>, sup: Set<unknown>) => [...sub].every((x) => sup.has(x));
+const intersects = <T>(a: Iterable<T>, b: Set<T>) => [...a].some((x) => b.has(x));
+
+function assertDisjoint<T>(values: Set<T>, alternatives: Set<T>): void {
+  const both = [...values].filter((v) => alternatives.has(v));
+  if (both.length) {
+    throw new InvalidApksError(
+      `Expected targeting values and alternatives to be mutually exclusive, but both contain: ${both.join(', ')}`,
+    );
+  }
+}
+
+/** `Integer.decode`-like parsing (decimal, 0x hex, leading-zero octal). */
+function decodeInt(raw: string): number | undefined {
+  const s = raw.trim();
+  if (/^-?0[xX][0-9a-fA-F]+$/.test(s) || /^-?[1-9]\d*$|^0$/.test(s)) {
+    return Number(s);
+  }
+  if (/^-?0[0-7]+$/.test(s)) {
+    return parseInt(s, 8);
+  }
+  return undefined;
+}

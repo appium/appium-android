@@ -246,9 +246,10 @@ export async function extractLanguageApk(this: ADB, apks: string, language: stri
 }
 
 /**
+ * Checks whether the install output reports that a test-only package must be installed with `-t`.
  *
- * @param output
- * @returns
+ * @param output - The adb install output
+ * @returns True if the install failed because the package is test-only
  */
 export function isTestPackageOnlyError(output: string): boolean {
   return /\[INSTALL_FAILED_TEST_ONLY\]/.test(output);

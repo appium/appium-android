@@ -16,6 +16,7 @@ export const ABI_PLATFORM_TO_ALIAS: Readonly<Record<string, Abi_AbiAlias>> = {
   riscv64: Abi_AbiAlias.RISCV64,
 };
 
+/** Proto ABI aliases to ABI platform names (reverse of `ABI_PLATFORM_TO_ALIAS`). */
 export const ABI_ALIAS_TO_PLATFORM: Readonly<Record<number, string>> = Object.fromEntries(
   Object.entries(ABI_PLATFORM_TO_ALIAS).map(([name, alias]) => [alias, name]),
 );
@@ -47,6 +48,7 @@ export const TEXTURE_COMPRESSION_FORMAT_ORDERING: readonly TcfAlias[] = [
   TcfAlias.ASTC,
 ];
 
+/** GL extensions that imply a supported texture compression format. */
 export const GL_EXTENSION_TO_TEXTURE_FORMAT: Readonly<Record<string, TcfAlias>> = {
   GL_KHR_texture_compression_astc_ldr: TcfAlias.ASTC,
   GL_AMD_compressed_ATC_texture: TcfAlias.ATC,
@@ -60,11 +62,13 @@ export const GL_EXTENSION_TO_TEXTURE_FORMAT: Readonly<Record<string, TcfAlias>> 
 };
 
 const D = ScreenDensity_DensityAlias;
+/** Density values as in `android/configuration.h`. */
 export const DEFAULT_DENSITY = 0;
 export const MDPI = 160;
 export const ANY_DENSITY = 0xfffe;
 export const NONE_DENSITY = 0xffff;
 
+/** Proto density aliases to dpi values. */
 export const DENSITY_ALIAS_TO_DPI: Readonly<Record<number, number>> = {
   [D.NODPI]: NONE_DENSITY,
   [D.DENSITY_UNSPECIFIED]: DEFAULT_DENSITY,
@@ -81,6 +85,9 @@ export const DENSITY_ALIAS_TO_DPI: Readonly<Record<number, number>> = {
 export const NEW_DELIVERY_TYPE_MIN_VERSION = '0.10.2';
 /** Minimum SDK level of the sdk sandbox (Android U). */
 export const SDK_SANDBOX_MIN_VERSION = 34;
+/** Min SDK value that targets pre-release (codename) platforms. */
 export const PRE_RELEASE_SDK = 10_000;
+/** Prefix of the OpenGL ES version entry in `pm list features`. */
 export const GL_ES_VERSION_FEATURE_PREFIX = 'reqGlEsVersion=';
+/** Feature name used by conditional modules to require an OpenGL ES version. */
 export const CONDITIONAL_MODULES_OPEN_GL_NAME = 'android.hardware.opengles.version';

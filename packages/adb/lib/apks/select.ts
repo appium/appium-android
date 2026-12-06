@@ -7,6 +7,7 @@ import {DeliveryType} from './proto/commands_pb.js';
 import type {DeviceSpec} from './proto/devices_pb.js';
 import type {ApkTargeting, ModuleTargeting} from './proto/targeting_pb.js';
 
+/** A split APK of the .apks archive selected for the device. */
 export interface SelectedApk {
   /** Path inside the .apks archive */
   path: string;
@@ -27,6 +28,22 @@ export function selectApks(toc: BuildApksResult, spec: DeviceSpec): SelectedApk[
   const bundleVersion = toc.bundletool?.version ?? '';
   const variantApks = variant ? apksFromVariant(variant, matcher, bundleVersion) : [];
   return [...variantApks, ...apksFromAssetModules(toc, matcher)];
+}
+
+/** Compares dotted numeric versions; unparsable (empty) bundle versions count as the latest. */
+export function versionAtLeast(version: string, min: string): boolean {
+  if (!version) {
+    return true;
+  }
+  const parse = (v: string) => v.split(/[.-]/).map((p) => parseInt(p, 10) || 0);
+  const [a, b] = [parse(version), parse(min)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) {
+      return diff > 0;
+    }
+  }
+  return true;
 }
 
 function matchVariant(toc: BuildApksResult, matcher: DeviceMatcher): Variant | undefined {
@@ -153,22 +170,6 @@ function withDependencies(variant: Variant, requested: Set<string>): Set<string>
   };
   requested.forEach(visit);
   return result;
-}
-
-/** Compares dotted numeric versions; unparsable (empty) bundle versions count as the latest. */
-export function versionAtLeast(version: string, min: string): boolean {
-  if (!version) {
-    return true;
-  }
-  const parse = (v: string) => v.split(/[.-]/).map((p) => parseInt(p, 10) || 0);
-  const [a, b] = [parse(version), parse(min)];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0);
-    if (diff !== 0) {
-      return diff > 0;
-    }
-  }
-  return true;
 }
 
 /** Unknown/unsupported targeting must fail loudly: silent mis-selection is worse than an error. */

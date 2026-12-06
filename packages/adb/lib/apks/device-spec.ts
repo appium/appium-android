@@ -71,6 +71,7 @@ export function deviceSpecToJson(spec: DeviceSpec): unknown {
 
 // --- parsers (exported for unit tests) ---
 
+/** Splits the shell output into lines (handles CRLF). */
 export const splitLines = (output: string): string[] => output.split(/\r?\n/);
 
 /** Parses `getprop` output (`[key]: [value]` lines) */
