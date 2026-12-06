@@ -44,6 +44,9 @@ export async function initZipAlign(this: ADB): Promise<void> {
 /**
  * Get the full path to bundletool binary and assign it to
  * this.binaries.bundletool property
+ *
+ * @deprecated Only `extractUniversalApk` (.aab) still needs bundletool.jar.
+ * Will be removed in the next major version.
  */
 export async function initBundletool(this: ADB): Promise<void> {
   try {

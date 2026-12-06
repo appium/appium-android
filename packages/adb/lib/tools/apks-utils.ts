@@ -6,6 +6,10 @@ import {LRUCache} from 'lru-cache';
 import {exec} from 'teen_process';
 
 import type {ADB} from '../adb.js';
+import {extractApksEntries, readToc} from '../apks/archive.js';
+import {deviceSpecToJson, probeDeviceSpec} from '../apks/device-spec.js';
+import type {DeviceSpec} from '../apks/proto/devices_pb.js';
+import {selectApks} from '../apks/select.js';
 import {log} from '../logger.js';
 import {
   APK_INSTALL_TIMEOUT,
@@ -26,6 +30,8 @@ const APKS_CACHE = new LRUCache<string, string>({
 const APKS_CACHE_GUARD = new AsyncLock();
 const BUNDLETOOL_TIMEOUT_MS = 4 * 60 * 1000;
 const APKS_INSTALL_TIMEOUT = APK_INSTALL_TIMEOUT * 2;
+const ANDROID_L_API_LEVEL = 21;
+const ANDROID_M_API_LEVEL = 23;
 
 process.on('exit', () => {
   if (!APKS_CACHE.size) {
@@ -52,6 +58,7 @@ process.on('exit', () => {
  * @returns the actual command stdout
  * @throws {Error} If bundletool jar does not exist in PATH or there was an error while
  * executing it
+ * @deprecated Only `extractUniversalApk` still needs bundletool.jar. Will be removed in the next major version.
  */
 export async function execBundletool(this: ADB, args: string[], errorMsg: string): Promise<string> {
   await this.initBundletool();
@@ -87,23 +94,22 @@ export async function execBundletool(this: ADB, args: string[], errorMsg: string
 }
 
 /**
+ * Retrieves the spec of the device under test and stores it as a JSON file in the format
+ * understood by `bundletool extract-apks --device-spec`.
  *
  * @param specLocation - The full path to the generated device spec location
  * @returns The same `specLocation` value
  * @throws {Error} If it is not possible to retrieve the spec for the current device
  */
 export async function getDeviceSpec(this: ADB, specLocation: string): Promise<string> {
-  const args: string[] = [
-    'get-device-spec',
-    '--adb',
-    this.executable.path,
-    '--device-id',
-    this.curDeviceId as string,
-    '--output',
-    specLocation,
-  ];
   log.debug(`Getting the spec for the device '${this.curDeviceId}'`);
-  await this.execBundletool(args, 'Cannot retrieve the device spec');
+  let spec: DeviceSpec;
+  try {
+    spec = await probeDeviceSpec(this);
+  } catch (e) {
+    throw new Error(`Cannot retrieve the device spec. Original error: ${(e as Error).message}`, {cause: e});
+  }
+  await fs.writeFile(specLocation, JSON.stringify(deviceSpecToJson(spec), null, 2), 'utf8');
   return specLocation;
 }
 
@@ -127,39 +133,63 @@ export async function installMultipleApks(
 }
 
 /**
- * Installs the given .apks package into the device under test
+ * Installs the given .apks package into the device under test.
+ * The matching splits are selected the same way `bundletool install-apks` does it,
+ * but neither Java nor bundletool.jar is needed.
  *
  * @param apks - The full path to the .apks file
  * @param options - Installation options
  * @throws {Error} If the .apks bundle cannot be installed
  */
 export async function installApks(this: ADB, apks: string, options: InstallApksOptions = {}): Promise<void> {
-  const {grantPermissions, allowTestPackages, timeout} = options;
+  const {grantPermissions, allowTestPackages, timeout, timeoutCapName} = options;
 
-  const args: string[] = [
-    'install-apks',
-    '--adb',
-    this.executable.path,
-    '--apks',
-    apks,
-    '--timeout-millis',
-    `${timeout || APKS_INSTALL_TIMEOUT}`,
-    '--device-id',
-    this.curDeviceId as string,
-  ];
-  if (allowTestPackages) {
-    args.push('--allow-test-only');
+  const toc = await readToc(apks);
+  const spec = await probeDeviceSpec(this);
+  const selected = selectApks(toc, spec);
+  if (!selected.length) {
+    throw new Error(`No APKs from '${path.basename(apks)}' match the device ${this.curDeviceId}`);
   }
-  const tasks: Promise<any>[] = [
-    this.execBundletool(args, `Cannot install '${path.basename(apks)}' to the device ${this.curDeviceId}`),
-  ];
-  if (grantPermissions) {
-    tasks.push(this.getApkInfo(apks));
-  }
-  const [, apkInfo] = await Promise.all(tasks);
-  if (grantPermissions && apkInfo) {
-    // TODO: Simplify it after https://github.com/google/bundletool/issues/246 is implemented
-    await this.grantAllPermissions(apkInfo.name);
+  log.debug(
+    `Selected ${util.pluralize('APK', selected.length, true)} to install: ${selected.map((x) => x.path).join(', ')}`,
+  );
+
+  const tmpRoot = await tempDir.openDir();
+  try {
+    await extractApksEntries(
+      apks,
+      selected.map(({path}) => path),
+      tmpRoot,
+    );
+    const apkPaths = selected.map(({path: apkPath}) => path.resolve(tmpRoot, apkPath));
+    const apiLevel = await this.getApiLevel();
+    const installTimeout = timeout || APKS_INSTALL_TIMEOUT;
+    try {
+      if (apiLevel < ANDROID_L_API_LEVEL) {
+        // Split APKs are not supported before Lollipop; bundletool picks a standalone APK there
+        await this.adbExec(['install', ...buildInstallArgs(apiLevel, {allowTestPackages}), ...apkPaths], {
+          timeout: Number(installTimeout),
+          timeoutCapName,
+        });
+      } else {
+        await this.installMultipleApks(apkPaths, {
+          allowTestPackages,
+          // Runtime permissions exist since Marshmallow
+          grantPermissions: Boolean(grantPermissions) && apiLevel >= ANDROID_M_API_LEVEL,
+          timeout: installTimeout,
+          timeoutCapName,
+        });
+      }
+    } catch (e) {
+      throw new Error(
+        `Cannot install '${path.basename(apks)}' to the device ${this.curDeviceId}. Original error: ${(e as Error).message}`,
+        {
+          cause: e,
+        },
+      );
+    }
+  } finally {
+    await fs.rimraf(tmpRoot);
   }
 }
 
