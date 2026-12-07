@@ -6,7 +6,7 @@ import {LRUCache} from 'lru-cache';
 import {exec} from 'teen_process';
 
 import type {ADB} from '../adb.js';
-import {extractApksEntries, readToc} from '../apks/archive.js';
+import {extractApksEntries, isDirectory, readToc} from '../apks/archive.js';
 import {deviceSpecToJson, probeDeviceSpec} from '../apks/device-spec.js';
 import type {DeviceSpec} from '../apks/proto/devices_pb.js';
 import {selectApks} from '../apks/select.js';
@@ -30,6 +30,8 @@ const APKS_CACHE = new LRUCache<string, string>({
 const APKS_CACHE_GUARD = new AsyncLock();
 const BUNDLETOOL_TIMEOUT_MS = 4 * 60 * 1000;
 const APKS_INSTALL_TIMEOUT = APK_INSTALL_TIMEOUT * 2;
+// e.g. `Failure [INSTALL_FAILED_ABORTED]` or `Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]`
+const INSTALL_FAILURE_PATTERN = /\[INSTALL[A-Z_]*FAILED[A-Z_]*(?::[^\]]*)?\]/;
 
 process.on('exit', () => {
   if (!APKS_CACHE.size) {
@@ -95,9 +97,11 @@ export async function execBundletool(this: ADB, args: string[], errorMsg: string
  * Retrieves the spec of the device under test and stores it as a JSON file in the format
  * understood by `bundletool extract-apks --device-spec`.
  *
- * @param specLocation - The full path to the generated device spec location
+ * @param specLocation - The full path to the generated device spec location.
+ * Missing parent folders are created. An existing file is never overwritten.
  * @returns The same `specLocation` value
  * @throws {Error} If it is not possible to retrieve the spec for the current device
+ * or if the file already exists
  */
 export async function getDeviceSpec(this: ADB, specLocation: string): Promise<string> {
   log.debug(`Getting the spec for the device '${this.curDeviceId}'`);
@@ -107,7 +111,15 @@ export async function getDeviceSpec(this: ADB, specLocation: string): Promise<st
   } catch (e) {
     throw new Error(`Cannot retrieve the device spec. Original error: ${(e as Error).message}`, {cause: e});
   }
-  await fs.writeFile(specLocation, JSON.stringify(deviceSpecToJson(spec), null, 2), 'utf8');
+  await fs.mkdirp(path.dirname(specLocation));
+  try {
+    await fs.writeFile(specLocation, JSON.stringify(deviceSpecToJson(spec), null, 2), {encoding: 'utf8', flag: 'wx'});
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(`Cannot save the device spec: '${specLocation}' already exists`, {cause: e});
+    }
+    throw e;
+  }
   return specLocation;
 }
 
@@ -138,7 +150,7 @@ export async function installMultipleApks(
  * The matching splits are selected the same way `bundletool install-apks` does it,
  * but neither Java nor bundletool.jar is needed.
  *
- * @param apks - The full path to the .apks file
+ * @param apks - The full path to the .apks file or to an unpacked .apks directory
  * @param options - Installation options
  * @throws {Error} If the .apks bundle cannot be installed
  */
@@ -155,13 +167,17 @@ export async function installApks(this: ADB, apks: string, options: InstallApksO
     `Selected ${util.pluralize('APK', selected.length, true)} to install: ${selected.map((x) => x.path).join(', ')}`,
   );
 
-  const tmpRoot = await tempDir.openDir();
+  // An unpacked .apks directory is installed in place
+  const inPlace = await isDirectory(apks);
+  const tmpRoot = inPlace ? apks : await tempDir.openDir();
   try {
-    await extractApksEntries(
-      apks,
-      selected.map(({path}) => path),
-      tmpRoot,
-    );
+    if (!inPlace) {
+      await extractApksEntries(
+        apks,
+        selected.map(({path}) => path),
+        tmpRoot,
+      );
+    }
     const apkPaths = selected.map(({path: apkPath}) => path.resolve(tmpRoot, apkPath));
     const installTimeout = timeout || APKS_INSTALL_TIMEOUT;
     try {
@@ -171,7 +187,7 @@ export async function installApks(this: ADB, apks: string, options: InstallApksO
         timeoutCapName,
       });
       // Older adb versions may report failures with a zero exit code
-      if (/\[INSTALL[A-Z_]+FAILED[A-Z_]+\]/.test(output)) {
+      if (INSTALL_FAILURE_PATTERN.test(output)) {
         throw new Error(output);
       }
     } catch (e) {
@@ -191,7 +207,9 @@ export async function installApks(this: ADB, apks: string, options: InstallApksO
       );
     }
   } finally {
-    await fs.rimraf(tmpRoot);
+    if (!inPlace) {
+      await fs.rimraf(tmpRoot);
+    }
   }
 }
 

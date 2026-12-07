@@ -3,7 +3,7 @@ import path from 'node:path';
 import {afterEach, before, beforeEach, describe, it} from 'node:test';
 
 import {fs, tempDir, zip} from '@appium/support';
-import {toBinary} from '@bufbuild/protobuf';
+import {toBinary, toJsonString} from '@bufbuild/protobuf';
 import sinon from 'sinon';
 
 import {ADB} from '../../lib/adb.js';
@@ -91,9 +91,89 @@ describe('installApks options', function () {
     await assert.rejects(adb.installApks(apksPath), /INSTALL_FAILED_TEST_ONLY/);
   });
 
+  it('detects failures that have a diagnostic after the error code', async function () {
+    adbExec.resolves('Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]');
+    await assert.rejects(adb.installApks(apksPath), /INSTALL_FAILED_VERSION_DOWNGRADE/);
+  });
+
   it('ignores an already installed app', async function () {
     adbExec.resolves('Failure [INSTALL_FAILED_ALREADY_EXISTS]');
     await assert.doesNotReject(adb.installApks(apksPath, {replace: false}));
+  });
+});
+
+describe('installApks sources', function () {
+  let tmpRoot: string;
+  let adb: ADB;
+  let adbExec: sinon.SinonStub;
+  const toc = SYNTHETIC_TOCS['abi-splits']();
+
+  async function writeContent(dir: string, tocName: string, tocContent: Uint8Array | string): Promise<void> {
+    await fs.mkdir(path.join(dir, 'splits'), {recursive: true});
+    await fs.writeFile(path.join(dir, tocName), tocContent);
+    for (const apk of listTocApks(toc)) {
+      await fs.writeFile(path.join(dir, apk), '');
+    }
+  }
+
+  before(async function () {
+    tmpRoot = await tempDir.openDir();
+  });
+
+  beforeEach(function () {
+    adb = new ADB();
+    adb.curDeviceId = 'emulator-5554';
+    sinon.stub(adb, 'getApiLevel').resolves(34);
+    sinon.stub(adb, 'isIncrementalInstallSupported').resolves(true);
+    sinon.stub(adb, 'shell').callsFake((async (cmd: string[]) => SHELLS[cmd.join(' ')] ?? '') as any);
+    adbExec = sinon.stub(adb, 'adbExec').resolves('Success');
+  });
+
+  afterEach(function () {
+    sinon.restore();
+  });
+
+  it('installs an archive with toc.json only', async function () {
+    const content = path.join(tmpRoot, 'json-content');
+    await writeContent(content, 'toc.json', toJsonString(BuildApksResultSchema, toc));
+    const apks = path.join(tmpRoot, 'json.apks');
+    await fs.writeFile(apks, await zip.toInMemoryZip(content, {level: 0}));
+    await adb.installApks(apks);
+    assert.ok((adbExec.firstCall.args[0] as string[]).some((a) => a.endsWith('base-master.apk')));
+  });
+
+  it('rejects an archive with both toc.pb and toc.json', async function () {
+    const content = path.join(tmpRoot, 'both-content');
+    await writeContent(content, 'toc.pb', toBinary(BuildApksResultSchema, toc));
+    await fs.writeFile(path.join(content, 'toc.json'), toJsonString(BuildApksResultSchema, toc));
+    const apks = path.join(tmpRoot, 'both.apks');
+    await fs.writeFile(apks, await zip.toInMemoryZip(content, {level: 0}));
+    await assert.rejects(adb.installApks(apks), /both toc\.pb and toc\.json/);
+  });
+
+  it('installs an unpacked .apks directory in place', async function () {
+    const dir = path.join(tmpRoot, 'unpacked');
+    await writeContent(dir, 'toc.pb', toBinary(BuildApksResultSchema, toc));
+    await adb.installApks(dir);
+    const apkArgs = (adbExec.firstCall.args[0] as string[]).filter((a) => a.endsWith('.apk'));
+    assert.ok(apkArgs.length > 0);
+    assert.ok(apkArgs.every((a) => a.startsWith(dir)));
+    assert.ok(await fs.exists(dir), 'the directory must not be removed');
+  });
+
+  describe('getDeviceSpec', function () {
+    it('creates missing parent folders', async function () {
+      const specPath = path.join(tmpRoot, 'nested', 'dir', 'spec.json');
+      await adb.getDeviceSpec(specPath);
+      assert.equal(JSON.parse(await fs.readFile(specPath, 'utf8')).sdkVersion, 34);
+    });
+
+    it('does not overwrite an existing file', async function () {
+      const specPath = path.join(tmpRoot, 'existing.json');
+      await fs.writeFile(specPath, 'keep');
+      await assert.rejects(adb.getDeviceSpec(specPath), /already exists/);
+      assert.equal(await fs.readFile(specPath, 'utf8'), 'keep');
+    });
   });
 });
 
