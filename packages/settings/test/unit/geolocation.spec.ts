@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import {afterEach, beforeEach, describe, it} from 'node:test';
+
+import {ADB} from 'appium-adb';
+import sinon from 'sinon';
+
+import {SettingsApp} from '../../lib/client.js';
+import {LOCATION_RECEIVER, LOCATION_RETRIEVAL_ACTION, LOCATION_SERVICE} from '../../lib/constants.js';
+
+const serviceArgs = (extras: string) => ['am', 'start-foreground-service', ...extras.split(' '), LOCATION_SERVICE];
+
+describe('geolocation', function () {
+  let sandbox: sinon.SinonSandbox;
+  let adb: ADB;
+  let client: SettingsApp;
+
+  beforeEach(function () {
+    sandbox = sinon.createSandbox();
+    adb = new ADB();
+    client = new SettingsApp({adb});
+  });
+  afterEach(function () {
+    sandbox.restore();
+  });
+
+  describe('setGeoLocation on a real device', function () {
+    let shell: sinon.SinonStub;
+    beforeEach(function () {
+      shell = sandbox.stub(adb, 'shell').resolves('');
+    });
+
+    it('should start the location service with the coordinates', async function () {
+      await client.setGeoLocation({longitude: 50.5, latitude: '-30.123456'});
+      sinon.assert.calledOnceWithExactly(shell, serviceArgs('-e longitude 50.5 -e latitude -30.12345'));
+    });
+
+    it('should pass the optional values', async function () {
+      const location = {longitude: 13.4, latitude: 52.52, altitude: 34.000001, speed: '2.5', bearing: 359.9};
+      await client.setGeoLocation({...location, accuracy: 0, satellites: 7});
+      sinon.assert.calledOnceWithExactly(
+        shell,
+        serviceArgs(
+          '-e longitude 13.4 -e latitude 52.52 -e altitude 34.00001 -e speed 2.5 -e bearing 359.9 -e accuracy 0',
+        ),
+      );
+    });
+
+    it('should skip optional values that are not numbers', async function () {
+      await client.setGeoLocation({longitude: 1, latitude: 2, altitude: 'high', speed: null});
+      sinon.assert.calledOnceWithExactly(shell, serviceArgs('-e longitude 1 -e latitude 2'));
+    });
+
+    it('should reject missing or invalid coordinates', async function () {
+      await assert.rejects(client.setGeoLocation({latitude: 2} as any), /longitude must be provided/);
+      await assert.rejects(client.setGeoLocation({longitude: 1, latitude: 'north'}), /latitude is expected .* 'north'/);
+      sinon.assert.notCalled(shell);
+    });
+
+    it('should reject out of range optional values', async function () {
+      for (const [extra, error] of [
+        [{speed: -0.5}, /-0\.5 is expected to be 0\.0 or greater/],
+        [{bearing: 360}, /360 is expected to be in \[0, 360\) range/],
+        [{bearing: -1}, /-1 is expected to be in \[0, 360\)/],
+        [{accuracy: -3}, /-3 is expected to be 0\.0 or greater/],
+      ] as const) {
+        await assert.rejects(client.setGeoLocation({longitude: 1, latitude: 2, ...extra}), error);
+      }
+      sinon.assert.notCalled(shell);
+    });
+  });
+
+  describe('setGeoLocation on an emulator', function () {
+    let adbExec: sinon.SinonStub;
+    let resetToken: sinon.SinonStub;
+    beforeEach(function () {
+      adbExec = sandbox.stub(adb, 'adbExec').resolves('');
+      resetToken = sandbox.stub(adb, 'resetTelnetAuthToken').resolves(true);
+    });
+
+    async function geoFixArgs(location: Record<string, any>): Promise<string[][]> {
+      adbExec.resetHistory();
+      await client.setGeoLocation(location as any, true);
+      return adbExec.args.map(([args]) => args);
+    }
+    // the values passed to the first `geo fix` command
+    const fixArgs = async (location: Record<string, any>) => (await geoFixArgs(location))[0].slice(3).join(' ');
+
+    it('should send the coordinates twice with dot and comma separators', async function () {
+      assert.deepStrictEqual(await geoFixArgs({longitude: 1.5, latitude: -2.25, bearing: 400}), [
+        ['emu', 'geo', 'fix', '1.5', '-2.25'],
+        ['emu', 'geo', 'fix', '1,5', '-2,25'],
+      ]);
+      sinon.assert.calledOnce(resetToken);
+      assert.ok(resetToken.calledBefore(adbExec));
+    });
+
+    it('should pass altitude, satellites and speed', async function () {
+      assert.strictEqual(
+        await fixArgs({longitude: 1, latitude: 2, altitude: 3.5, satellites: 5, speed: 9}),
+        '1 2 3.5 5 9',
+      );
+    });
+
+    it('should fill in default altitude and satellites', async function () {
+      assert.strictEqual(await fixArgs({longitude: 1, latitude: 2, satellites: '4'}), '1 2 0 4');
+      assert.strictEqual(await fixArgs({longitude: 1, latitude: 2, speed: 7}), '1 2 0 12 7');
+    });
+
+    it('should ignore satellites outside of the 1..12 range', async function () {
+      for (const satellites of [0, 13, 'many']) {
+        assert.strictEqual(await fixArgs({longitude: 1, latitude: 2, altitude: 3, satellites}), '1 2 3');
+      }
+    });
+  });
+
+  describe('getGeoLocation', function () {
+    it('should parse the location from the broadcast output', async function () {
+      const broadcast = sandbox
+        .stub(client, 'checkBroadcast')
+        .resolves(
+          'Broadcasting: Intent { act=io.appium.settings.location flg=0x400000 }\n' +
+            'Broadcast completed: result=-1, data="37.4219983 -122.0840000 5.1234567"',
+        );
+      assert.deepStrictEqual(await client.getGeoLocation(), {
+        latitude: '37.4219983',
+        longitude: '-122.0840000',
+        altitude: '5.1234567',
+      });
+      sinon.assert.calledOnceWithExactly(
+        broadcast,
+        ['-n', LOCATION_RECEIVER, '-a', LOCATION_RETRIEVAL_ACTION],
+        'retrieve geolocation',
+        true,
+      );
+    });
+
+    it('should fail if the output contains no location', async function () {
+      sandbox.stub(client, 'checkBroadcast').resolves('Broadcast completed: result=-1, data=""');
+      await assert.rejects(client.getGeoLocation(), /Cannot parse the actual location/);
+    });
+  });
+
+  describe('refreshGeoLocationCache', function () {
+    it('should only send the request if waiting is disabled', async function () {
+      const requireRunning = sandbox.stub(client, 'requireRunning').resolves(client);
+      const broadcast = sandbox.stub(client, 'checkBroadcast').resolves('result=-1');
+      await client.refreshGeoLocationCache(0);
+      sinon.assert.calledOnceWithExactly(requireRunning, {shouldRestoreCurrentApp: true});
+      sinon.assert.calledOnceWithExactly(
+        broadcast,
+        ['-n', LOCATION_RECEIVER, '-a', LOCATION_RETRIEVAL_ACTION, '--ez', 'forceUpdate', 'true'],
+        'refresh GPS cache',
+        false,
+      );
+    });
+  });
+});
