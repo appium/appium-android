@@ -58,15 +58,12 @@ function isLauncherSafe(value: string): boolean {
  * @throws If the alias is not present in the output.
  */
 function extractKeystoreEntry(listing: string, keyAlias: string): string {
-  const entries = listing.split(/^(?=Alias name:)/im).filter((x) => /^Alias name:/i.test(x));
-  const entry = entries.find(
-    (x) =>
-      x
-        .split(/\r?\n/, 1)[0]
-        .replace(/^Alias name:\s*/i, '')
-        .trim()
-        .toLowerCase() === keyAlias.toLowerCase(),
-  );
+  const entries = listing.split(/^(?=Alias name: )/m).filter((x) => x.startsWith('Alias name: '));
+  // only the fixed header is stripped, as aliases may contain trailing spaces
+  const aliasOf = (entry: string) => entry.split(/\r?\n/, 1)[0].slice('Alias name: '.length);
+  const entry =
+    entries.find((x) => aliasOf(x) === keyAlias) ??
+    entries.find((x) => aliasOf(x).toLowerCase() === keyAlias.toLowerCase());
   if (!entry) {
     throw new Error(`The '${keyAlias}' alias cannot be found in the keystore`);
   }
@@ -449,6 +446,9 @@ export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   // the whole keystore is listed instead and the matching entry is picked from the output.
   const passAlias = isLauncherSafe(this.keyAlias);
   const args: string[] = [
+    // keytool localizes its output, which is parsed below
+    '-J-Duser.language=en',
+    '-J-Duser.country=US',
     '-v',
     '-list',
     ...(passAlias ? ['-alias', this.keyAlias] : []),
