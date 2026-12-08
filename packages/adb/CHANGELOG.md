@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.1.2](https://github.com/appium/appium-android/compare/appium-adb@17.1.1...appium-adb@17.1.2) (2026-12-08)
+
+### Bug Fixes
+
+* **adb:** keep apksigner and bundletool passwords out of argv ([#210](https://github.com/appium/appium-android/issues/210)) ([2069b9b](https://github.com/appium/appium-android/commit/2069b9bb22db33a72c734eef444bee53115a3f16))
+
+
 ## [17.1.1](https://github.com/appium/appium-android/compare/appium-adb@17.1.0...appium-adb@17.1.1) (2026-12-08)
 
 ### Bug Fixes
