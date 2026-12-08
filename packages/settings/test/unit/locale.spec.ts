@@ -108,8 +108,8 @@ describe('locale', function () {
   describe('listSupportedLocales', function () {
     it('should decode the list of locales', async function () {
       const items = [
-        {language: 'English', country: 'United States', locale: 'en_US'},
-        {language: '中文', country: '中国', locale: 'zh_CN_#Hans'},
+        {language: 'en', country: 'US'},
+        {language: 'zh', country: 'CN', script: 'Hans'},
       ];
       const data = Buffer.from(JSON.stringify({items})).toString('base64');
       broadcast.resolves(`Broadcasting: Intent { act=${LOCALES_LIST_SETTING_ACTION} }\nresult=-1, data="${data}"`);
