@@ -40,6 +40,7 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.NONE_ITEM_TYPES;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.PARAMETERS_KEY_POINTER_TYPE;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_ITEM_TYPES;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPES;
+import static io.appium.uiautomator2.utils.w3c.ActionsConstants.WHEEL_ITEM_TYPES;
 
 public class ActionsPreprocessor {
     private static List<W3CGestureModel> preprocessGestures(final String actionId,
@@ -64,6 +65,9 @@ public class ActionsPreprocessor {
                     break;
                 case ACTION_TYPE_NONE:
                     allowedItemTypes = NONE_ITEM_TYPES;
+                    break;
+                case ACTION_TYPE_WHEEL:
+                    allowedItemTypes = WHEEL_ITEM_TYPES;
                     break;
                 default:
                     throw new ActionsParseException(
@@ -117,14 +121,10 @@ public class ActionsPreprocessor {
             }
             final String actionType = actionItem.type;
             if (!ACTION_TYPES.contains(actionType)) {
-                final String hint = ACTION_TYPE_WHEEL.equals(actionType)
-                        ? " Wheel (scroll) actions are not supported; use touch pointer actions"
-                        + " or 'mobile: scrollGesture' to scroll."
-                        : "";
                 throw new ActionsParseException(String.format(
                         "The input source type '%s' of action '%s' is not supported. "
-                                + "Only %s are supported.%s",
-                        actionType, actionId, ACTION_TYPES, hint));
+                                + "Only %s are supported.",
+                        actionType, actionId, ACTION_TYPES));
             }
 
             if (actionItem.parameters != null && actionItem.parameters.pointerType != null) {

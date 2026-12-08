@@ -146,19 +146,49 @@ public class W3CActionsPreprocessingTests {
     }
 
     @Test
-    public void verifyWheelInputSourceIsRejectedWithHint() {
+    public void verifyWheelInputSourceIsAccepted() {
         final String wheelAction = "[ {" +
                 "\"type\": \"wheel\"," +
                 "\"id\": \"w\"," +
                 "\"actions\": [" +
-                "{\"type\": \"scroll\", \"x\": 100, \"y\": 100, \"deltaX\": 0, \"deltaY\": 300}]" +
+                "{\"type\": \"scroll\", \"x\": 100, \"y\": 100, \"deltaX\": 0, \"deltaY\": 300}," +
+                "{\"type\": \"pause\", \"duration\": 100}]" +
+                "} ]";
+        final List<W3CItemModel> result = actionsPreprocessor.preprocess(toActionItems(wheelAction));
+        assertThat(result.get(0).actions.size(), equalTo(2));
+    }
+
+    @Test
+    public void verifyUnsupportedWheelItemsAreRejected() {
+        final List<String> invalidItems = Arrays.asList(
+                "{\"type\": \"pointerCancel\"}",
+                "{\"type\": \"pointerMove\", \"duration\": 0, \"x\": 1, \"y\": 1}",
+                "{\"type\": \"keyDown\", \"value\": \"a\"}"
+        );
+        for (final String item : invalidItems) {
+            final String wheelAction = "[ {\"type\": \"wheel\", \"id\": \"w\", \"actions\": [" + item + "]} ]";
+            try {
+                actionsPreprocessor.preprocess(toActionItems(wheelAction));
+                fail(String.format("'%s' should be rejected for wheel", item));
+            } catch (ActionsParseException e) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    public void verifyPointerTypeIsRejectedForWheel() {
+        final String wheelAction = "[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"w\"," +
+                "\"parameters\": {\"pointerType\": \"mouse\"}," +
+                "\"actions\": [{\"type\": \"pause\", \"duration\": 100}]" +
                 "} ]";
         try {
             actionsPreprocessor.preprocess(toActionItems(wheelAction));
-            fail("The wheel input source should be rejected");
+            fail("pointerType should be rejected for wheel");
         } catch (ActionsParseException e) {
-            assertThat(e.getMessage().contains("'wheel'"), is(true));
-            assertThat(e.getMessage().contains("mobile: scrollGesture"), is(true));
+            assertThat(e.getMessage().contains("pointerType"), is(true));
         }
     }
 

@@ -379,6 +379,105 @@ public class ActionsCommandsTest extends BaseTest {
         assertFalse(scrollResponse.isSuccessful());
     }
 
+    // The activity may keep the scroll position of the previous test
+    private void scrollWheelListToTop(String listId) {
+        assertTrue(performActions(toJsonArray(String.format("[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"origin\": \"%s\", \"x\": 0, \"y\": 0, \"deltaX\": 0, " +
+                "\"deltaY\": -100000, \"duration\": 200}]" +
+                "} ]", listId))).isSuccessful());
+        SystemClock.sleep(500);
+    }
+
+    @Test
+    public void verifyWheelScroll() {
+        startActivity(".view.List1");
+        Response list = waitForElement(By.id("android:id/list"));
+        By firstItem = By.xpath("//*[@text='Abbaye de Belloc']");
+        scrollWheelListToTop(list.getElementId());
+        assertTrue(findElement(firstItem).isSuccessful());
+
+        // Positive deltaY scrolls down
+        assertTrue(performActions(toJsonArray(String.format("[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"origin\": \"%s\", \"x\": 0, \"y\": 0, \"deltaX\": 0, " +
+                "\"deltaY\": 1500, \"duration\": 200}]" +
+                "} ]", list.getElementId()))).isSuccessful());
+        SystemClock.sleep(500);
+        assertFalse("The list should have been scrolled down", findElement(firstItem).isSuccessful());
+
+        // Negative deltaY scrolls back up
+        assertTrue(performActions(toJsonArray(String.format("[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"origin\": \"%s\", \"x\": 0, \"y\": 0, \"deltaX\": 0, " +
+                "\"deltaY\": -5000, \"duration\": 200}]" +
+                "} ]", list.getElementId()))).isSuccessful());
+        SystemClock.sleep(500);
+        assertTrue("The list should have been scrolled up", findElement(firstItem).isSuccessful());
+    }
+
+    @Test
+    public void verifyWheelScrollFailsWithElementOriginWithoutOffsets() {
+        startActivity(".view.List1");
+        Response list = waitForElement(By.id("android:id/list"));
+        assertFalse(performActions(toJsonArray(String.format("[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"origin\": \"%s\", \"deltaX\": 0, \"deltaY\": 100}]" +
+                "} ]", list.getElementId()))).isSuccessful());
+    }
+
+    @Test
+    public void verifyWheelScrollFailsOutsideOfDisplay() {
+        startActivity(".view.List1");
+        waitForElement(By.id("android:id/list"));
+        assertFalse(performActions(toJsonArray("[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"x\": -1, \"y\": 300, \"deltaX\": 0, \"deltaY\": 100}]" +
+                "} ]")).isSuccessful());
+    }
+
+    @Test
+    public void verifyZeroWheelScrollFailsOutsideOfDisplay() {
+        startActivity(".view.List1");
+        waitForElement(By.id("android:id/list"));
+        assertFalse(performActions(toJsonArray("[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"x\": -1, \"y\": 300, \"deltaX\": 0, \"deltaY\": 0}]" +
+                "} ]")).isSuccessful());
+    }
+
+    @Test
+    public void verifyWheelScrollWithMinIntegerDeltaKeepsDirection() {
+        startActivity(".view.List1");
+        Response list = waitForElement(By.id("android:id/list"));
+        By firstItem = By.xpath("//*[@text='Abbaye de Belloc']");
+        scrollWheelListToTop(list.getElementId());
+        assertTrue(findElement(firstItem).isSuccessful());
+
+        // The list is at the top already, so scrolling up must not move it
+        assertTrue(performActions(toJsonArray(String.format("[ {" +
+                "\"type\": \"wheel\"," +
+                "\"id\": \"wheel\"," +
+                "\"actions\": [" +
+                "{\"type\": \"scroll\", \"origin\": \"%s\", \"x\": 0, \"y\": 0, \"deltaX\": 0, " +
+                "\"deltaY\": -2147483648}]" +
+                "} ]", list.getElementId()))).isSuccessful());
+        SystemClock.sleep(500);
+        assertTrue(findElement(firstItem).isSuccessful());
+    }
+
     @Test
     public void verifyScrollGestureWithoutElementAndArea() {
         startActivity(".view.List1");
