@@ -7,12 +7,12 @@ import {log} from '../logger.js';
 import type {KeystoreHash} from '../tools/types.js';
 import {
   STOREPASS_ENV,
-  absoluteKeystorePath,
   assertSecret,
   getJavaHome,
   isLauncherSafe,
   redactExecError,
   redactSecrets,
+  resolveKeystorePath,
 } from '../utils/index.js';
 
 const ALIAS_HEADER = 'Alias name: ';
@@ -24,13 +24,7 @@ export interface KeyToolOptions {
   keystorePassword: unknown;
 }
 
-/**
- * A wrapper around the JDK `keytool` tool.
- *
- * All the protection of the command line lives here: the JDK launcher treats any `-J...` argument
- * as a JVM option (and expands `@argfiles`), so user-controlled values must never reach it as is.
- * Instances can only be created from validated values (see {@link KeyTool.create}).
- */
+/** Wrapper around the JDK `keytool`; all command line protection lives here. */
 export class KeyTool {
   private constructor(
     private readonly keystorePath: string,
@@ -39,14 +33,14 @@ export class KeyTool {
   ) {}
 
   /**
-   * @throws If any of the values is not acceptable for keytool.
+   * @throws If any of the values is not acceptable for keytool or the keystore does not exist.
    */
-  static create(opts: KeyToolOptions): KeyTool {
+  static async create(opts: KeyToolOptions): Promise<KeyTool> {
     if (typeof opts.keyAlias !== 'string' || !opts.keyAlias) {
       throw new Error('The keystore alias must be a non-empty string');
     }
     assertSecret(opts.keystorePassword, 'keystore password');
-    return new KeyTool(absoluteKeystorePath(opts.keystorePath), opts.keyAlias, opts.keystorePassword);
+    return new KeyTool(await resolveKeystorePath(opts.keystorePath), opts.keyAlias, opts.keystorePassword);
   }
 
   /**
@@ -56,9 +50,6 @@ export class KeyTool {
    * @throws If the hashes cannot be retrieved.
    */
   async getCertHashes(): Promise<KeystoreHash> {
-    if (!(await fs.exists(this.keystorePath))) {
-      throw new Error(`Keystore: ${this.keystorePath} doesn't exist.`);
-    }
     const keytool = path.resolve(await getJavaHome(), 'bin', `keytool${system.isWindows() ? '.exe' : ''}`);
     if (!(await fs.exists(keytool))) {
       throw new Error(`The keytool utility cannot be found at '${keytool}'`);

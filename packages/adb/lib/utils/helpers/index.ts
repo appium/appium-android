@@ -3,7 +3,6 @@ export {buildInstallArgs, type BuildInstallArgsOptions} from './install.js';
 export {
   KEYPASS_ENV,
   STOREPASS_ENV,
-  absoluteKeystorePath,
   assertSafeKeyAlias,
   assertSecret,
   isLauncherSafe,

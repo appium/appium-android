@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {describe, it, mock} from 'node:test';
+import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 
+import {fs, util} from '@appium/support';
 import sinon from 'sinon';
 import * as teenProcess from 'teen_process';
 
 import * as utilsIndex from '../../lib/utils/index.js';
 
-const javaHome = 'java_home';
 let currentExec: (...args: any[]) => any = async () => ({stdout: '', stderr: ''});
 
 mock.module('teen_process', {
@@ -19,7 +19,7 @@ mock.module('teen_process', {
 mock.module('../../lib/utils/index.js', {
   namedExports: {
     ...utilsIndex,
-    getJavaHome: async () => javaHome,
+    getJavaHome: async () => 'java_home',
   },
 });
 
@@ -33,33 +33,51 @@ const opts = {
 };
 
 describe('JarSigner', function () {
+  let sandbox: sinon.SinonSandbox;
+  let execStub: sinon.SinonStub;
+
+  beforeEach(function () {
+    sandbox = sinon.createSandbox();
+    sandbox.stub(fs, 'exists').resolves(true);
+    execStub = sandbox.stub().resolves({stdout: '', stderr: ''});
+    currentExec = execStub;
+  });
+
+  afterEach(function () {
+    sandbox.restore();
+  });
+
   describe('create', function () {
     for (const keyAlias of ['-J-XX:OnError=touch x', '@/tmp/args', '', undefined]) {
-      it(`should reject the alias ${JSON.stringify(keyAlias)}`, function () {
-        assert.throws(() => JarSigner.create({...opts, keyAlias}), /alias/);
+      it(`should reject the alias ${JSON.stringify(keyAlias)}`, async function () {
+        await assert.rejects(JarSigner.create({...opts, keyAlias}), /alias/);
       });
     }
 
-    it('should reject non-string secrets', function () {
-      assert.throws(() => JarSigner.create({...opts, keystorePassword: undefined}), /keystore password/);
-      assert.throws(() => JarSigner.create({...opts, keyPassword: undefined}), /key password/);
+    it('should reject non-string secrets', async function () {
+      await assert.rejects(JarSigner.create({...opts, keystorePassword: undefined}), /keystore password/);
+      await assert.rejects(JarSigner.create({...opts, keyPassword: undefined}), /key password/);
     });
 
-    it('should accept empty secrets', function () {
-      JarSigner.create({...opts, keystorePassword: '', keyPassword: ''});
+    it('should accept empty secrets', async function () {
+      await JarSigner.create({...opts, keystorePassword: '', keyPassword: ''});
     });
 
-    it('should reject a missing keystore path', function () {
-      assert.throws(() => JarSigner.create({...opts, keystorePath: undefined}), /keystore path/);
+    it('should reject a missing keystore path', async function () {
+      await assert.rejects(JarSigner.create({...opts, keystorePath: undefined}), /keystore path/);
+    });
+
+    it('should reject a non-existing keystore', async function () {
+      (fs.exists as sinon.SinonStub).resolves(false);
+      await assert.rejects(JarSigner.create(opts), /doesn't exist/);
     });
   });
 
   describe('sign', function () {
     it('should pass only safe values in argv and secrets via env', async function () {
-      const execStub = sinon.stub().resolves({stdout: '', stderr: ''});
-      currentExec = execStub;
       // the paths could look like launcher options if not made absolute
-      await JarSigner.create({...opts, keystorePath: '-J-XX:OnError=touch x'}).sign('@argfile.apk');
+      const jarsigner = await JarSigner.create({...opts, keystorePath: '-J-XX:OnError=touch x'});
+      await jarsigner.sign('@argfile.apk');
 
       const [cmd, args, execOpts] = execStub.firstCall.args;
       assert.strictEqual(path.basename(cmd, '.exe'), 'jarsigner');
@@ -74,10 +92,19 @@ describe('JarSigner', function () {
     });
 
     it('should propagate jarsigner failures', async function () {
-      currentExec = async () => {
-        throw new Error('jarsigner failed');
-      };
-      await assert.rejects(JarSigner.create(opts).sign('app.apk'), /jarsigner failed/);
+      execStub.rejects(new Error('jarsigner failed'));
+      await assert.rejects((await JarSigner.create(opts)).sign('app.apk'), /jarsigner failed/);
+    });
+
+    it('should not leak secrets into the thrown error', async function () {
+      execStub.callsFake(async (cmd: string, args: string[]) => {
+        throw new Error(`Command failed: ${util.quote([cmd, ...args])}`);
+      });
+      await assert.rejects((await JarSigner.create(opts)).sign('app.apk'), (err: Error) => {
+        assert.match(err.message, /Command failed: .*jarsigner/);
+        assert.ok(!err.message.includes('Secret'));
+        return true;
+      });
     });
   });
 });

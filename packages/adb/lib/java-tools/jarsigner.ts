@@ -7,12 +7,12 @@ import {log} from '../logger.js';
 import {
   KEYPASS_ENV,
   STOREPASS_ENV,
-  absoluteKeystorePath,
   assertSafeKeyAlias,
   assertSecret,
   getJavaHome,
   redactExecError,
   redactSecrets,
+  resolveKeystorePath,
 } from '../utils/index.js';
 
 export interface JarSignerOptions {
@@ -22,13 +22,7 @@ export interface JarSignerOptions {
   keyPassword: unknown;
 }
 
-/**
- * A wrapper around the JDK `jarsigner` tool.
- *
- * All the protection of the command line lives here: the JDK launcher treats any `-J...` argument
- * as a JVM option (and expands `@argfiles`), so user-controlled values must never reach it as is.
- * Instances can only be created from validated values (see {@link JarSigner.create}).
- */
+/** Wrapper around the JDK `jarsigner`; all command line protection lives here. */
 export class JarSigner {
   private constructor(
     private readonly keystorePath: string,
@@ -38,14 +32,14 @@ export class JarSigner {
   ) {}
 
   /**
-   * @throws If any of the values is not acceptable for jarsigner.
+   * @throws If any of the values is not acceptable for jarsigner or the keystore does not exist.
    */
-  static create(opts: JarSignerOptions): JarSigner {
+  static async create(opts: JarSignerOptions): Promise<JarSigner> {
     assertSafeKeyAlias(opts.keyAlias);
     assertSecret(opts.keystorePassword, 'keystore password');
     assertSecret(opts.keyPassword, 'key password');
     return new JarSigner(
-      absoluteKeystorePath(opts.keystorePath),
+      await resolveKeystorePath(opts.keystorePath),
       opts.keyAlias,
       opts.keystorePassword,
       opts.keyPassword,

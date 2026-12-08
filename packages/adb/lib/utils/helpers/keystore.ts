@@ -42,7 +42,7 @@ export function assertSecret(value: unknown, name: string): asserts value is str
  * @returns The absolute keystore path (it can never be interpreted as an option).
  * @throws If the path is not set.
  */
-export function absoluteKeystorePath(keystorePath: unknown): string {
+function absoluteKeystorePath(keystorePath: unknown): string {
   if (typeof keystorePath !== 'string' || !keystorePath) {
     throw new Error('The keystore path must be a non-empty string');
   }

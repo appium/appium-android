@@ -158,7 +158,7 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
     );
     try {
       // validate before the apk is modified
-      const jarsigner = JarSigner.create({
+      const jarsigner = await JarSigner.create({
         keystorePath,
         keyAlias: this.keyAlias,
         keystorePassword: this.keystorePassword,
@@ -350,7 +350,7 @@ export async function checkApkCert(this: ADB, appPath: string, opts: CertCheckOp
  */
 export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   log.debug(`Getting hash of the '${this.keystorePath}' keystore`);
-  const keytool = KeyTool.create({
+  const keytool = await KeyTool.create({
     keystorePath: this.keystorePath,
     keyAlias: this.keyAlias,
     keystorePassword: this.keystorePassword,

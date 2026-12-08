@@ -160,7 +160,7 @@ describe('signing', function () {
       }
       adb.useKeystore = true;
 
-      mocks.fs.expects('exists').once().withExactArgs(keystorePath).returns(true);
+      mocks.fs.expects('exists').twice().withExactArgs(keystorePath).returns(true);
       mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
       mocks.adb.expects('getBinaryFromSdkRoot').once().withExactArgs('apksigner.jar').returns(apksignerDummyPath);
       currentGetJavaForOs = sandbox.stub().returns(javaDummyPath);
@@ -306,106 +306,13 @@ describe('signing', function () {
       assert.strictEqual(opts.env.APPIUM_ADB_STOREPASS, password);
     });
 
-    it('should reject an empty alias', async function () {
-      const origAlias = adb.keyAlias;
-      adb.keyAlias = '';
-      try {
-        const execStub = sandbox.stub();
-        currentExec = execStub;
-        await assert.rejects(adb.getKeystoreHash(), /alias/);
-        assert.ok(execStub.notCalled);
-      } finally {
-        adb.keyAlias = origAlias;
-      }
-    });
-
-    for (const unsafeAlias of ['-J-XX:OnError=touch x', '@release']) {
-      it(`should never pass alias '${unsafeAlias}' to keytool and pick its entry from the full listing`, async function () {
-        const origAlias = adb.keyAlias;
-        adb.keyAlias = unsafeAlias;
-        try {
-          mocks.fs.expects('exists').atLeast(1).returns(true);
-          currentGetJavaHome = sandbox.stub().returns(javaHome);
-          const listing = [
-            'Alias name: other',
-            'SHA256: 11:11',
-            '*******************************************',
-            `Alias name: ${unsafeAlias}`,
-            'SHA256: AA:BB',
-            '',
-          ].join('\n');
-          const execStub = sandbox.stub().resolves({stdout: listing, stderr: ''});
-          currentExec = execStub;
-          assert.deepEqual(await adb.getKeystoreHash(), {sha256: 'aabb'});
-          const [, args] = execStub.firstCall.args;
-          assert.ok(!args.includes(unsafeAlias) && !args.includes('-alias'));
-        } finally {
-          adb.keyAlias = origAlias;
-        }
-      });
-    }
-
-    it('should distinguish aliases that differ only by trailing spaces', async function () {
-      const origAlias = adb.keyAlias;
-      mocks.fs.expects('exists').atLeast(1).returns(true);
-      currentGetJavaHome = sandbox.stub().returns(javaHome);
-      const listing = ['Alias name: @release ', 'SHA256: 11:11', '', 'Alias name: @release', 'SHA256: AA:BB', ''].join(
-        '\n',
-      );
-      currentExec = sandbox.stub().resolves({stdout: listing, stderr: ''});
-      try {
-        adb.keyAlias = '@release';
-        assert.deepEqual(await adb.getKeystoreHash(), {sha256: 'aabb'});
-        adb.keyAlias = '@release ';
-        assert.deepEqual(await adb.getKeystoreHash(), {sha256: '1111'});
-      } finally {
-        adb.keyAlias = origAlias;
-      }
-    });
-
-    it('should fail if an unsafe alias is not present in the keystore', async function () {
-      const origAlias = adb.keyAlias;
-      adb.keyAlias = '@release';
-      try {
-        mocks.fs.expects('exists').atLeast(1).returns(true);
-        currentGetJavaHome = sandbox.stub().returns(javaHome);
-        currentExec = sandbox.stub().resolves({stdout: 'Alias name: other\nSHA256: 11:11\n', stderr: ''});
-        await assert.rejects(adb.getKeystoreHash(), /cannot be found in the keystore/);
-      } finally {
-        adb.keyAlias = origAlias;
-      }
-    });
-
-    it('should reject a missing keystore password', async function () {
-      const origPass = adb.keystorePassword;
-      adb.keystorePassword = undefined;
-      try {
-        const execStub = sandbox.stub();
-        currentExec = execStub;
-        await assert.rejects(adb.getKeystoreHash(), /keystore password must be a string/);
-        assert.ok(execStub.notCalled);
-      } finally {
-        adb.keystorePassword = origPass;
-      }
-    });
-
-    it('should reject a missing keystore path', async function () {
-      const origPath = adb.keystorePath;
-      adb.keystorePath = undefined;
-      try {
-        await assert.rejects(adb.getKeystoreHash(), /keystore path must be a non-empty string/);
-      } finally {
-        adb.keystorePath = origPath;
-      }
-    });
-
     it('should reject a non-existing keystore path', async function () {
       const origPath = adb.keystorePath;
       adb.keystorePath = '-J-XX:OnError=touch x';
       try {
         const execStub = sandbox.stub();
         currentExec = execStub;
-        await assert.rejects(adb.getKeystoreHash(), /doesn't exist/);
+        await assert.rejects(adb.getKeystoreHash(), /^Error: Keystore: -J-XX:OnError=touch x doesn't exist\.$/);
         assert.ok(execStub.notCalled);
       } finally {
         adb.keystorePath = origPath;

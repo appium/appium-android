@@ -16,7 +16,6 @@ export const getJavaHome = helpers.getJavaHome;
 export const getJavaForOs = helpers.getJavaForOs;
 export const KEYPASS_ENV = helpers.KEYPASS_ENV;
 export const STOREPASS_ENV = helpers.STOREPASS_ENV;
-export const absoluteKeystorePath = helpers.absoluteKeystorePath;
 export const isLauncherSafe = helpers.isLauncherSafe;
 export const resolveKeystorePath = helpers.resolveKeystorePath;
 export const redactExecError = helpers.redactExecError;
