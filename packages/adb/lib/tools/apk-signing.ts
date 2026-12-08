@@ -15,6 +15,8 @@ import {
   redactExecError,
   redactSecrets,
 } from '../utils/index.js';
+import {JarSigner} from './jarsigner.js';
+import {KEYPASS_ENV, STOREPASS_ENV, assertSecret, isLauncherSafe, resolveKeystorePath} from './keystore-guards.js';
 import type {StringRecord, SignedAppCacheValue, CertCheckOptions, KeystoreHash} from './types.js';
 
 const DEFAULT_PRIVATE_KEY = path.join('keys', 'testkey.pk8');
@@ -33,25 +35,6 @@ const SIGNED_APPS_CACHE = new LRUCache<string, SignedAppCacheValue>({
   max: 30,
 });
 
-const STOREPASS_ENV = 'APPIUM_ADB_STOREPASS';
-const KEYPASS_ENV = 'APPIUM_ADB_KEYPASS';
-
-/**
- * The JDK launcher treats any `-J...` argument as a JVM option and expands `@argfiles`,
- * so user-controlled values passed to keytool/jarsigner must be validated.
- *
- * @throws If the alias is empty or could be interpreted as a launcher option.
- */
-function assertSafeKeyAlias(keyAlias: unknown): asserts keyAlias is string {
-  if (typeof keyAlias !== 'string' || !keyAlias || !isLauncherSafe(keyAlias)) {
-    throw new Error(`The keystore alias '${String(keyAlias)}' must not be empty or start with '-' or '@'`);
-  }
-}
-
-function isLauncherSafe(value: string): boolean {
-  return !/^[-@]/.test(value);
-}
-
 /**
  * Extracts the entry of the given alias from the `keytool -v -list` output of a whole keystore.
  *
@@ -68,32 +51,6 @@ function extractKeystoreEntry(listing: string, keyAlias: string): string {
     throw new Error(`The '${keyAlias}' alias cannot be found in the keystore`);
   }
   return entry;
-}
-
-/**
- * An empty string is a valid secret (e.g. a PKCS#12 keystore with an empty password).
- *
- * @throws If the value is not a string.
- */
-function assertSecret(value: unknown, name: string): asserts value is string {
-  if (typeof value !== 'string') {
-    throw new Error(`The ${name} must be a string`);
-  }
-}
-
-/**
- * @returns The absolute keystore path (it can never be interpreted as an option).
- * @throws If the path is not set or the keystore does not exist.
- */
-async function resolveKeystorePath(keystorePath: unknown): Promise<string> {
-  if (typeof keystorePath !== 'string' || !keystorePath) {
-    throw new Error('The keystore path must be a non-empty string');
-  }
-  const absPath = path.resolve(keystorePath);
-  if (!(await fs.exists(absPath))) {
-    throw new Error(`Keystore: ${keystorePath} doesn't exist.`);
-  }
-  return absPath;
 }
 
 /**
@@ -219,40 +176,18 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
     );
     try {
       // validate before the apk is modified
-      assertSafeKeyAlias(this.keyAlias);
+      const jarsigner = JarSigner.create({
+        keystorePath,
+        keyAlias: this.keyAlias,
+        keystorePassword: this.keystorePassword,
+        keyPassword: this.keyPassword,
+      });
       if (await unsignApk(apk)) {
         log.debug(`'${apk}' has been successfully unsigned`);
       } else {
         log.debug(`'${apk}' does not need to be unsigned`);
       }
-      const jarsigner = path.resolve(await getJavaHome(), 'bin', `jarsigner${system.isWindows() ? '.exe' : ''}`);
-      const fullCmd: string[] = [
-        jarsigner,
-        '-sigalg',
-        'MD5withRSA',
-        '-digestalg',
-        'SHA1',
-        '-keystore',
-        keystorePath,
-        '-storepass:env',
-        STOREPASS_ENV,
-        '-keypass:env',
-        KEYPASS_ENV,
-        path.resolve(apk),
-        this.keyAlias,
-      ];
-      log.debug(`Starting jarsigner: ${util.quote(redactSecrets(fullCmd))}`);
-      try {
-        await exec(fullCmd[0], fullCmd.slice(1), {
-          env: {
-            ...process.env,
-            [STOREPASS_ENV]: this.keystorePassword,
-            [KEYPASS_ENV]: this.keyPassword,
-          },
-        });
-      } catch (e) {
-        throw redactExecError(e, fullCmd[0], fullCmd.slice(1));
-      }
+      await jarsigner.sign(apk);
     } catch (e) {
       const execErr = e as ExecError;
       throw new Error(`Could not sign with custom certificate. Original error: ${execErr.stderr || execErr.message}`, {
