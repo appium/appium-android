@@ -66,6 +66,10 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
             'and key password if the keystore path is set',
         );
       }
+      // bundletool reads only the first line of a `file:` secret
+      if (/[\r\n]/.test(keystorePassword) || /[\r\n]/.test(keyPassword)) {
+        throw new Error('The keystore and key passwords must not contain line breaks');
+      }
       const keystoreHash = await fs.hash(keystore);
       const keyAliasHash = crypto.createHash('sha1');
       keyAliasHash.update(keyAlias);
@@ -85,33 +89,54 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
 
     const tmpRoot = await tempDir.openDir();
     const tmpApksPath = path.join(tmpRoot, `${aabName}.apks`);
+    // bundletool only supports `pass:` and `file:` secrets; use owner-only files (0600 is a no-op on Windows)
+    // to keep them out of argv
+    const secretFiles: string[] = [];
+    let cleanupFailure: PromiseRejectedResult | undefined;
+    const writeSecretFile = async (name: string, value: string): Promise<string> => {
+      const filePath = path.join(tmpRoot, name);
+      await fs.writeFile(filePath, value, {mode: 0o600});
+      secretFiles.push(filePath);
+      return filePath;
+    };
     try {
       await this.initAapt2();
       const binaries = this.binaries as StringRecord;
-      const args = [
-        'build-apks',
-        '--aapt2',
-        binaries.aapt2,
-        '--bundle',
-        aabPath,
-        '--output',
-        tmpApksPath,
-        ...(keystore
-          ? [
-              '--ks',
-              keystore,
-              '--ks-pass',
-              `pass:${keystorePassword}`,
-              '--ks-key-alias',
-              keyAlias,
-              '--key-pass',
-              `pass:${keyPassword}`,
-            ]
-          : []),
-        '--mode=universal',
-      ];
-      log.debug(`Preparing universal .apks bundle from '${aabPath}'`);
-      await this.execBundletool(args, `Cannot build a universal .apks bundle from '${aabPath}'`);
+      try {
+        const ksPassFile = keystore ? await writeSecretFile('.ks-pass', keystorePassword as string) : undefined;
+        const keyPassFile = keystore ? await writeSecretFile('.key-pass', keyPassword as string) : undefined;
+        const args = [
+          'build-apks',
+          '--aapt2',
+          binaries.aapt2,
+          '--bundle',
+          aabPath,
+          '--output',
+          tmpApksPath,
+          ...(keystore
+            ? [
+                '--ks',
+                keystore,
+                '--ks-pass',
+                `file:${ksPassFile}`,
+                '--ks-key-alias',
+                keyAlias,
+                '--key-pass',
+                `file:${keyPassFile}`,
+              ]
+            : []),
+          '--mode=universal',
+        ];
+        log.debug(`Preparing universal .apks bundle from '${aabPath}'`);
+        await this.execBundletool(args, `Cannot build a universal .apks bundle from '${aabPath}'`);
+      } finally {
+        const results = await Promise.allSettled(secretFiles.map((f) => fs.rimraf(f)));
+        cleanupFailure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      }
+      if (cleanupFailure) {
+        // the outer catch removes the whole temp dir instead of caching it
+        throw new Error('Cannot remove the temporary secret files', {cause: cleanupFailure.reason});
+      }
 
       log.debug(`Unpacking universal application bundle at '${tmpApksPath}' to '${tmpRoot}'`);
       await unzipFile(tmpApksPath, tmpRoot);

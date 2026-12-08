@@ -132,12 +132,25 @@ describe('signing', function () {
       mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
       mocks.adb.expects('getBinaryFromSdkRoot').once().withExactArgs('apksigner.jar').returns(apksignerDummyPath);
       currentGetJavaForOs = sandbox.stub().returns(javaDummyPath);
-      currentExec = sandbox
-        .stub()
-        .withArgs(javaDummyPath, sinon.match.array)
-        .onFirstCall()
-        .returns({stdout: '', stderr: ''});
+      const execStub = sandbox.stub().returns({stdout: '', stderr: ''});
+      currentExec = execStub;
       await adb.signWithCustomCert(apiDemosPath);
+      const [, args, opts] = execStub.firstCall.args;
+      assert.ok(!args.includes(`pass:${password}`) && !args.includes(password));
+      assert.deepEqual(args.slice(-10), [
+        'sign',
+        '--ks',
+        keystorePath,
+        '--ks-key-alias',
+        keyAlias,
+        '--ks-pass',
+        'env:APPIUM_ADB_STOREPASS',
+        '--key-pass',
+        'env:APPIUM_ADB_KEYPASS',
+        apiDemosPath,
+      ]);
+      assert.strictEqual(opts.env.APPIUM_ADB_STOREPASS, password);
+      assert.strictEqual(opts.env.APPIUM_ADB_KEYPASS, password);
     });
 
     it('should fallback to jarsigner if apksigner fails', async function () {
@@ -225,6 +238,43 @@ describe('signing', function () {
         assert.ok(readEntriesStub.notCalled, 'the apk must not be unsigned');
       } finally {
         adb.keyAlias = origAlias;
+      }
+    });
+
+    it('should accept empty passwords and pass them to apksigner unchanged', async function () {
+      adb.useKeystore = true;
+      const origPasswords = [adb.keystorePassword, adb.keyPassword];
+      adb.keystorePassword = '';
+      adb.keyPassword = '';
+      try {
+        mocks.fs.expects('exists').once().withExactArgs(keystorePath).returns(true);
+        mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
+        mocks.adb.expects('getBinaryFromSdkRoot').once().withExactArgs('apksigner.jar').returns(apksignerDummyPath);
+        currentGetJavaForOs = sandbox.stub().returns(javaDummyPath);
+        const execStub = sandbox.stub().resolves({stdout: '', stderr: ''});
+        currentExec = execStub;
+        await adb.signWithCustomCert(apiDemosPath);
+        const [, , opts] = execStub.firstCall.args;
+        assert.strictEqual(opts.env.APPIUM_ADB_STOREPASS, '');
+        assert.strictEqual(opts.env.APPIUM_ADB_KEYPASS, '');
+      } finally {
+        [adb.keystorePassword, adb.keyPassword] = origPasswords;
+      }
+    });
+
+    it('should fail with a clear error if a password is not set', async function () {
+      adb.useKeystore = true;
+      const origPass = adb.keyPassword;
+      adb.keyPassword = undefined;
+      try {
+        mocks.fs.expects('exists').once().withExactArgs(keystorePath).returns(true);
+        mocks.fs.expects('exists').once().withExactArgs(apiDemosPath).returns(true);
+        await assert.rejects(
+          adb.signWithCustomCert(apiDemosPath),
+          /Could not sign with custom certificate.*key password must be a string/,
+        );
+      } finally {
+        adb.keyPassword = origPass;
       }
     });
 
@@ -332,7 +382,7 @@ describe('signing', function () {
       try {
         const execStub = sandbox.stub();
         currentExec = execStub;
-        await assert.rejects(adb.getKeystoreHash(), /keystore password must be a non-empty string/);
+        await assert.rejects(adb.getKeystoreHash(), /keystore password must be a string/);
         assert.ok(execStub.notCalled);
       } finally {
         adb.keystorePassword = origPass;
