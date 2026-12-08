@@ -9,14 +9,18 @@ import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
 import {
   APKS_EXTENSION,
+  KEYPASS_ENV,
+  STOREPASS_ENV,
+  assertSecret,
   getJavaForOs,
   getJavaHome,
   getResourcePath,
+  isLauncherSafe,
   redactExecError,
   redactSecrets,
+  resolveKeystorePath,
 } from '../utils/index.js';
 import {JarSigner} from './jarsigner.js';
-import {KEYPASS_ENV, STOREPASS_ENV, assertSecret, isLauncherSafe, resolveKeystorePath} from './keystore-guards.js';
 import type {StringRecord, SignedAppCacheValue, CertCheckOptions, KeystoreHash} from './types.js';
 
 const DEFAULT_PRIVATE_KEY = path.join('keys', 'testkey.pk8');

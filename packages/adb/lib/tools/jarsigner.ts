@@ -4,8 +4,16 @@ import {system, util} from '@appium/support';
 import {exec} from 'teen_process';
 
 import {log} from '../logger.js';
-import {getJavaHome, redactExecError, redactSecrets} from '../utils/index.js';
-import {KEYPASS_ENV, STOREPASS_ENV, absoluteKeystorePath, assertSafeKeyAlias, assertSecret} from './keystore-guards.js';
+import {
+  KEYPASS_ENV,
+  STOREPASS_ENV,
+  absoluteKeystorePath,
+  assertSafeKeyAlias,
+  assertSecret,
+  getJavaHome,
+  redactExecError,
+  redactSecrets,
+} from '../utils/index.js';
 
 export interface JarSignerOptions {
   keystorePath: unknown;
