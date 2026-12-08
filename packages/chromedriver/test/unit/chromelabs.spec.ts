@@ -12,7 +12,7 @@ function downloadEntry(version: string, platform: string) {
   return {platform, url: `${CDN}/${version}/${platform}/chromedriver-${platform}.zip`};
 }
 
-describe('ChromelabsStorageClient', function () {
+describe('chromelabs', function () {
   describe('parseKnownGoodVersionsWithDownloadsJson', function () {
     it('should map every chromedriver download to its os details', function () {
       const json = JSON.stringify({

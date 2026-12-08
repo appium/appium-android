@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict';
-import {afterEach, beforeEach, describe, it} from 'node:test';
+import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 
 import {fs} from '@appium/support';
 import * as semver from 'semver';
 import sinon from 'sinon';
 
-import {
-  getChromedrivers,
-  getCompatibleChromedriver,
-  getDriversMapping,
-  initChromedriverPath,
-  updateDriversMapping,
-} from '../../lib/commands/binary.js';
+import * as checksums from '../../lib/checksums.js';
 import {CHROMEDRIVER_CHROME_MAPPING, getChromedriverBinaryPath} from '../../lib/utils.js';
+
+let currentAssertKnownChromedriver: (...args: any[]) => any = checksums.assertKnownChromedriver;
+
+mock.module('../../lib/checksums.js', {
+  namedExports: {
+    ...checksums,
+    assertKnownChromedriver: (...args: any[]) => currentAssertKnownChromedriver(...args),
+  },
+});
+
+const {getChromedrivers, getCompatibleChromedriver, getDriversMapping, initChromedriverPath, updateDriversMapping} =
+  await import('../../lib/commands/binary.js');
 
 function makeContext(props: Record<string, any> = {}): any {
   return {
@@ -41,6 +47,7 @@ describe('binary commands', function () {
   });
   afterEach(function () {
     sandbox.restore();
+    currentAssertKnownChromedriver = checksums.assertKnownChromedriver;
   });
 
   describe('getDriversMapping', function () {
@@ -101,6 +108,21 @@ describe('binary commands', function () {
         cd('/drivers/slow', '114.0.5735.90', '114'),
       ]);
       sinon.assert.calledWithExactly(ctx._execFunc, '/drivers/slow', ['--version'], {timeout: 5000});
+    });
+
+    it('should skip a driver that fails the checksum verification', async function () {
+      outputs = {
+        '/drivers/unknown': 'ChromeDriver 115.0.5790.102 (90a8b9d8e0b1c7a4c8a4e6b6b0e2f5c9e1a2b3c4)',
+        '/drivers/known': 'ChromeDriver 114.0.5735.90 (386bc09e8f4f2e025eddae123f36f6263096ae49)',
+      };
+      const assertKnown = sinon.stub().resolves();
+      assertKnown.withArgs('/drivers/unknown').rejects(new Error('unknown checksum'));
+      currentAssertKnownChromedriver = assertKnown;
+      ctx.allowUnverifiedExecutable = false;
+      assert.deepStrictEqual(await getChromedrivers.call(ctx, {}), [cd('/drivers/known', '114.0.5735.90', '114')]);
+      sinon.assert.calledTwice(assertKnown);
+      sinon.assert.calledWithExactly(ctx.log.warn, `Skipping '/drivers/unknown': unknown checksum`);
+      sinon.assert.neverCalledWith(ctx._execFunc, '/drivers/unknown');
     });
   });
 
@@ -213,16 +235,29 @@ describe('binary commands', function () {
         sinon.assert.calledTwice(ctx.getChromedrivers);
       });
 
-      it('should fail without the autodownload hint if nothing was synced', async function () {
-        for (const syncDrivers of [sinon.stub().resolves([]), sinon.stub().rejects(new Error('ETIMEDOUT'))]) {
-          const storageClient = {retrieveMapping: sinon.stub().resolves({}), syncDrivers};
-          const ctx = makeSelectionContext('122.0.6261.64', {storageClient});
-          await assert.rejects(getCompatibleChromedriver.call(ctx), (e: Error) => {
-            assert.match(e.message, /No Chromedriver found/);
-            assert.doesNotMatch(e.message, /autodownload|automated/);
-            return true;
-          });
-        }
+      async function assertNoMatchingChromedriverError(ctx: any, withHint: boolean) {
+        await assert.rejects(getCompatibleChromedriver.call(ctx), (e: Error) => {
+          assert.match(e.message, /No Chromedriver found/);
+          (withHint ? assert.match : assert.doesNotMatch)(e.message, /automated chromedrivers download/);
+          return true;
+        });
+      }
+
+      it('should omit the autodownload hint if a storage client is set (no drivers synced)', async function () {
+        const storageClient = {retrieveMapping: sinon.stub().resolves({}), syncDrivers: sinon.stub().resolves([])};
+        await assertNoMatchingChromedriverError(makeSelectionContext('122.0.6261.64', {storageClient}), false);
+      });
+
+      it('should omit the autodownload hint if a storage client is set (sync failed)', async function () {
+        const storageClient = {
+          retrieveMapping: sinon.stub().resolves({}),
+          syncDrivers: sinon.stub().rejects(new Error('ETIMEDOUT')),
+        };
+        await assertNoMatchingChromedriverError(makeSelectionContext('122.0.6261.64', {storageClient}), false);
+      });
+
+      it('should suggest the autodownload if no storage client is set', async function () {
+        await assertNoMatchingChromedriverError(makeSelectionContext('122.0.6261.64', {storageClient: null}), true);
       });
     });
   });
@@ -233,6 +268,35 @@ describe('binary commands', function () {
       const ctx = makeContext({chromedriver: '/d/cd', executableVerified: true});
       assert.strictEqual(await initChromedriverPath.call(ctx), '/d/cd');
       sinon.assert.notCalled(exists);
+    });
+
+    it('should verify an already verified executable again on reuse', async function () {
+      const assertKnown = sinon.stub().resolves();
+      currentAssertKnownChromedriver = assertKnown;
+      const ctx = makeContext({chromedriver: '/d/cd', executableVerified: true, allowUnverifiedExecutable: false});
+      assert.strictEqual(await initChromedriverPath.call(ctx), '/d/cd');
+      sinon.assert.calledOnceWithExactly(assertKnown, '/d/cd');
+
+      assertKnown.rejects(new Error('unknown checksum'));
+      await assert.rejects(initChromedriverPath.call(ctx), /unknown checksum/);
+      sinon.assert.calledTwice(assertKnown);
+    });
+
+    it('should not mark the executable verified if the checksum verification fails', async function () {
+      sandbox.stub(fs, 'exists').resolves(true);
+      const assertKnown = sinon.stub().rejects(new Error('unknown checksum'));
+      currentAssertKnownChromedriver = assertKnown;
+      const ctx = makeContext({
+        allowUnverifiedExecutable: false,
+        getCompatibleChromedriver: sinon.stub().resolves('/d/cd120'),
+      });
+      await assert.rejects(initChromedriverPath.call(ctx), /unknown checksum/);
+      sinon.assert.calledOnceWithExactly(assertKnown, '/d/cd120');
+      assert.notStrictEqual(ctx.executableVerified, true);
+
+      assertKnown.resolves();
+      assert.strictEqual(await initChromedriverPath.call(ctx), '/d/cd120');
+      assert.strictEqual(ctx.executableVerified, true);
     });
 
     it('should select a compatible executable and mark it verified', async function () {
