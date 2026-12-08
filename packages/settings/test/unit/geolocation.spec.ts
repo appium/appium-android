@@ -36,13 +36,20 @@ describe('geolocation', function () {
 
     it('should pass the optional values', async function () {
       const location = {longitude: 13.4, latitude: 52.52, altitude: 34.000001, speed: '2.5', bearing: 359.9};
-      await client.setGeoLocation({...location, accuracy: 0, satellites: 7});
+      await client.setGeoLocation({...location, accuracy: 12.5, satellites: 7});
       sinon.assert.calledOnceWithExactly(
         shell,
         serviceArgs(
-          '-e longitude 13.4 -e latitude 52.52 -e altitude 34.00001 -e speed 2.5 -e bearing 359.9 -e accuracy 0',
+          '-e longitude 13.4 -e latitude 52.52 -e altitude 34.00001 -e speed 2.5 -e bearing 359.9 -e accuracy 12.5',
         ),
       );
+    });
+
+    it('should pass the zero accuracy as is', async function () {
+      // The Location type docs say that real devices need an accuracy greater than 0,
+      // but only negative values are rejected for now.
+      await client.setGeoLocation({longitude: 1, latitude: 2, accuracy: 0});
+      sinon.assert.calledOnceWithExactly(shell, serviceArgs('-e longitude 1 -e latitude 2 -e accuracy 0'));
     });
 
     it('should skip optional values that are not numbers', async function () {
@@ -134,9 +141,16 @@ describe('geolocation', function () {
       );
     });
 
-    it('should fail if the output contains no location', async function () {
-      sandbox.stub(client, 'checkBroadcast').resolves('Broadcast completed: result=-1, data=""');
-      await assert.rejects(client.getGeoLocation(), /Cannot parse the actual location/);
+    it('should fail if the device has no location', async function () {
+      // LocationInfoReceiver sets RESULT_CANCELED and empty data if there is no location
+      sandbox.stub(client, 'requireRunning').resolves(client);
+      sandbox
+        .stub(adb, 'shell')
+        .resolves(
+          `Broadcasting: Intent { act=${LOCATION_RETRIEVAL_ACTION} flg=0x400000 }\n` +
+            'Broadcast completed: result=0, data=""',
+        );
+      await assert.rejects(client.getGeoLocation(), /Cannot execute the 'retrieve geolocation' action/);
     });
   });
 

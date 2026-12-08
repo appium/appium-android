@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
 import {ADB} from 'appium-adb';
@@ -21,7 +22,7 @@ describe('getSmsList', function () {
   });
 
   it('should request the list of messages', async function () {
-    await client.getSmsList();
+    assert.deepStrictEqual(await client.getSmsList(), {items: []});
     sinon.assert.calledOnceWithExactly(
       broadcast,
       ['-n', SMS_LIST_RECEIVER, '-a', SMS_LIST_RETRIEVAL_ACTION],
@@ -30,10 +31,19 @@ describe('getSmsList', function () {
   });
 
   it('should pass the maximum number of messages', async function () {
-    await client.getSmsList({max: 7});
+    assert.deepStrictEqual(await client.getSmsList({max: 7}), {items: []});
     sinon.assert.calledOnceWithExactly(
       broadcast,
       ['-n', SMS_LIST_RECEIVER, '-a', SMS_LIST_RETRIEVAL_ACTION, '--es', 'max', '7'],
+      'list SMS',
+    );
+  });
+
+  it('should not pass the zero maximum', async function () {
+    await client.getSmsList({max: 0});
+    sinon.assert.calledOnceWithExactly(
+      broadcast,
+      ['-n', SMS_LIST_RECEIVER, '-a', SMS_LIST_RETRIEVAL_ACTION],
       'list SMS',
     );
   });

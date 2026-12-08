@@ -37,6 +37,17 @@ Broadcast completed: result=-1, data="${json}"`;
       assert.deepStrictEqual(await client.getNotifications(), {statusBarNotifications: [notification]});
       sinon.assert.calledOnceWithExactly(broadcast, ['-a', NOTIFICATIONS_RETRIEVAL_ACTION], 'retrieve notifications');
     });
+
+    it('should fail if the helper has no notification access', async function () {
+      // NotificationsReceiver reports success with a plain-text message instead of JSON
+      const message =
+        'Appium Settings helper has no access to the system notifications. ' +
+        "The access must be granted manually via 'Notification access' page in device Settings.";
+      const output = `Broadcasting: Intent { act=${NOTIFICATIONS_RETRIEVAL_ACTION} flg=0x400000 }
+Broadcast completed: result=-1, data="${message}"`;
+      sandbox.stub(client, 'checkBroadcast').resolves(output);
+      await assert.rejects(client.getNotifications(), /Cannot parse notifications from the resulting data string/);
+    });
   });
 
   describe('adjustNotificationsPermissions', function () {
