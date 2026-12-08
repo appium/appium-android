@@ -179,6 +179,9 @@ export async function installApks(this: ADB, apks: string, options: InstallApksO
       );
     }
     const apkPaths = selected.map(({path: apkPath}) => path.resolve(tmpRoot, apkPath));
+    if (inPlace) {
+      await assertInsideDir(apks, apkPaths);
+    }
     const installTimeout = timeout || APKS_INSTALL_TIMEOUT;
     try {
       const output = await this.installMultipleApks(apkPaths, {
@@ -209,6 +212,28 @@ export async function installApks(this: ADB, apks: string, options: InstallApksO
   } finally {
     if (!inPlace) {
       await fs.rimraf(tmpRoot);
+    }
+  }
+}
+
+/**
+ * Ensures the real path of each file (symlinks resolved) is inside the real root directory,
+ * since the toc of an unpacked .apks directory controls the paths.
+ *
+ * @throws {Error} If a file is missing or resolves outside of the directory
+ */
+async function assertInsideDir(rootDir: string, filePaths: string[]): Promise<void> {
+  const realRoot = await fs.realpath(rootDir);
+  for (const filePath of filePaths) {
+    let realFile: string;
+    try {
+      realFile = await fs.realpath(filePath);
+    } catch (e) {
+      throw new Error(`Cannot access '${filePath}' listed in '${rootDir}': ${(e as Error).message}`, {cause: e});
+    }
+    const rel = path.relative(realRoot, realFile);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      throw new Error(`'${filePath}' resolves outside of the '${rootDir}' bundle directory`);
     }
   }
 }

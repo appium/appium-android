@@ -76,7 +76,16 @@ describe('installApks options', function () {
     });
     assert.deepEqual(
       installArgs().filter((a) => a.startsWith('-')),
-      ['-t', '-s', '-g', '-d', '--no-incremental'],
+      ['-R', '-t', '-s', '-g', '-d', '--no-incremental'],
+    );
+  });
+
+  it('does not pass -R if the device does not support it', async function () {
+    (adb.getApiLevel as sinon.SinonStub).resolves(28);
+    await adb.installApks(apksPath, {replace: false});
+    assert.deepEqual(
+      installArgs().filter((a) => a.startsWith('-')),
+      [],
     );
   });
 
@@ -161,6 +170,48 @@ describe('installApks sources', function () {
     assert.ok(await fs.exists(dir), 'the directory must not be removed');
   });
 
+  describe('unpacked directory containment', function () {
+    async function unpackedWith(name: string, mutate: (dir: string) => Promise<void>): Promise<string> {
+      const dir = path.join(tmpRoot, name);
+      await writeContent(dir, 'toc.pb', toBinary(BuildApksResultSchema, toc));
+      await mutate(dir);
+      return dir;
+    }
+    const baseApk = (dir: string) => path.join(dir, 'splits', 'base-master.apk');
+
+    it('rejects a selected file that is a symlink to outside the bundle', async function () {
+      const outside = path.join(tmpRoot, 'outside.apk');
+      await fs.writeFile(outside, '');
+      const dir = await unpackedWith('symlinked', async (d) => {
+        await fs.unlink(baseApk(d));
+        await fs.symlink(outside, baseApk(d));
+      });
+      await assert.rejects(adb.installApks(dir), /resolves outside/);
+      assert.equal(adbExec.callCount, 0);
+    });
+
+    it('rejects a selected file that is reached through a symlinked directory', async function () {
+      const outsideDir = path.join(tmpRoot, 'outside-dir');
+      await fs.mkdir(outsideDir, {recursive: true});
+      await fs.writeFile(path.join(outsideDir, 'base-master.apk'), '');
+      const dir = await unpackedWith('symlinked-dir', async (d) => {
+        await fs.rimraf(path.join(d, 'splits'));
+        await fs.symlink(outsideDir, path.join(d, 'splits'));
+      });
+      await assert.rejects(adb.installApks(dir), /resolves outside/);
+      assert.equal(adbExec.callCount, 0);
+    });
+
+    it('accepts an in-bundle symlink', async function () {
+      const dir = await unpackedWith('inner-link', async (d) => {
+        await fs.rename(baseApk(d), path.join(d, 'real.apk'));
+        await fs.symlink(path.join(d, 'real.apk'), baseApk(d));
+      });
+      await adb.installApks(dir);
+      assert.equal(adbExec.callCount, 1);
+    });
+  });
+
   describe('getDeviceSpec', function () {
     it('creates missing parent folders', async function () {
       const specPath = path.join(tmpRoot, 'nested', 'dir', 'spec.json');
@@ -180,5 +231,14 @@ describe('installApks sources', function () {
 describe('buildInstallArgs', function () {
   it('adds -d for downgrades', function () {
     assert.deepEqual(buildInstallArgs(34, {allowDowngrade: true}), ['-r', '-d']);
+  });
+
+  it('adds -R if replacing is disabled', function () {
+    assert.deepEqual(buildInstallArgs(34, {replace: false}), ['-R']);
+    assert.deepEqual(buildInstallArgs(29, {replace: false}), ['-R']);
+  });
+
+  it('does not add -R on devices that do not support it', function () {
+    assert.deepEqual(buildInstallArgs(28, {replace: false}), []);
   });
 });
