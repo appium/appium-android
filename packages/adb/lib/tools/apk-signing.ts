@@ -6,6 +6,7 @@ import {LRUCache} from 'lru-cache';
 import {exec, type ExecError} from 'teen_process';
 
 import type {ADB} from '../adb.js';
+import {JarSigner} from '../java-tools/jarsigner.js';
 import {log} from '../logger.js';
 import {
   APKS_EXTENSION,
@@ -20,7 +21,6 @@ import {
   redactSecrets,
   resolveKeystorePath,
 } from '../utils/index.js';
-import {JarSigner} from './jarsigner.js';
 import type {StringRecord, SignedAppCacheValue, CertCheckOptions, KeystoreHash} from './types.js';
 
 const DEFAULT_PRIVATE_KEY = path.join('keys', 'testkey.pk8');

@@ -23,7 +23,7 @@ mock.module('../../lib/utils/index.js', {
   },
 });
 
-const {JarSigner} = await import('../../lib/tools/jarsigner.js');
+const {JarSigner} = await import('../../lib/java-tools/jarsigner.js');
 
 const opts = {
   keystorePath: 'my.keystore',
