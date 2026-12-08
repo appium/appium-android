@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.1.1](https://github.com/appium/appium-android/compare/appium-adb@17.1.0...appium-adb@17.1.1) (2026-12-08)
+
+### Bug Fixes
+
+* **adb:** prevent JVM option injection into keytool and jarsigner ([#209](https://github.com/appium/appium-android/issues/209)) ([1059047](https://github.com/appium/appium-android/commit/1059047faa2385160a14c533a78071c739a2df24))
+
+
 ## [17.1.0](https://github.com/appium/appium-android/compare/appium-adb@17.0.7...appium-adb@17.1.0) (2026-12-04)
 
 ### Features

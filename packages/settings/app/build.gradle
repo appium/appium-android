@@ -6,8 +6,8 @@ android {
     defaultConfig {
         minSdkVersion 26
         targetSdkVersion 35
-        versionCode 227
-        versionName "9.2.10"
+        versionCode 228
+        versionName "9.2.11"
         applicationId "io.appium.settings"
     }
 
