@@ -300,6 +300,10 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
     return this.opts.chromedriverForwardBiDi ? this._bidiProxyUrl : null;
   }
 
+  override get bidiProxyChannelKey(): string | null {
+    return this.bidiProxyUrl ? 'goog:channel' : null;
+  }
+
   get settingsApp(): SettingsApp {
     if (!this._settingsApp || this._settingsApp.adb !== this.adb) {
       this._settingsApp = new SettingsApp({adb: this.adb});
