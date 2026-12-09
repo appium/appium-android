@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [16.3.0](https://github.com/appium/appium-android/compare/appium-android-driver@16.2.5...appium-android-driver@16.3.0) (2026-12-09)
+
+### Features
+
+* **adb:** install .apks and dump device spec without bundletool.jar ([#211](https://github.com/appium/appium-android/issues/211)) ([6ee0ad9](https://github.com/appium/appium-android/commit/6ee0ad9f416f6785e46f97ce89d4190a032ac101))
+
+### Bug Fixes
+
+* **driver-lib:** pass max to mobile: listSms ([#218](https://github.com/appium/appium-android/issues/218)) ([472c4f3](https://github.com/appium/appium-android/commit/472c4f3659dd3c118daefa56d1b2c5551e61485f))
+
+
 ## [16.2.5](https://github.com/appium/appium-android/compare/appium-android-driver@16.2.4...appium-android-driver@16.2.5) (2026-12-09)
 
 **Note:** Version bump only for package appium-android-driver

@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.2.0](https://github.com/appium/appium-android/compare/appium-adb@17.1.4...appium-adb@17.2.0) (2026-12-09)
+
+### Features
+
+* **adb:** install .apks and dump device spec without bundletool.jar ([#211](https://github.com/appium/appium-android/issues/211)) ([6ee0ad9](https://github.com/appium/appium-android/commit/6ee0ad9f416f6785e46f97ce89d4190a032ac101))
+
+### Bug Fixes
+
+* **adb:** treat animation scales of 0 as disabled in isAnimationOn ([#219](https://github.com/appium/appium-android/issues/219)) ([9672930](https://github.com/appium/appium-android/commit/96729308e6586e33dc4d03e22719dcfcf6135d31))
+
+
 ## [17.1.4](https://github.com/appium/appium-android/compare/appium-adb@17.1.3...appium-adb@17.1.4) (2026-12-09)
 
 ### Code Refactoring
