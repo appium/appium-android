@@ -1,0 +1,67 @@
+// Architecture of appium-adb.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-adb = container 'appium-adb' {
+    adb = component 'adb.ts' {
+      description 'The ADB class: holds the device and SDK state and mixes in the commands from tools.'
+      metadata { paths 'lib/adb.ts' }
+    }
+    tools = component 'tools' {
+      description 'The ADB commands (apps, apks/aab, device, emulator, files, network, signing, system calls, ...), written as functions bound to the ADB instance, plus the shared public types.'
+      metadata { paths 'lib/tools/**' }
+    }
+    apks = component 'apks' {
+      description 'TypeScript port of the bundletool logic that matches the splits of an .apks archive to a device spec. Includes the generated protobuf bindings.'
+      metadata { paths 'lib/apks/**' }
+    }
+    java-tools = component 'java-tools' {
+      description 'Wrappers around the JDK keytool and jarsigner used for signing.'
+      metadata { paths 'lib/java-tools/**' }
+    }
+    logcat = component 'logcat.ts' {
+      description 'The Logcat class: captures and parses the device log.'
+      metadata { paths 'lib/logcat.ts' }
+    }
+    utils = component 'utils' {
+      description 'Generic helpers (SDK and Java lookup, install args, keystore handling, secret redaction, lodash replacements). Knows nothing about the ADB class or the commands.'
+      metadata { paths 'lib/utils/**' }
+    }
+    types = component 'types.ts' {
+      description 'Public option and executable types of the ADB class.'
+      metadata { paths 'lib/types.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'The package logger. A leaf with no dependencies.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: re-exports what other packages are allowed to import.'
+      metadata { paths 'lib/index.ts' }
+    }
+  }
+
+  appium-adb.adb -> appium-adb.logcat
+  appium-adb.adb -> appium-adb.logger
+  appium-adb.adb -> appium-adb.tools
+  appium-adb.adb -> appium-adb.types
+  appium-adb.adb -> appium-adb.utils
+  appium-adb.apks -> appium-adb.logger
+  appium-adb.index -> appium-adb.adb
+  appium-adb.index -> appium-adb.tools
+  appium-adb.index -> appium-adb.types
+  appium-adb.index -> appium-adb.utils
+  appium-adb.java-tools -> appium-adb.logger
+  appium-adb.java-tools -> appium-adb.tools
+  appium-adb.java-tools -> appium-adb.utils
+  appium-adb.logcat -> appium-adb.tools
+  appium-adb.logcat -> appium-adb.types
+  appium-adb.tools -> appium-adb.adb
+  appium-adb.tools -> appium-adb.apks
+  appium-adb.tools -> appium-adb.java-tools
+  appium-adb.tools -> appium-adb.logcat
+  appium-adb.tools -> appium-adb.logger
+  appium-adb.tools -> appium-adb.utils
+  appium-adb.types -> appium-adb.logcat
+  appium-adb.types -> appium-adb.tools
+  appium-adb.utils -> appium-adb.logger
+}

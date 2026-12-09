@@ -5,7 +5,8 @@ import {exec} from 'teen_process';
 
 import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
-import {APKS_EXTENSION, readPackageManifest, unzipFile} from '../utils/index.js';
+import {APKS_EXTENSION, unzipFile} from '../utils/index.js';
+import {readPackageManifest} from './package-manifest.js';
 import type {APKInfo, PlatformInfo, StringRecord} from './types.js';
 
 /**
