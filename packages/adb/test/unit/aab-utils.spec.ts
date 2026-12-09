@@ -4,6 +4,8 @@ import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 
 import {fs, tempDir} from '@appium/support';
 
+import {InvalidBundleError, UnsupportedBundleError} from '../../lib/aab/errors.js';
+
 type BuildFn = (aab: string, dst: string, opts: {aapt2Path: string}) => Promise<void>;
 
 let buildImpl: BuildFn = async () => {};
@@ -103,6 +105,34 @@ describe('extractUniversalApk', function () {
       await fs.writeFile(dst, 'apk');
     };
     assert.ok(await fs.exists(await adb.extractUniversalApk(aab)));
+  });
+
+  it('keeps the typed errors of the conversion', async function () {
+    buildImpl = async () => {
+      throw new UnsupportedBundleError('something');
+    };
+    await assert.rejects(adb.extractUniversalApk(aab), UnsupportedBundleError);
+    buildImpl = async () => {
+      throw new InvalidBundleError('broken');
+    };
+    await assert.rejects(adb.extractUniversalApk(aab), InvalidBundleError);
+  });
+
+  it('does not fall back to jarsigner if apksigner fails with the custom keystore', async function () {
+    let workDir = '';
+    adb.executeApksigner = (async (_args: string[]) => {
+      throw Object.assign(new Error('boom'), {stderr: 'apksigner is broken'});
+    }) as typeof adb.executeApksigner;
+    builds.length = 0;
+    buildImpl = async (_src, dst) => {
+      workDir = path.dirname(dst);
+      await fs.writeFile(dst, 'apk');
+    };
+    await assert.rejects(
+      adb.extractUniversalApk(aab, {keystore, keystorePassword: 'a', keyAlias: 'alias', keyPassword: 'b'}),
+      /Could not sign with custom certificate.*apksigner is broken/,
+    );
+    assert.ok(!(await fs.exists(workDir)));
   });
 
   it('does not cache and cleans up if signing fails', async function () {

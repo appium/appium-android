@@ -3,6 +3,7 @@
 import {clone, create, equals} from '@bufbuild/protobuf';
 
 import {InvalidBundleError} from './errors.js';
+import {elementNode} from './proto-edit.js';
 import {isVersionAtLeast, withoutSources} from './proto-util.js';
 import {type XmlElement, XmlElementSchema, type XmlNode, XmlNodeSchema} from './proto/Resources_pb.js';
 import {childElements, findChild, getAndroidNameAttribute, rootElement} from './xml-util.js';
@@ -35,7 +36,6 @@ export function getMergerConfig(bundletoolVersion: string): MergerConfig | undef
   return undefined;
 }
 
-const elementNode = (element: XmlElement): XmlNode => create(XmlNodeSchema, {node: {case: 'element', value: element}});
 const elementKey = (type: string, name: string) => JSON.stringify([type, name]);
 
 function isGmsCoreVersion(element: XmlElement): boolean {
@@ -72,7 +72,7 @@ export function mergeManifests(
     }
   }
 
-  // No need to merge anything if the features have nothing to add
+  // No need to merge anything if the features have nothing to add (counted like bundletool does it)
   const baseApplication = findChild(rootElement(base) as XmlElement, 'application');
   const baseMergeable = baseApplication
     ? childElements(baseApplication).filter((e) => elementsToMerge.has(e.name)).length

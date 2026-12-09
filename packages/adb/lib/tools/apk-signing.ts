@@ -128,6 +128,14 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
   });
 }
 
+export interface SigningOptions {
+  /**
+   * Whether to sign with jarsigner if apksigner fails (the default). It removes the old signature and
+   * recompresses the whole apk, which breaks the stored entries and the alignment.
+   */
+  jarsignerFallback?: boolean;
+}
+
 /** The explicit keystore parameters used for signing. */
 export interface SigningKeystore {
   keystorePath: string | undefined;
@@ -142,9 +150,15 @@ export interface SigningKeystore {
  * @param adb - The ADB instance
  * @param apk - The full path to the local apk file.
  * @param keystore - The keystore parameters
+ * @param opts - Signing options
  * @throws If signing fails.
  */
-export async function signApkWithKeystore(adb: ADB, apk: string, keystore: SigningKeystore): Promise<void> {
+export async function signApkWithKeystore(
+  adb: ADB,
+  apk: string,
+  keystore: SigningKeystore,
+  opts: SigningOptions = {},
+): Promise<void> {
   log.debug(`Signing '${apk}' with custom cert`);
   const keystorePath = await resolveKeystorePath(keystore.keystorePath);
   if (!(await fs.exists(apk))) {
@@ -177,6 +191,12 @@ export async function signApkWithKeystore(adb: ADB, apk: string, keystore: Signi
     );
   } catch (err) {
     const error = err as ExecError;
+    if (opts.jarsignerFallback === false) {
+      throw new Error(
+        `Could not sign with custom certificate. Original error: ${error.stderr || error.stdout || error.message}`,
+        {cause: err},
+      );
+    }
     log.warn(
       `Cannot use apksigner tool for signing. Defaulting to jarsigner. ` +
         `Original error: ${error.stderr || error.stdout || error.message}`,

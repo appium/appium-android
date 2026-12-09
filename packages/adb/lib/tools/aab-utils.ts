@@ -5,6 +5,7 @@ import {fs, tempDir, util} from '@appium/support';
 import {AsyncLock} from 'asyncbox';
 import {LRUCache} from 'lru-cache';
 
+import {InvalidBundleError, UnsupportedBundleError} from '../aab/errors.js';
 import {buildUniversalApk} from '../aab/universal.js';
 import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
@@ -36,8 +37,8 @@ process.on('exit', () => {
 
 /**
  * Builds a universal .apk from the given .aab package, the same way
- * `bundletool build-apks --mode=universal` does it, but without Java and bundletool.jar.
- * The .apk is signed with the given keystore or with the default certificate.
+ * `bundletool build-apks --mode=universal` does it, but without bundletool.jar.
+ * The .apk is signed with apksigner using the given keystore or the default certificate.
  *
  * @param aabPath Full path to the source .aab package
  * @param opts Options for APK creation
@@ -90,12 +91,17 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
       log.debug(`Preparing the universal .apk from '${aabPath}'`);
       await buildUniversalApk(aabPath, resultPath, {aapt2Path: (this.binaries as StringRecord).aapt2});
       if (keystore) {
-        await signApkWithKeystore(this, resultPath, {
-          keystorePath: keystore,
-          keyAlias,
-          keystorePassword,
-          keyPassword,
-        });
+        await signApkWithKeystore(
+          this,
+          resultPath,
+          {
+            keystorePath: keystore,
+            keyAlias,
+            keystorePassword,
+            keyPassword,
+          },
+          {jarsignerFallback: false},
+        );
       } else {
         await this.signWithDefaultCert(resultPath);
       }
@@ -103,6 +109,10 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
       return resultPath;
     } catch (e) {
       await fs.rimraf(tmpRoot);
+      // The typed errors are already descriptive and callers may want to tell them apart
+      if (e instanceof InvalidBundleError || e instanceof UnsupportedBundleError) {
+        throw e;
+      }
       throw new Error(`Cannot build a universal .apk from '${aabPath}'. Original error: ${(e as Error).message}`, {
         cause: e,
       });

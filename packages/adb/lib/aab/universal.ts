@@ -1,4 +1,4 @@
-// Port of the `bundletool build-apks --mode=universal` pipeline (1.18.3) without Java.
+// Port of the `bundletool build-apks --mode=universal` pipeline (1.18.3), no bundletool.jar is needed.
 // The result is an aligned but unsigned APK.
 import {readdir, readFile, stat} from 'node:fs/promises';
 import path from 'node:path';
@@ -14,7 +14,7 @@ import {InvalidBundleError, UnsupportedBundleError} from './errors.js';
 import {globToRegExp} from './glob.js';
 import {multimapKeyOrder} from './java-order.js';
 import {getMergerConfig, mergeManifests} from './manifest-merger.js';
-import {BASE_MODULE, type BundleModule, readModules, selectModulesToFuse} from './module.js';
+import {BASE_MODULE, type BundleModule, MANIFEST_ENTRY, readModules, selectModulesToFuse} from './module.js';
 import {
   addMetaDataResourceId,
   addMetaDataValue,
@@ -29,7 +29,6 @@ import {mergeResourceTables} from './resource-merger.js';
 import {ANDROID_NS, findChild, getAttribute, rootElement} from './xml-util.js';
 import {ZipWriter, type AddFileOptions} from './zip-writer.js';
 
-const MANIFEST_ENTRY = 'AndroidManifest.xml';
 const RESOURCE_TABLE_ENTRY = 'resources.arsc';
 const FUSED_MODULES_KEY = 'com.android.dynamic.apk.fused.modules';
 const SPLITS_KEY = 'com.android.vending.splits';
@@ -38,6 +37,7 @@ const NATIVE_LIB_PATTERN = /^lib\/[^/]+\/[^/]+\.so$/;
 const DEFAULT_ALIGNMENT = 4;
 const DEFAULT_NATIVE_LIB_ALIGNMENT = 4096;
 const MIN_SDK_RESOURCE_ID = 0x0101020c;
+const EXTRACT_NATIVE_LIBS_RESOURCE_ID = 0x010104ea;
 const ANDROID_L_API_LEVEL = 21;
 // bundletool applies this list to the bundles built by bundletool < 0.7.3 only
 const LEGACY_NO_COMPRESSION_EXTENSIONS = new Set(
@@ -380,8 +380,10 @@ async function collectApkFiles(
 function extractNativeLibs(manifest: XmlNode): boolean {
   const root = rootElement(manifest);
   const application = root && findChild(root, 'application');
-  const value = application?.attribute.find((a) => a.name === 'extractNativeLibs')?.value;
-  return value !== 'false';
+  const attr = application?.attribute.find(
+    (a) => a.namespaceUri === ANDROID_NS && a.resourceId === EXTRACT_NATIVE_LIBS_RESOURCE_ID,
+  );
+  return attr?.value !== 'false';
 }
 
 /** Port of the `ModuleSplitSerializer` rules deciding which entries are stored and how they are aligned. */

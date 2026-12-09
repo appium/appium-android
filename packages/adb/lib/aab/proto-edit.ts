@@ -17,9 +17,8 @@ import {
   XmlNodeSchema,
   FileReference_Type,
 } from './proto/Resources_pb.js';
+import {ANDROID_NS, NAME_RESOURCE_ID} from './xml-util.js';
 
-export const ANDROID_NS = 'http://schemas.android.com/apk/res/android';
-const NAME_RESOURCE_ID = 0x01010003;
 const VALUE_RESOURCE_ID = 0x01010024;
 const RESOURCE_RESOURCE_ID = 0x01010025;
 const SPLIT_NAME_RESOURCE_ID = 0x01010549;
@@ -29,7 +28,8 @@ const MAX_ENTRY_ID = 0xffff;
 const MAX_TYPE_ID = 0xff;
 const XML_TYPE_NAME = 'xml';
 
-const elementNode = (element: XmlElement): XmlNode => create(XmlNodeSchema, {node: {case: 'element', value: element}});
+export const elementNode = (element: XmlElement): XmlNode =>
+  create(XmlNodeSchema, {node: {case: 'element', value: element}});
 
 function plainElement(name: string, attributes: Record<string, string> = {}, children: XmlNode[] = []): XmlNode {
   return elementNode(
