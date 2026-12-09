@@ -3,6 +3,7 @@ import {afterEach, beforeEach, describe, it} from 'node:test';
 
 import {ADB} from 'appium-adb';
 import sinon from 'sinon';
+import {SubProcess} from 'teen_process';
 
 import {SettingsApp} from '../../lib/client.js';
 import {LOCATION_RECEIVER, LOCATION_RETRIEVAL_ACTION, LOCATION_SERVICE} from '../../lib/constants.js';
@@ -166,6 +167,87 @@ describe('geolocation', function () {
         'refresh GPS cache',
         false,
       );
+    });
+
+    describe('waiting for the logcat confirmation', function () {
+      const TIMEOUT_MS = 20000;
+      const TIMEOUT_ERROR = /The GPS cache has not been refreshed within 20000ms timeout/;
+      let clock: sinon.SinonFakeTimers;
+      let start: sinon.SinonStub;
+      // the logcat monitor created by the command under test
+      const monitor = (): SubProcess => start.lastCall.thisValue;
+      let stop: sinon.SinonStub;
+      let broadcast: sinon.SinonStub;
+
+      beforeEach(function () {
+        clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+        sandbox.stub(client, 'requireRunning').resolves(client);
+        broadcast = sandbox.stub(client, 'checkBroadcast').resolves('result=-1');
+        start = sandbox.stub(SubProcess.prototype, 'start').resolves();
+        sandbox.stub(SubProcess.prototype, 'isRunning').get(() => true);
+        stop = sandbox.stub(SubProcess.prototype, 'stop').resolves();
+      });
+      afterEach(function () {
+        clock.restore();
+      });
+
+      function assertCleanedUp() {
+        for (const event of ['exit', 'lines-stdout', 'lines-stderr']) {
+          assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
+        }
+        assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
+        sinon.assert.calledOnce(stop);
+      }
+
+      // `adb logcat` prints in the threadtime format by default
+      const logLine = (level: string, message: string) =>
+        `12-09 21:54:53.123  4567  4589 ${level} LocationTracker: ${message}`;
+      const UNRELATED_LINE = logLine('W', 'Failed to retrieve the current location from Play Services');
+
+      /** Starts the command and lets it run until it waits for the logcat confirmation. */
+      async function startRefresh(): Promise<{promise: Promise<void>; isSettled: () => boolean}> {
+        let settled = false;
+        const promise = client.refreshGeoLocationCache(TIMEOUT_MS).finally(() => {
+          settled = true;
+        });
+        // swallowed here and checked by the caller, so an early rejection is not reported as unhandled
+        promise.catch(() => {});
+        await new Promise((resolve) => setImmediate(resolve));
+        return {promise, isSettled: () => settled};
+      }
+
+      for (const source of ['Play Services', 'Location Manager']) {
+        it(`should resolve once logcat reports the location retrieved from ${source}`, async function () {
+          const {promise} = await startRefresh();
+          sinon.assert.calledOnceWithExactly(start, 0);
+          assert.ok(monitor().rep.endsWith('logcat -s LocationTracker'), monitor().rep);
+          sinon.assert.callOrder(start, broadcast);
+
+          monitor().emit('lines-stdout', [UNRELATED_LINE]);
+          monitor().emit('lines-stdout', [
+            logLine('D', `The current location has been successfully retrieved from ${source}`),
+          ]);
+          await promise;
+          assertCleanedUp();
+        });
+      }
+
+      it('should reject on timeout if logcat reports nothing relevant', async function () {
+        const {promise, isSettled} = await startRefresh();
+        monitor().emit('lines-stdout', [UNRELATED_LINE]);
+        await clock.tickAsync(TIMEOUT_MS - 1);
+        assert.strictEqual(isSettled(), false);
+        await clock.tickAsync(1);
+        await assert.rejects(promise, TIMEOUT_ERROR);
+        assertCleanedUp();
+      });
+
+      it('should reject without waiting for the timeout if logcat exits early', async function () {
+        const {promise} = await startRefresh();
+        monitor().emit('exit', 1, null);
+        await assert.rejects(promise, TIMEOUT_ERROR);
+        assertCleanedUp();
+      });
     });
   });
 });
