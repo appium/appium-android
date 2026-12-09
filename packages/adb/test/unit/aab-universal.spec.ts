@@ -27,6 +27,15 @@ interface Oracle {
 const isConverted = (name: string) =>
   name === 'AndroidManifest.xml' || name === 'resources.arsc' || /^res\/.*\.xml$/.test(name);
 
+/**
+ * Resources are only compressed if they gain 10%. The compressed size depends on the zlib build,
+ * so the entries that are very close to the limit may be stored in one environment and deflated in another.
+ */
+const isBorderline = (e: OracleEntry) =>
+  e.name.startsWith('res/') &&
+  e.method === 8 &&
+  Math.abs(e.size - (e.compressedSize + Math.floor(e.compressedSize / 10))) <= 32;
+
 function findAapt2(): string | undefined {
   if (process.env.AAPT2) {
     return process.env.AAPT2;
@@ -91,14 +100,19 @@ describe('buildUniversalApk', {skip}, function () {
         expected.map((e) => e.name),
         'entry names and order',
       );
+      // All the differences are reported at once
+      const problems: string[] = [];
       for (const [i, exp] of expected.entries()) {
         const act = actual[i];
-        assert.equal(act.method, exp.method, `${exp.name}: compression method`);
-        if (!isConverted(exp.name) || sameAapt2) {
-          // The compressed size is not compared, since it depends on the zlib build
-          assert.deepEqual([act.size, act.crc], [exp.size, exp.crc], `${exp.name}: size and crc`);
+        if (!isBorderline(exp) && !isBorderline(act) && act.method !== exp.method) {
+          problems.push(`${exp.name}: compression method ${act.method}, expected ${exp.method}`);
+        }
+        // The compressed size is not compared, since it depends on the zlib build
+        if ((!isConverted(exp.name) || sameAapt2) && (act.size !== exp.size || act.crc !== exp.crc)) {
+          problems.push(`${exp.name}: size ${act.size} and crc ${act.crc}, expected ${exp.size} and ${exp.crc}`);
         }
       }
+      assert.deepEqual(problems, []);
     });
   }
 });
