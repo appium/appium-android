@@ -58,7 +58,7 @@ process.on('exit', () => {
  * @returns the actual command stdout
  * @throws {Error} If bundletool jar does not exist in PATH or there was an error while
  * executing it
- * @deprecated Only `extractUniversalApk` still needs bundletool.jar. Will be removed in the next major version.
+ * @deprecated Nothing in appium-adb needs bundletool.jar anymore. Will be removed in the next major version.
  */
 export async function execBundletool(this: ADB, args: string[], errorMsg: string): Promise<string> {
   await this.initBundletool();

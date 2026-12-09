@@ -1,0 +1,233 @@
+// Dev-time only (needs Java): regenerates test/fixtures/aab/*.aab and oracle.json.
+// The bundles are borrowed from the bundletool test data (Apache-2.0) at the pinned tag, with the big
+// payloads trimmed, plus derived variants. The oracle is what `bundletool build-apks --mode=universal` makes of them.
+// Usage: npm run build && BUNDLETOOL_JAR=/path/to/bundletool-all-1.18.3.jar npm run regen:aab-fixtures
+import {execFile} from 'node:child_process';
+import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+
+import {zip} from '@appium/support';
+import {create, fromBinary, toBinary} from '@bufbuild/protobuf';
+
+import {ItemSchema, XmlNodeSchema} from '../../build/lib/aab/proto/Resources_pb.js';
+import {ZipWriter} from '../../build/lib/aab/zip-writer.js';
+import {BundleConfigSchema} from '../../build/lib/apks/proto/config_pb.js';
+
+const run = promisify(execFile);
+
+const BUNDLETOOL_VERSION = '1.18.3';
+const SOURCE_BUNDLES_DIR = path.join(
+  'src',
+  'test',
+  'resources',
+  'com',
+  'android',
+  'tools',
+  'build',
+  'bundletool',
+  'testdata',
+  'bundle',
+);
+const TRIM_THRESHOLD = 4096;
+const TRIMMED_SIZE = 1024;
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const FIXTURES_DIR = path.join(PACKAGE_ROOT, 'test', 'fixtures', 'aab');
+
+/** Sets a boolean attribute of the first element with the given name in a proto manifest. */
+function setBooleanAttribute(node, elementName, attributeName, value) {
+  const visit = (n) => {
+    if (n.node.case !== 'element') {
+      return false;
+    }
+    const el = n.node.value;
+    if (el.name === elementName) {
+      const attr = el.attribute.find((a) => a.name === attributeName);
+      if (attr) {
+        attr.value = String(value);
+        attr.compiledItem = create(ItemSchema, {
+          value: {case: 'prim', value: {oneofValue: {case: 'booleanValue', value}}},
+        });
+        return true;
+      }
+    }
+    return el.child.some(visit);
+  };
+  if (!visit(node)) {
+    throw new Error(`<${elementName} ${attributeName}> cannot be found`);
+  }
+}
+
+/** Applies a change to the proto manifest of a module. */
+async function editManifest(dir, moduleName, edit) {
+  const file = path.join(dir, moduleName, 'manifest', 'AndroidManifest.xml');
+  const manifest = fromBinary(XmlNodeSchema, await readFile(file));
+  edit(manifest);
+  await writeFile(file, toBinary(XmlNodeSchema, manifest));
+}
+
+/** Applies a change to the BundleConfig of the bundle. */
+async function editBundleConfig(dir, edit) {
+  const file = path.join(dir, 'BundleConfig.pb');
+  const config = fromBinary(BundleConfigSchema, await readFile(file));
+  edit(config);
+  await writeFile(file, toBinary(BundleConfigSchema, config));
+}
+
+// Since this version bundletool merges the children of the feature application elements, not just replaces activities
+const setLatestVersion = (dir) =>
+  editBundleConfig(dir, (config) => {
+    config.bundletool = {...config.bundletool, version: BUNDLETOOL_VERSION};
+  });
+
+/**
+ * The fixtures: `source` is a bundle of the bundletool test data, `mutate` derives a variant from it.
+ */
+const FIXTURES = {
+  // `runtime` is install-time, but not fused
+  'watch-face': {source: 'watch-face-from-tool'},
+  // the same, with `runtime` (native libs, more dex files) fused into the universal apk
+  'watch-face-fused-runtime': {
+    source: 'watch-face-from-tool',
+    mutate: (dir) => editManifest(dir, 'runtime', (m) => setBooleanAttribute(m, 'fusing', 'include', true)),
+  },
+  // the base and three fused feature modules
+  'install-time-modules': {source: 'install-time-permanent-modules'},
+  // the same bundles as if they were built by the current bundletool
+  'watch-face-fused-runtime-latest': {
+    source: 'watch-face-from-tool',
+    mutate: async (dir) => {
+      await editManifest(dir, 'runtime', (m) => setBooleanAttribute(m, 'fusing', 'include', true));
+      await setLatestVersion(dir);
+    },
+  },
+  'install-time-modules-latest': {source: 'install-time-permanent-modules', mutate: setLatestVersion},
+};
+
+/**
+ * Downloads the pinned bundletool sources.
+ *
+ * @returns {Promise<string>} The directory with the `<name>.aab` test bundles
+ */
+async function fetchSourceBundles(dstDir) {
+  const url = `https://github.com/google/bundletool/archive/refs/tags/${BUNDLETOOL_VERSION}.tar.gz`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Cannot download ${url}: ${response.status} ${response.statusText}`);
+  }
+  const archive = path.join(dstDir, 'sources.tar.gz');
+  await writeFile(archive, Buffer.from(await response.arrayBuffer()));
+  await run('tar', ['-xzf', archive, '--strip-components=1', '-C', dstDir]);
+  return path.join(dstDir, SOURCE_BUNDLES_DIR);
+}
+
+/** Lists the files of a directory recursively as POSIX paths. */
+async function listFiles(dir) {
+  const entries = await readdir(dir, {recursive: true, withFileTypes: true});
+  return entries
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+/** Trims the big payloads (dex, native libs) and the jar signature, which is invalid after the edits. */
+async function trim(dir) {
+  for (const rel of await listFiles(dir)) {
+    const file = path.join(dir, rel);
+    if (/^META-INF\/[^/]+\.(SF|RSA|DSA|EC)$/.test(rel) || rel === 'META-INF/MANIFEST.MF') {
+      await rm(file);
+    } else if (/\/(dex|lib)\//.test(rel)) {
+      const content = await readFile(file);
+      if (content.length > TRIM_THRESHOLD) {
+        await writeFile(file, content.subarray(0, TRIMMED_SIZE));
+      }
+    }
+  }
+}
+
+/** Zips the directory deterministically. Bundletool rejects directory entries. */
+async function zipDir(dir, dstPath) {
+  const writer = new ZipWriter(dstPath);
+  for (const rel of await listFiles(dir)) {
+    await writer.addFile(rel, path.join(dir, rel), {compress: {level: 9, keep: (c, s) => c < s}});
+  }
+  await writer.finish();
+}
+
+/** Reads the entries of the universal apk made by bundletool. */
+async function readApkEntries(apkPath) {
+  const entries = [];
+  await zip.readEntries(apkPath, ({entry}) => {
+    entries.push({
+      name: entry.fileName,
+      method: entry.compressionMethod,
+      size: entry.uncompressedSize,
+      compressedSize: entry.compressedSize,
+      crc: entry.crc32,
+    });
+  });
+  return entries;
+}
+
+async function aapt2Version(aapt2) {
+  const {stdout, stderr} = await run(aapt2, ['version']);
+  return (stdout || stderr).trim();
+}
+
+async function main() {
+  const jar = process.env.BUNDLETOOL_JAR;
+  const aapt2 = process.env.AAPT2;
+  if (!jar || !aapt2) {
+    throw new Error('Set BUNDLETOOL_JAR to bundletool-all-1.18.3.jar and AAPT2 to the aapt2 binary path');
+  }
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'aab-fixtures-'));
+  try {
+    const sourcesRoot = path.join(tmpDir, 'sources');
+    await mkdir(sourcesRoot);
+    const sources = await fetchSourceBundles(sourcesRoot);
+    await mkdir(FIXTURES_DIR, {recursive: true});
+    for (const file of await readdir(FIXTURES_DIR)) {
+      if (file.endsWith('.aab')) {
+        await rm(path.join(FIXTURES_DIR, file));
+      }
+    }
+    const oracle = {bundletool: BUNDLETOOL_VERSION, aapt2: await aapt2Version(aapt2), fixtures: {}};
+    for (const [name, {source, mutate}] of Object.entries(FIXTURES)) {
+      const workDir = path.join(tmpDir, name);
+      await zip.extractAllTo(path.join(sources, `${source}.aab`), workDir);
+      await mutate?.(workDir);
+      await trim(workDir);
+      const aab = path.join(FIXTURES_DIR, `${name}.aab`);
+      await zipDir(workDir, aab);
+      const apks = path.join(tmpDir, `${name}.apks`);
+      await run('java', [
+        '-jar',
+        jar,
+        'build-apks',
+        `--bundle=${aab}`,
+        `--output=${apks}`,
+        '--mode=universal',
+        `--aapt2=${aapt2}`,
+      ]);
+      const apksDir = path.join(tmpDir, `${name}-apks`);
+      await zip.extractAllTo(apks, apksDir);
+      oracle.fixtures[name] = await readApkEntries(path.join(apksDir, 'universal.apk'));
+      process.stdout.write(`${name}: ${oracle.fixtures[name].length} entries\n`);
+    }
+    // one entry per line to keep the diffs readable
+    const lines = Object.entries(oracle.fixtures).map(
+      ([name, entries]) =>
+        `    ${JSON.stringify(name)}: [\n${entries.map((e) => `      ${JSON.stringify(e)}`).join(',\n')}\n    ]`,
+    );
+    const json =
+      `{\n  "bundletool": ${JSON.stringify(oracle.bundletool)},\n  "aapt2": ${JSON.stringify(oracle.aapt2)},\n` +
+      `  "fixtures": {\n${lines.join(',\n')}\n  }\n}\n`;
+    await writeFile(path.join(FIXTURES_DIR, 'oracle.json'), json);
+  } finally {
+    await rm(tmpDir, {recursive: true, force: true});
+  }
+}
+
+await main();

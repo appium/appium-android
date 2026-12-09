@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import {readFileSync, readdirSync} from 'node:fs';
+import path from 'node:path';
+import {after, before, describe, it} from 'node:test';
+
+import {fs, tempDir, zip} from '@appium/support';
+import {exec} from 'teen_process';
+
+import {buildUniversalApk} from '../../lib/aab/universal.js';
+import {MODULE_ROOT} from '../constants.js';
+
+const FIXTURES_DIR = path.join(MODULE_ROOT, 'test', 'fixtures', 'aab');
+
+interface OracleEntry {
+  name: string;
+  method: number;
+  size: number;
+  compressedSize: number;
+  crc: number;
+}
+interface Oracle {
+  aapt2: string;
+  fixtures: Record<string, OracleEntry[]>;
+}
+
+/** The entries that aapt2 re-encodes, so their bytes depend on the aapt2 version. */
+const isConverted = (name: string) =>
+  name === 'AndroidManifest.xml' || name === 'resources.arsc' || /^res\/.*\.xml$/.test(name);
+
+function findAapt2(): string | undefined {
+  if (process.env.AAPT2) {
+    return process.env.AAPT2;
+  }
+  const sdkRoot = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
+  if (!sdkRoot) {
+    return undefined;
+  }
+  try {
+    const versions = readdirSync(path.join(sdkRoot, 'build-tools')).sort((a, b) =>
+      a.localeCompare(b, undefined, {numeric: true}),
+    );
+    const latest = versions.at(-1);
+    return latest
+      ? path.join(sdkRoot, 'build-tools', latest, process.platform === 'win32' ? 'aapt2.exe' : 'aapt2')
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readEntries(apk: string): Promise<OracleEntry[]> {
+  const entries: OracleEntry[] = [];
+  await zip.readEntries(apk, ({entry}) => {
+    entries.push({
+      name: entry.fileName,
+      method: entry.compressionMethod,
+      size: entry.uncompressedSize,
+      compressedSize: entry.compressedSize,
+      crc: entry.crc32,
+    });
+  });
+  return entries;
+}
+
+const oracle: Oracle = JSON.parse(readFileSync(path.join(FIXTURES_DIR, 'oracle.json'), 'utf8'));
+const aapt2Path = findAapt2();
+const skip = aapt2Path && (await fs.exists(aapt2Path)) ? false : 'aapt2 is not available';
+
+describe('buildUniversalApk', {skip}, function () {
+  let tmpRoot: string;
+  let sameAapt2: boolean;
+
+  before(async function () {
+    tmpRoot = await tempDir.openDir();
+    const {stdout, stderr} = await exec(aapt2Path as string, ['version']);
+    sameAapt2 = (stdout || stderr).trim() === oracle.aapt2;
+  });
+
+  after(async function () {
+    await fs.rimraf(tmpRoot);
+  });
+
+  for (const [name, expected] of Object.entries(oracle.fixtures)) {
+    it(`matches bundletool for '${name}'`, async function () {
+      const apk = path.join(tmpRoot, `${name}.apk`);
+      await buildUniversalApk(path.join(FIXTURES_DIR, `${name}.aab`), apk, {aapt2Path: aapt2Path as string});
+      const actual = await readEntries(apk);
+
+      assert.deepEqual(
+        actual.map((e) => e.name),
+        expected.map((e) => e.name),
+        'entry names and order',
+      );
+      for (const [i, exp] of expected.entries()) {
+        const act = actual[i];
+        assert.equal(act.method, exp.method, `${exp.name}: compression method`);
+        if (!isConverted(exp.name) || sameAapt2) {
+          assert.deepEqual(
+            [act.size, act.crc, act.compressedSize],
+            [exp.size, exp.crc, exp.compressedSize],
+            `${exp.name}: size, crc and compressed size`,
+          );
+        }
+      }
+    });
+  }
+});

@@ -120,35 +120,60 @@ export async function signWithDefaultCert(this: ADB, apk: string): Promise<void>
  * @throws If signing fails.
  */
 export async function signWithCustomCert(this: ADB, apk: string): Promise<void> {
+  await signApkWithKeystore(this, apk, {
+    keystorePath: this.keystorePath,
+    keyAlias: this.keyAlias,
+    keystorePassword: this.keystorePassword,
+    keyPassword: this.keyPassword,
+  });
+}
+
+/** The explicit keystore parameters used for signing. */
+export interface SigningKeystore {
+  keystorePath: string | undefined;
+  keyAlias: string | undefined;
+  keystorePassword: string | undefined;
+  keyPassword: string | undefined;
+}
+
+/**
+ * (Re)sign the given apk file with the given keystore, independently of the keystore properties of ADB.
+ *
+ * @param adb - The ADB instance
+ * @param apk - The full path to the local apk file.
+ * @param keystore - The keystore parameters
+ * @throws If signing fails.
+ */
+export async function signApkWithKeystore(adb: ADB, apk: string, keystore: SigningKeystore): Promise<void> {
   log.debug(`Signing '${apk}' with custom cert`);
-  const keystorePath = await resolveKeystorePath(this.keystorePath);
+  const keystorePath = await resolveKeystorePath(keystore.keystorePath);
   if (!(await fs.exists(apk))) {
     throw new Error(`'${apk}' doesn't exist.`);
   }
 
   try {
-    assertSecret(this.keystorePassword, 'keystore password');
-    assertSecret(this.keyPassword, 'key password');
+    assertSecret(keystore.keystorePassword, 'keystore password');
+    assertSecret(keystore.keyPassword, 'key password');
   } catch (e) {
     throw new Error(`Could not sign with custom certificate. Original error: ${(e as Error).message}`, {cause: e});
   }
 
   try {
     // passwords are passed via env to keep them out of the process list
-    await this.executeApksigner(
+    await adb.executeApksigner(
       [
         'sign',
         '--ks',
         keystorePath,
         '--ks-key-alias',
-        this.keyAlias as string,
+        keystore.keyAlias as string,
         '--ks-pass',
         `env:${STOREPASS_ENV}`,
         '--key-pass',
         `env:${KEYPASS_ENV}`,
         apk,
       ],
-      {[STOREPASS_ENV]: this.keystorePassword, [KEYPASS_ENV]: this.keyPassword},
+      {[STOREPASS_ENV]: keystore.keystorePassword, [KEYPASS_ENV]: keystore.keyPassword},
     );
   } catch (err) {
     const error = err as ExecError;
@@ -160,9 +185,9 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
       // validate before the apk is modified
       const jarsigner = await JarSigner.create({
         keystorePath,
-        keyAlias: this.keyAlias,
-        keystorePassword: this.keystorePassword,
-        keyPassword: this.keyPassword,
+        keyAlias: keystore.keyAlias,
+        keystorePassword: keystore.keystorePassword,
+        keyPassword: keystore.keyPassword,
       });
       if (await unsignApk(apk)) {
         log.debug(`'${apk}' has been successfully unsigned`);
