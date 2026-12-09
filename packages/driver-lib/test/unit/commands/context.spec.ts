@@ -7,14 +7,9 @@ import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
+import {NATIVE_WIN} from '../../../lib/commands/constants.js';
 import * as webviewHelpers from '../../../lib/commands/context/helpers.js';
-import {
-  NATIVE_WIN,
-  WEBVIEW_BASE,
-  WEBVIEW_WIN,
-  CHROMIUM_WIN,
-  setupNewChromedriver,
-} from '../../../lib/commands/context/helpers.js';
+import {WEBVIEW_BASE, WEBVIEW_WIN, CHROMIUM_WIN, setupNewChromedriver} from '../../../lib/commands/context/helpers.js';
 import {AndroidDriver} from '../../../lib/driver.js';
 
 const CONTEXT_EXPORTS_PATH = '../../../lib/commands/context/exports.js';
@@ -58,7 +53,7 @@ describe('Context', function () {
     });
     it('should return NATIVE_APP if no context is set', async function () {
       driver.curContext = null as any;
-      assert.strictEqual(await driver.getCurrentContext(), webviewHelpers.NATIVE_WIN);
+      assert.strictEqual(await driver.getCurrentContext(), NATIVE_WIN);
     });
   });
   describe('getContexts', function () {

@@ -32,36 +32,17 @@
         "reason": "Command functions take AndroidDriver as the type of this"
       },
       {
+        "cycle": ["lib/commands/bluetooth.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
         "cycle": [
-          "lib/commands/bidi/models.ts",
-          "lib/commands/context/helpers.ts",
           "lib/commands/context/cache.ts",
           "lib/commands/types.ts",
           "lib/driver.ts",
-          "lib/commands/context/exports.ts"
+          "lib/commands/context/exports.ts",
+          "lib/commands/context/helpers.ts"
         ],
-        "reason": "Command functions take AndroidDriver as the type of this"
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/models.ts",
-          "lib/commands/context/helpers.ts",
-          "lib/driver.ts",
-          "lib/commands/context/exports.ts"
-        ],
-        "reason": "Command functions take AndroidDriver as the type of this"
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/models.ts",
-          "lib/commands/context/helpers.ts",
-          "lib/driver.ts",
-          "lib/commands/log.ts"
-        ],
-        "reason": "Command functions take AndroidDriver as the type of this"
-      },
-      {
-        "cycle": ["lib/commands/bluetooth.ts", "lib/driver.ts"],
         "reason": "Command functions take AndroidDriver as the type of this"
       },
       {
@@ -95,10 +76,6 @@
       },
       {
         "cycle": ["lib/commands/context/helpers.ts", "lib/driver.ts", "lib/commands/execute.ts"],
-        "reason": "Command functions take AndroidDriver as the type of this"
-      },
-      {
-        "cycle": ["lib/commands/context/helpers.ts", "lib/driver.ts", "lib/commands/log.ts"],
         "reason": "Command functions take AndroidDriver as the type of this"
       },
       {
