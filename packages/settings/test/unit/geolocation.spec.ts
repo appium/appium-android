@@ -178,13 +178,15 @@ describe('geolocation', function () {
       const monitor = (): SubProcess => start.lastCall.thisValue;
       let stop: sinon.SinonStub;
       let broadcast: sinon.SinonStub;
+      let isRunning: boolean;
 
       beforeEach(function () {
         clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
         sandbox.stub(client, 'requireRunning').resolves(client);
         broadcast = sandbox.stub(client, 'checkBroadcast').resolves('result=-1');
         start = sandbox.stub(SubProcess.prototype, 'start').resolves();
-        sandbox.stub(SubProcess.prototype, 'isRunning').get(() => true);
+        isRunning = true;
+        sandbox.stub(SubProcess.prototype, 'isRunning').get(() => isRunning);
         stop = sandbox.stub(SubProcess.prototype, 'stop').resolves();
       });
       afterEach(function () {
@@ -247,6 +249,56 @@ describe('geolocation', function () {
         monitor().emit('exit', 1, null);
         await assert.rejects(promise, TIMEOUT_ERROR);
         assertCleanedUp();
+      });
+
+      it('should stop the logcat monitor without waiting for the timeout if the broadcast fails', async function () {
+        broadcast.rejects(
+          new Error(`Cannot execute the 'refresh GPS cache' action. Check the logcat output for more details.`),
+        );
+        const {promise} = await startRefresh();
+        await assert.rejects(promise, /^Error: Cannot execute the 'refresh GPS cache' action\./);
+        assertCleanedUp();
+      });
+
+      it('should not leave the timeout behind if the logcat monitor cannot be started', async function () {
+        isRunning = false;
+        start.rejects(Object.assign(new Error('spawn /opt/android-sdk/platform-tools/adb EACCES'), {code: 'EACCES'}));
+        const {promise} = await startRefresh();
+        await assert.rejects(promise, /^Error: spawn \/opt\/android-sdk\/platform-tools\/adb EACCES$/);
+        sinon.assert.notCalled(broadcast);
+        sinon.assert.notCalled(stop);
+        for (const event of ['exit', 'lines-stdout', 'lines-stderr']) {
+          assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
+        }
+        assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
+      });
+
+      it('should report the broadcast failure if logcat exits while the broadcast is still being sent', async function () {
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown) => unhandled.push(reason);
+        process.on('unhandledRejection', onUnhandled);
+        try {
+          let failBroadcast!: (err: Error) => void;
+          broadcast.returns(new Promise((_resolve, reject) => (failBroadcast = reject)));
+          const {promise} = await startRefresh();
+          monitor().emit('exit', 1, null);
+          // teen_process no longer reports an exited process as running
+          isRunning = false;
+          await new Promise((resolve) => setImmediate(resolve));
+          failBroadcast(
+            new Error(`Cannot execute the 'refresh GPS cache' action. Check the logcat output for more details.`),
+          );
+          await assert.rejects(promise, /^Error: Cannot execute the 'refresh GPS cache' action\./);
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.deepEqual(unhandled, []);
+          for (const event of ['exit', 'lines-stdout', 'lines-stderr']) {
+            assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
+          }
+          assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
+          sinon.assert.notCalled(stop);
+        } finally {
+          process.off('unhandledRejection', onUnhandled);
+        }
       });
     });
   });

@@ -147,7 +147,9 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
   await this.requireRunning({shouldRestoreCurrentApp: true});
 
   let logcatMonitor: SubProcess | undefined;
-  let monitoringPromise: Promise<void> | undefined;
+  // Settles with the error instead of rejecting, because logcat may exit before the broadcast is sent
+  let monitoringPromise: Promise<Error | null> | undefined;
+  let stopMonitoring: (() => void) | undefined;
 
   if (timeoutMs > 0) {
     const cmd = [...this.adb.executable.defaultArgs, 'logcat', '-s', LOCATION_TRACKER_TAG];
@@ -158,19 +160,19 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
       `Also, it is required that the device has Google Play Services installed or is running ` +
       `Android 10+ otherwise.`;
     const monitor = logcatMonitor;
-    monitoringPromise = new Promise<void>((resolve, reject) => {
+    monitoringPromise = new Promise<Error | null>((resolve) => {
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error(timeoutErrorMsg));
+        resolve(new Error(timeoutErrorMsg));
       }, timeoutMs);
       const onExit = () => {
         cleanup();
-        reject(new Error(timeoutErrorMsg));
+        resolve(new Error(timeoutErrorMsg));
       };
       const onLines = (lines: string[]) => {
         if (lines.some((line) => GPS_CACHE_REFRESHED_LOGS.some((x) => line.includes(x)))) {
           cleanup();
-          resolve();
+          resolve(null);
         }
       };
       const cleanup = () => {
@@ -183,31 +185,38 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
       monitor.on('exit', onExit);
       monitor.on('lines-stderr', onLines);
       monitor.on('lines-stdout', onLines);
+      stopMonitoring = cleanup;
     });
-    await logcatMonitor.start(0);
   }
 
-  await this.checkBroadcast(
-    ['-n', LOCATION_RECEIVER, '-a', LOCATION_RETRIEVAL_ACTION, '--ez', 'forceUpdate', 'true'],
-    'refresh GPS cache',
-    false,
-  );
+  try {
+    await logcatMonitor?.start(0);
+    await this.checkBroadcast(
+      ['-n', LOCATION_RECEIVER, '-a', LOCATION_RETRIEVAL_ACTION, '--ez', 'forceUpdate', 'true'],
+      'refresh GPS cache',
+      false,
+    );
 
-  if (logcatMonitor && monitoringPromise) {
-    const startMs = performance.now();
-    this.log.debug(LOG_PREFIX, `Waiting up to ${timeoutMs}ms for the GPS cache to be refreshed`);
-    try {
-      await monitoringPromise;
+    if (monitoringPromise) {
+      const startMs = performance.now();
+      this.log.debug(LOG_PREFIX, `Waiting up to ${timeoutMs}ms for the GPS cache to be refreshed`);
+      const monitoringError = await monitoringPromise;
+      if (monitoringError) {
+        throw monitoringError;
+      }
       this.log.info(
         LOG_PREFIX,
         `The GPS cache has been successfully refreshed after ` + `${(performance.now() - startMs).toFixed(0)}ms`,
       );
-    } finally {
-      if (logcatMonitor.isRunning) {
-        await logcatMonitor.stop();
-      }
+    } else {
+      this.log.info(LOG_PREFIX, 'The request to refresh the GPS cache has been sent. Skipping waiting for its result.');
     }
-  } else {
-    this.log.info(LOG_PREFIX, 'The request to refresh the GPS cache has been sent. Skipping waiting for its result.');
+  } finally {
+    // Also needed when starting the monitor or sending the broadcast fails,
+    // so neither the timer nor the logcat process outlives this call
+    stopMonitoring?.();
+    if (logcatMonitor?.isRunning) {
+      await logcatMonitor.stop();
+    }
   }
 }
