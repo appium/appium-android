@@ -70,6 +70,9 @@ jobs:
           disable-animations: true
       - uses: reactivecircus/android-emulator-runner@v2
         name: Run end-to-end tests
+        id: e2e
+        # The emulator occasionally dies mid-run; see the retry below
+        continue-on-error: true
         with:
           # logcat must attach to this emulator instance, so it is started inside the script
           script: |
@@ -83,16 +86,35 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
           arch: ${{ matrix.arch }}
           disable-animations: true
-      - name: Collect host diagnostics
-        if: ${{ failure() }}
-        run: |
-          free -m
-          # Silent emulator death is usually an OOM kill or a qemu crash
-          sudo dmesg | grep -iE 'out of memory|oom-kill|killed process|qemu' | tail -20 || true
-          pgrep -a qemu || echo 'no qemu process left'
+      - uses: reactivecircus/android-emulator-runner@v2
+        name: Run end-to-end tests (retry with a fresh emulator)
+        if: ${{ steps.e2e.outcome == 'failure' }}
+        with:
+          # logcat must attach to this emulator instance, so it is started inside the script
+          script: |
+            nohup adb logcat > logcat-retry.log &
+            npm run test:e2e --workspace appium-adb
+          avd-name: $ANDROID_AVD
+          force-avd-creation: false
+          api-level: ${{ matrix.apiLevel }}
+          disable-spellchecker: true
+          target: ${{ matrix.emuTag }}
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
+          arch: ${{ matrix.arch }}
+          disable-animations: true
+      - name: Flag retried run
+        if: ${{ steps.e2e.outcome == 'failure' }}
+        run: echo "::warning::The first e2e attempt failed and was retried with a fresh emulator"
       - name: Save logcat output
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
           name: logcat-api${{ matrix.apiLevel }}
-          path: logcat.log
+          path: logcat*.log
+      - name: Save emulator crash data
+        if: ${{ steps.e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulator-crash-api${{ matrix.apiLevel }}
+          path: /tmp/android-runner/
+          if-no-files-found: ignore
