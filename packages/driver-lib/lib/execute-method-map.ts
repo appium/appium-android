@@ -105,6 +105,9 @@ export const executeMethodMap = {
 
   'mobile: listSms': {
     command: 'mobileListSms',
+    params: {
+      optional: ['max'],
+    },
   },
 
   'mobile: pushFile': {

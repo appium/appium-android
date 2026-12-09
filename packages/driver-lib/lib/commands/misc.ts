@@ -99,11 +99,11 @@ export async function mobileGetNotifications(this: AndroidDriver): Promise<Strin
 /**
  * Lists SMS messages from the device.
  *
- * @param opts Optional parameters for listing SMS messages.
+ * @param max Maximum count of recent SMS messages. The settings app returns 100 if it is not set.
  * @returns Promise that resolves to the SMS list result.
  */
-export async function mobileListSms(this: AndroidDriver, opts?: ListSmsOpts): Promise<SmsListResult> {
-  return await this.settingsApp.getSmsList(opts);
+export async function mobileListSms(this: AndroidDriver, max?: ListSmsOpts['max']): Promise<SmsListResult> {
+  return await this.settingsApp.getSmsList({max});
 }
 
 /**

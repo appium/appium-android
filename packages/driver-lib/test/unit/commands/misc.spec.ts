@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {ADB} from 'appium-adb';
+import {SettingsApp} from 'io.appium.settings';
 import sinon from 'sinon';
 
 import {AndroidDriver} from '../../../lib/driver.js';
@@ -53,6 +54,25 @@ describe('General', function () {
     it('should throw and error if the display density is not a number', async function () {
       driver.adb.shell = (() => Promise.resolve('abc')) as any;
       await assert.rejects(driver.getDisplayDensity(), /Failed to get display density property/);
+    });
+  });
+  describe('mobile: listSms', function () {
+    let getSmsList: sinon.SinonStub;
+
+    beforeEach(function () {
+      const settingsApp = new SettingsApp({adb: driver.adb});
+      driver._settingsApp = settingsApp;
+      getSmsList = sandbox.stub(settingsApp, 'getSmsList').resolves({items: [], total: 0});
+    });
+
+    it('should pass the maximum number of messages', async function () {
+      assert.deepStrictEqual(await driver.execute('mobile: listSms', [{max: 5}]), {items: [], total: 0});
+      assert.deepStrictEqual(getSmsList.args, [[{max: 5}]]);
+    });
+
+    it('should leave the maximum to the settings app when it is not given', async function () {
+      await driver.execute('mobile: listSms', []);
+      assert.deepStrictEqual(getSmsList.args, [[{max: undefined}]]);
     });
   });
 });
