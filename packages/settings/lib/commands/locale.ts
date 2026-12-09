@@ -99,6 +99,7 @@ async function setDeviceLocaleInternal(
   for (let retry = 0; retry < 2; retry++) {
     try {
       await this.checkBroadcast(params, 'set device locale');
+      return;
     } catch (err: any) {
       if (retry === 0 && typeof err?.output === 'string' && err.output.includes('NoSuchMethodException')) {
         // The above exception may be thrown if hidden API policies have not been picked up by
