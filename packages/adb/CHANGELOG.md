@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.1.3](https://github.com/appium/appium-android/compare/appium-adb@17.1.2...appium-adb@17.1.3) (2026-12-09)
+
+### Bug Fixes
+
+* **adb:** send the given signal when killProcessByPID retries as root ([#220](https://github.com/appium/appium-android/issues/220)) ([8816561](https://github.com/appium/appium-android/commit/88165614300a932ced07b7faeb828612e186b5f7))
+
+
 ## [17.1.2](https://github.com/appium/appium-android/compare/appium-adb@17.1.1...appium-adb@17.1.2) (2026-12-08)
 
 ### Bug Fixes
