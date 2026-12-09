@@ -65,7 +65,7 @@ jobs:
           api-level: ${{ matrix.apiLevel }}
           disable-spellchecker: true
           target: ${{ matrix.emuTag }}
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
           arch: ${{ matrix.arch }}
           disable-animations: true
       - uses: reactivecircus/android-emulator-runner@v2
@@ -80,9 +80,16 @@ jobs:
           api-level: ${{ matrix.apiLevel }}
           disable-spellchecker: true
           target: ${{ matrix.emuTag }}
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
           arch: ${{ matrix.arch }}
           disable-animations: true
+      - name: Collect host diagnostics
+        if: ${{ failure() }}
+        run: |
+          free -m
+          # Silent emulator death is usually an OOM kill or a qemu crash
+          sudo dmesg | grep -iE 'out of memory|oom-kill|killed process|qemu' | tail -20 || true
+          pgrep -a qemu || echo 'no qemu process left'
       - name: Save logcat output
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
