@@ -430,6 +430,18 @@ describe('general commands', function () {
         mockSetting('0.0', '0.0', '0.5');
         assert.strictEqual(await adb.isAnimationOn(), true);
       });
+      it('should return false if all animation settings are 0, as setAnimationScale(0) writes them', async function () {
+        mockSetting('0', '0', '0');
+        assert.strictEqual(await adb.isAnimationOn(), false);
+      });
+      it('should return true if an animation setting is 1', async function () {
+        mockSetting('0', '1', '0');
+        assert.strictEqual(await adb.isAnimationOn(), true);
+      });
+      it('should return true if an animation setting has never been set', async function () {
+        mockSetting('0', '0', 'null');
+        assert.strictEqual(await adb.isAnimationOn(), true);
+      });
     });
     describe('setAnimation', function () {
       it('should set 1/5 for 11/5', async function () {
