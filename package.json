@@ -29,7 +29,7 @@
   "scripts": {
     "arch:baseline": "archward --workspaces . --update-baseline",
     "arch:check": "archward --workspaces .",
-    "arch:preview": "likec4 start packages/driver-lib/architecture",
+    "arch:preview": "node scripts/arch-preview.mjs",
     "build": "tsc -b",
     "ci": "npm ci",
     "clean": "run-s clean:distfiles clean:workspaces",
