@@ -13,6 +13,7 @@ import {BaseDriver} from 'appium/driver.js';
 import {SettingsApp} from 'io.appium.settings';
 import {LRUCache} from 'lru-cache';
 
+import {bidiEventMap} from './bidi-event-map.js';
 // oxlint-disable import/no-duplicates -- see the bare imports below
 import {
   getThirdPartyPackages,
@@ -38,7 +39,6 @@ import {
   isAppInstalled,
 } from './commands/app-management.js';
 import {mobileGetUiMode, mobileSetUiMode} from './commands/appearance.js';
-import {BIDI_EVENTS} from './commands/bidi/events.js';
 import {mobileBluetooth} from './commands/bluetooth.js';
 import {
   getContexts,
@@ -250,7 +250,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
   implements ExternalDriver<C, string, StringRecord>
 {
   static newMethodMap = newMethodMap;
-  static newBidiEvents = BIDI_EVENTS;
+  static newBidiEvents = bidiEventMap;
   static executeMethodMap = executeMethodMap;
 
   jwpProxyAvoid!: RouteMatcher[];

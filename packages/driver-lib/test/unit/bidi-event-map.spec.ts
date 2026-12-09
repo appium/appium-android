@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {CONTEXT_UPDATED_EVENT_OBSOLETE, LOG_ENTRY_ADDED_EVENT} from '../../../lib/commands/bidi/constants.js';
-import {BIDI_EVENTS} from '../../../lib/commands/bidi/events.js';
+import {bidiEventMap} from '../../lib/bidi-event-map.js';
+import {CONTEXT_UPDATED_EVENT_OBSOLETE, LOG_ENTRY_ADDED_EVENT} from '../../lib/commands/bidi/constants.js';
 import {
   MEDIA_ENDED_EVENT,
   MEDIA_FORMAT_CHANGED_EVENT,
   MEDIA_STARTED_EVENT,
   MEDIA_UNITS_EVENT,
-} from '../../../lib/commands/media-stream/constants.js';
-import {AndroidDriver} from '../../../lib/driver.js';
+} from '../../lib/commands/media-stream/constants.js';
+import {AndroidDriver} from '../../lib/driver.js';
 
 describe('BiDi events', function () {
-  const declared = Object.entries(BIDI_EVENTS).flatMap(([module, events]) =>
+  const declared = Object.entries(bidiEventMap).flatMap(([module, events]) =>
     Object.keys(events).map((event) => `${module}.${event}`),
   );
 
@@ -28,6 +28,6 @@ describe('BiDi events', function () {
   });
 
   it('should be exposed by the driver class', function () {
-    assert.equal((AndroidDriver as {newBidiEvents?: unknown}).newBidiEvents, BIDI_EVENTS);
+    assert.equal((AndroidDriver as {newBidiEvents?: unknown}).newBidiEvents, bidiEventMap);
   });
 });
