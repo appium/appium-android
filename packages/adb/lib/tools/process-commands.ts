@@ -161,7 +161,7 @@ export async function killProcessByPID(this: ADB, pid: string | number, signal: 
     }
     log.info(`Cannot kill PID ${pid} due to insufficient permissions. Retrying as root`);
     try {
-      await this.shell(['kill', `${pid}`], {
+      await this.shell(['kill', `-${signal}`, `${pid}`], {
         privileged: true,
       });
     } catch (e1: unknown) {

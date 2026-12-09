@@ -167,9 +167,24 @@ u0_a15    1628  69    1206440 30480 ffffffff b6db0920 S com.android.browser`);
       mocks.adb
         .expects('shell')
         .once()
-        .withExactArgs(['kill', `${pid}`], {privileged: true})
+        .withExactArgs(['kill', '-SIGTERM', `${pid}`], {privileged: true})
         .returns('');
       await adb.killProcessByPID(pid);
+    });
+    it('should send the given signal when retrying with root privileges', async function () {
+      const error = new Error('kill failed');
+      (error as any).stderr = 'Operation not permitted';
+      mocks.adb
+        .expects('shell')
+        .once()
+        .withExactArgs(['kill', '-SIGKILL', `${pid}`])
+        .throws(error);
+      mocks.adb
+        .expects('shell')
+        .once()
+        .withExactArgs(['kill', '-SIGKILL', `${pid}`], {privileged: true})
+        .returns('');
+      await adb.killProcessByPID(pid, 'SIGKILL');
     });
     it('should handle "No such process" error on retry', async function () {
       const error = new Error('kill failed');
@@ -184,7 +199,7 @@ u0_a15    1628  69    1206440 30480 ffffffff b6db0920 S com.android.browser`);
       mocks.adb
         .expects('shell')
         .once()
-        .withExactArgs(['kill', `${pid}`], {privileged: true})
+        .withExactArgs(['kill', '-SIGTERM', `${pid}`], {privileged: true})
         .throws(retryError);
       await adb.killProcessByPID(pid);
     });
