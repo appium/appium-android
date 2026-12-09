@@ -197,7 +197,7 @@ import {ANDROID_DRIVER_CONSTRAINTS} from './constraints.js';
 import type {AndroidDriverConstraints} from './constraints.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
-import {parseArray, removeAllSessionWebSocketHandlers} from './utils.js';
+import {parseArray} from './utils.js';
 // Bare imports make sure `declare module` augmentations in the command modules
 // reach the emitted `driver.d.ts` import graph of downstream drivers.
 import './commands/app-management.js';
@@ -242,6 +242,20 @@ export type W3CAndroidDriverCaps = W3CDriverCaps<AndroidDriverConstraints>;
 export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints>;
 
 const EMULATOR_PATTERN = /\bemulator\b/i;
+
+/**
+ * Removes all session web socket handlers
+ */
+async function removeAllSessionWebSocketHandlers(this: AndroidDriver): Promise<void> {
+  if (!this.sessionId || typeof this.server?.getWebSocketHandlers !== 'function') {
+    return;
+  }
+
+  const activeHandlers = await this.server.getWebSocketHandlers(this.sessionId);
+  for (const pathname of Object.keys(activeHandlers)) {
+    await this.server.removeWebSocketHandler(pathname);
+  }
+}
 
 type AndroidExternalDriver = ExternalDriver<AndroidDriverConstraints>;
 class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraints>

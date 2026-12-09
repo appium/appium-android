@@ -1,0 +1,53 @@
+// Architecture of appium-android-driver.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-android-driver = container 'appium-android-driver' {
+    driver = component 'driver.ts' {
+      description 'The AndroidDriver class: session lifecycle and capabilities, with the commands mixed in.'
+      metadata { paths 'lib/driver.ts' }
+    }
+    commands = component 'commands' {
+      description 'The driver commands (contexts, device, gestures, media streams, BiDi, ...), written as functions bound to the driver instance.'
+      metadata { paths 'lib/commands/**' }
+    }
+    constraints = component 'constraints.ts' {
+      description 'Capability constraints of the driver and the types derived from them.'
+      metadata { paths 'lib/constraints.ts' }
+    }
+    method-map = component 'method-map.ts' {
+      description 'The WebDriver routes the driver adds on top of the base protocol.'
+      metadata { paths 'lib/method-map.ts' }
+    }
+    execute-method-map = component 'execute-method-map.ts' {
+      description 'The mobile: execute methods and their parameters.'
+      metadata { paths 'lib/execute-method-map.ts' }
+    }
+    doctor = component 'doctor' {
+      description 'Appium Doctor checks for the Android environment. Independent of the driver.'
+      metadata { paths 'lib/doctor/**' }
+    }
+    utils = component 'utils.ts' {
+      description 'Feature names and generic helpers. Knows nothing about the driver class.'
+      metadata { paths 'lib/utils.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: re-exports what other packages are allowed to import.'
+      metadata { paths 'lib/index.ts' }
+    }
+  }
+
+  appium-android-driver.commands -> appium-android-driver.constraints
+  appium-android-driver.commands -> appium-android-driver.driver
+  appium-android-driver.commands -> appium-android-driver.utils
+  appium-android-driver.driver -> appium-android-driver.commands
+  appium-android-driver.driver -> appium-android-driver.constraints
+  appium-android-driver.driver -> appium-android-driver.execute-method-map
+  appium-android-driver.driver -> appium-android-driver.method-map
+  appium-android-driver.driver -> appium-android-driver.utils
+  appium-android-driver.index -> appium-android-driver.commands
+  appium-android-driver.index -> appium-android-driver.constraints
+  appium-android-driver.index -> appium-android-driver.doctor
+  appium-android-driver.index -> appium-android-driver.driver
+  appium-android-driver.index -> appium-android-driver.utils
+  appium-android-driver.method-map -> appium-android-driver.driver
+}
