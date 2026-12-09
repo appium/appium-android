@@ -86,6 +86,40 @@ describe('logcat commands', function () {
     });
   });
 
+  describe('getLogs', function () {
+    async function startCapture(): Promise<{lc: InstanceType<typeof Logcat>; conn: events.EventEmitter}> {
+      const conn = new events.EventEmitter();
+      (conn as any).start = () => {};
+      currentSubProcess = () => conn;
+      const lc = new Logcat({adb, debug: false, debugTrace: false});
+      setTimeout(function () {
+        conn.emit('line-stdout', 'first line');
+      }, 0);
+      await lc.startCapture();
+      return {lc, conn};
+    }
+
+    it('should not return the first line again once it has been read', async function () {
+      const {lc} = await startCapture();
+      assert.deepEqual(
+        lc.getLogs().map(({message}) => message),
+        ['first line'],
+      );
+      assert.deepEqual(lc.getLogs(), []);
+    });
+    it('should only return the lines received since the previous call', async function () {
+      const {lc, conn} = await startCapture();
+      lc.getLogs();
+      conn.emit('line-stdout', 'second line');
+      conn.emit('line-stdout', 'third line');
+      assert.deepEqual(
+        lc.getLogs().map(({message}) => message),
+        ['second line', 'third line'],
+      );
+      assert.deepEqual(lc.getLogs(), []);
+    });
+  });
+
   describe('clear', function () {
     it('should call logcat clear', async function () {
       currentExec = sandbox
