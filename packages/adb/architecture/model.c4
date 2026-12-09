@@ -54,7 +54,6 @@ model {
   appium-adb.java-tools -> appium-adb.tools
   appium-adb.java-tools -> appium-adb.utils
   appium-adb.logcat -> appium-adb.tools
-  appium-adb.logcat -> appium-adb.types
   appium-adb.tools -> appium-adb.adb
   appium-adb.tools -> appium-adb.apks
   appium-adb.tools -> appium-adb.java-tools

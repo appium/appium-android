@@ -74,10 +74,6 @@
       {
         "cycle": ["lib/adb.ts", "lib/tools/system-calls.ts"],
         "reason": "Command functions take ADB as the type of this"
-      },
-      {
-        "cycle": ["lib/logcat.ts", "lib/types.ts"],
-        "reason": "Logcat is typed by ADBExecutable, and ADBOptions refers to Logcat"
       }
     ]
   }

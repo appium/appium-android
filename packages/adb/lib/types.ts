@@ -1,7 +1,7 @@
 import type {AppiumLoggerLevel} from '@appium/types';
 
 import type {Logcat} from './logcat.js';
-import type {StringRecord} from './tools/types.js';
+import type {ADBExecutable, StringRecord} from './tools/types.js';
 
 export interface ADBOptions {
   sdkRoot?: string;
@@ -48,9 +48,4 @@ export interface ADBOptions {
    * This option does not configure Android logcat priorities or filter specifications.
    */
   logLevel?: AppiumLoggerLevel;
-}
-
-export interface ADBExecutable {
-  path: string;
-  defaultArgs: string[];
 }

@@ -862,3 +862,11 @@ export interface ApkManifest {
    */
   densities: number[];
 }
+
+/**
+ * The adb executable and the arguments it is always run with
+ */
+export interface ADBExecutable {
+  path: string;
+  defaultArgs: string[];
+}
