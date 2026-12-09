@@ -36,11 +36,13 @@ export class KeyTool {
    * @throws If any of the values is not acceptable for keytool or the keystore does not exist.
    */
   static async create(opts: KeyToolOptions): Promise<KeyTool> {
-    if (typeof opts.keyAlias !== 'string' || !opts.keyAlias) {
+    // snapshot first: the validated values must be the ones used, even if opts changes during the await
+    const {keystorePath, keyAlias, keystorePassword} = opts;
+    if (typeof keyAlias !== 'string' || !keyAlias) {
       throw new Error('The keystore alias must be a non-empty string');
     }
-    assertSecret(opts.keystorePassword, 'keystore password');
-    return new KeyTool(await resolveKeystorePath(opts.keystorePath), opts.keyAlias, opts.keystorePassword);
+    assertSecret(keystorePassword, 'keystore password');
+    return new KeyTool(await resolveKeystorePath(keystorePath), keyAlias, keystorePassword);
   }
 
   /**

@@ -35,15 +35,12 @@ export class JarSigner {
    * @throws If any of the values is not acceptable for jarsigner or the keystore does not exist.
    */
   static async create(opts: JarSignerOptions): Promise<JarSigner> {
-    assertSafeKeyAlias(opts.keyAlias);
-    assertSecret(opts.keystorePassword, 'keystore password');
-    assertSecret(opts.keyPassword, 'key password');
-    return new JarSigner(
-      await resolveKeystorePath(opts.keystorePath),
-      opts.keyAlias,
-      opts.keystorePassword,
-      opts.keyPassword,
-    );
+    // snapshot first: the validated values must be the ones used, even if opts changes during the await
+    const {keystorePath, keyAlias, keystorePassword, keyPassword} = opts;
+    assertSafeKeyAlias(keyAlias);
+    assertSecret(keystorePassword, 'keystore password');
+    assertSecret(keyPassword, 'key password');
+    return new JarSigner(await resolveKeystorePath(keystorePath), keyAlias, keystorePassword, keyPassword);
   }
 
   /**
