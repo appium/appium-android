@@ -1,11 +1,11 @@
 import path from 'node:path';
 
 import {fs, tempDir, zip} from '@appium/support';
-import {fromBinary, fromJsonString} from '@bufbuild/protobuf';
+import {create, fromBinary, fromJsonString} from '@bufbuild/protobuf';
 
 import {InvalidApksError} from './errors.js';
 import type {BuildApksResult} from './proto/commands_pb.js';
-import {BuildApksResultSchema} from './proto/commands_pb.js';
+import {BuildApksResultSchema, BuildSdkApksResultSchema} from './proto/commands_pb.js';
 
 const TOC_PB = 'toc.pb';
 const TOC_JSON = 'toc.json';
@@ -94,8 +94,28 @@ function parseToc(apksPath: string, entry: string, content: Uint8Array): BuildAp
   try {
     return entry === TOC_JSON
       ? fromJsonString(BuildApksResultSchema, Buffer.from(content).toString('utf8'), {ignoreUnknownFields: true})
-      : fromBinary(BuildApksResultSchema, content);
+      : parseBinaryToc(content);
   } catch (e) {
     throw new InvalidApksError(`Cannot parse ${entry} of '${apksPath}': ${(e as Error).message}`, {cause: e});
+  }
+}
+
+/** Like bundletool, retries with the SDK schema (`build-sdk-apks` output) if the app one fails to parse. */
+function parseBinaryToc(content: Uint8Array): BuildApksResult {
+  try {
+    return fromBinary(BuildApksResultSchema, content);
+  } catch (appError) {
+    let sdk;
+    try {
+      sdk = fromBinary(BuildSdkApksResultSchema, content);
+    } catch {
+      throw appError;
+    }
+    // Only the fields shared with the app result are needed for the selection
+    return create(BuildApksResultSchema, {
+      packageName: sdk.packageName,
+      variant: sdk.variant,
+      bundletool: sdk.bundletool,
+    });
   }
 }

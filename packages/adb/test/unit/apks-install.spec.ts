@@ -3,11 +3,11 @@ import path from 'node:path';
 import {afterEach, before, beforeEach, describe, it} from 'node:test';
 
 import {fs, tempDir, zip} from '@appium/support';
-import {toBinary, toJsonString} from '@bufbuild/protobuf';
+import {create, toBinary, toJsonString} from '@bufbuild/protobuf';
 import sinon from 'sinon';
 
 import {ADB} from '../../lib/adb.js';
-import {BuildApksResultSchema} from '../../lib/apks/proto/commands_pb.js';
+import {BuildApksResultSchema, BuildSdkApksResultSchema} from '../../lib/apks/proto/commands_pb.js';
 import {buildInstallArgs} from '../../lib/utils/index.js';
 import {SYNTHETIC_TOCS, listTocApks} from '../support/synthetic-apks.js';
 
@@ -146,6 +146,21 @@ describe('installApks sources', function () {
     const content = path.join(tmpRoot, 'json-content');
     await writeContent(content, 'toc.json', toJsonString(BuildApksResultSchema, toc));
     const apks = path.join(tmpRoot, 'json.apks');
+    await fs.writeFile(apks, await zip.toInMemoryZip(content, {level: 0}));
+    await adb.installApks(apks);
+    assert.ok((adbExec.firstCall.args[0] as string[]).some((a) => a.endsWith('base-master.apk')));
+  });
+
+  it('installs an SDK archive with a BuildSdkApksResult toc.pb', async function () {
+    const sdkToc = create(BuildSdkApksResultSchema, {
+      packageName: 'com.re.sdk',
+      variant: toc.variant,
+      bundletool: {version: '1.18.3'},
+      version: {major: 99},
+    });
+    const content = path.join(tmpRoot, 'sdk-content');
+    await writeContent(content, 'toc.pb', toBinary(BuildSdkApksResultSchema, sdkToc));
+    const apks = path.join(tmpRoot, 'sdk.apks');
     await fs.writeFile(apks, await zip.toInMemoryZip(content, {level: 0}));
     await adb.installApks(apks);
     assert.ok((adbExec.firstCall.args[0] as string[]).some((a) => a.endsWith('base-master.apk')));

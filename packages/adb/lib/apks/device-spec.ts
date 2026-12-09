@@ -65,8 +65,11 @@ export class DeviceSpecProbe {
     return this.props.get(name) || undefined;
   }
 
+  /** The feature level as in ddmlib: the SDK int plus one on preview builds, whatever the codename is. */
   private async getSdkVersion(): Promise<number> {
-    const sdkVersion = await this.adb.getApiLevel();
+    const rawSdk = parseInt(this.prop('ro.build.version.sdk') ?? '', 10);
+    // `getApiLevel()` guesses previews from a single-letter release, so only use it as a fallback
+    const sdkVersion = rawSdk > 1 ? rawSdk + (this.getCodename() ? 1 : 0) : await this.adb.getApiLevel();
     if (!(sdkVersion > 1)) {
       throw new DeviceSpecError('Error retrieving device SDK version. Please try again.');
     }

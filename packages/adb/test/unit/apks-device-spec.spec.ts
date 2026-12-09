@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
+import {create} from '@bufbuild/protobuf';
+
 import {
   type Prober,
   parseAmAbis,
@@ -11,6 +13,8 @@ import {
   parseGlExtensions,
   probeDeviceSpec,
 } from '../../lib/apks/device-spec.js';
+import {BuildApksResultSchema, DeliveryType} from '../../lib/apks/proto/commands_pb.js';
+import {selectApks} from '../../lib/apks/select.js';
 
 const AM_GET_CONFIG = [
   'abi: arm64-v8a,armeabi-v7a,armeabi',
@@ -178,6 +182,57 @@ describe('probeDeviceSpec', function () {
       fakeDevice({...shells, getprop: `${GETPROP}\n[ro.build.version.codename]: [VanillaIceCream]`}),
     );
     assert.equal(spec.codename, 'VanillaIceCream');
+  });
+
+  describe('preview builds', function () {
+    const preview = (codename: string, sdk = 34) =>
+      fakeDevice(
+        {
+          ...shells,
+          getprop: `${GETPROP.replace('[ro.build.version.sdk]: [34]', `[ro.build.version.sdk]: [${sdk}]`)}\n[ro.build.version.codename]: [${codename}]`,
+        },
+        // what `getApiLevel()` returns for a multi-letter codename: the raw SDK
+        sdk,
+      );
+
+    it('reports the feature level for a multi-letter codename', async function () {
+      const spec = await probeDeviceSpec(preview('VanillaIceCream'));
+      assert.equal(spec.sdkVersion, 35);
+      assert.equal(spec.codename, 'VanillaIceCream');
+    });
+
+    it('reports the feature level for a single-letter codename', async function () {
+      assert.equal((await probeDeviceSpec(preview('V'))).sdkVersion, 35);
+    });
+
+    it('does not bump the level for a release build', async function () {
+      assert.equal((await probeDeviceSpec(preview('REL'))).sdkVersion, 34);
+    });
+
+    it('selects the variant targeting the upcoming API', async function () {
+      const toc = create(BuildApksResultSchema, {
+        variant: [34, 35].map((min) => ({
+          variantNumber: min,
+          targeting: {sdkVersionTargeting: {value: [{min}], alternatives: [{min: min === 34 ? 35 : 34}]}},
+          apkSet: [
+            {
+              moduleMetadata: {name: 'base', deliveryType: DeliveryType.INSTALL_TIME},
+              apkDescription: [
+                {
+                  path: `standalones/standalone-${min}.apk`,
+                  standaloneApkMetadata: {fusedModuleName: ['base']},
+                },
+              ],
+            },
+          ],
+        })),
+      });
+      const selected = selectApks(toc, await probeDeviceSpec(preview('VanillaIceCream')));
+      assert.deepEqual(
+        selected.map((a) => a.path),
+        ['standalones/standalone-35.apk'],
+      );
+    });
   });
 
   it('fails if the density cannot be detected', async function () {
