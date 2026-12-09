@@ -600,12 +600,13 @@ export async function isDataOn(this: ADB): Promise<boolean> {
  *   - window_animation_scale
  *
  * @returns True if at least one of animation scale settings
- *                   is not equal to '0.0'.
+ *                   is not zero. A setting that has never been set counts as not zero.
  */
 export async function isAnimationOn(this: ADB): Promise<boolean> {
-  return (
-    await Promise.all(ANIMATION_SCALE_KEYS.map(async (k) => (await this.getSetting('global', k)) !== '0.0'))
-  ).includes(true);
+  const scales = await Promise.all(ANIMATION_SCALE_KEYS.map((k) => this.getSetting('global', k)));
+  // Compare numbers: the settings store the text they were given,
+  // so setAnimationScale(0) leaves '0' in them while the Developer options leave '0.0'
+  return scales.some((scale) => parseFloat(scale) !== 0);
 }
 
 /**
