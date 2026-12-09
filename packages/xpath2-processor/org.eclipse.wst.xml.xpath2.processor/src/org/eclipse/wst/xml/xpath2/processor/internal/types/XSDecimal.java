@@ -41,6 +41,7 @@ import org.eclipse.wst.xml.xpath2.processor.internal.types.builtin.BuiltinTypeLi
 public class XSDecimal extends NumericType {
 
 	private static final String XS_DECIMAL = "xs:decimal";
+	private static final BigDecimal HALF = new BigDecimal("0.5");
 	private BigDecimal _value;
 	private XPathDecimalFormat format = new XPathDecimalFormat("0.####################");
 
@@ -482,7 +483,8 @@ public class XSDecimal extends NumericType {
 	 * @return A XSDecimal representing the closest long of the number stored.
 	 */
 	public NumericType round() {
-		BigDecimal round = _value.setScale(0, BigDecimal.ROUND_UP);
+		// half way between two whole numbers goes to the one nearer to positive infinity
+		BigDecimal round = _value.add(HALF).setScale(0, BigDecimal.ROUND_FLOOR);
 		return new XSDecimal(round);
 	}
 

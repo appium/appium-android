@@ -424,9 +424,16 @@ public class XSFloat extends NumericType {
 	 * @return A XSFloat representing the closest long of the number stored.
 	 */
 	public NumericType round() {
-		BigDecimal value = new BigDecimal(float_value());
-		BigDecimal round = value.setScale(0, BigDecimal.ROUND_HALF_UP);
-		return new XSFloat(round.floatValue());
+		float value = float_value();
+		// NaN, the infinities and both zeros are returned as they are
+		if (Float.isNaN(value) || Float.isInfinite(value) || value == 0) {
+			return new XSFloat(value);
+		}
+		// half way between two whole numbers goes to the one nearer to positive infinity
+		float round = new BigDecimal(value).add(new BigDecimal("0.5"))
+				.setScale(0, BigDecimal.ROUND_FLOOR).floatValue();
+		// a value from -0.5 up to zero rounds to negative zero
+		return new XSFloat(round == 0 && value < 0 ? -0.0f : round);
 	}
 
 	/**

@@ -494,9 +494,16 @@ public class XSDouble extends NumericType {
 	 * @return A XSDouble representing the closest long of the number stored.
 	 */
 	public NumericType round() {
-		BigDecimal value = new BigDecimal(_value.doubleValue());
-		BigDecimal round = value.setScale(0, BigDecimal.ROUND_HALF_UP);
-		return new XSDouble(round.doubleValue());
+		double value = double_value();
+		// NaN, the infinities and both zeros are returned as they are
+		if (Double.isNaN(value) || Double.isInfinite(value) || value == 0) {
+			return new XSDouble(value);
+		}
+		// half way between two whole numbers goes to the one nearer to positive infinity
+		double round = new BigDecimal(value).add(new BigDecimal("0.5"))
+				.setScale(0, BigDecimal.ROUND_FLOOR).doubleValue();
+		// a value from -0.5 up to zero rounds to negative zero
+		return new XSDouble(round == 0 && value < 0 ? -0.0d : round);
 	}
 
 	/**
