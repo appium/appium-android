@@ -277,6 +277,24 @@ export interface InstallMultipleApksOptions {
    * `false` by default.
    */
   partialInstall?: boolean;
+  /**
+   * Set to true in order to allow installing a version of the
+   * app that is older than the installed one.
+   * `false` by default.
+   */
+  allowDowngrade?: boolean;
+  /**
+   * Set it to false if you don't want
+   * the application to be upgraded/reinstalled
+   * if it is already present on the device.
+   * `true` by default.
+   */
+  replace?: boolean;
+  /**
+   * Forcefully disables incremental installs if set to `true`.
+   * `false` by default.
+   */
+  noIncremental?: boolean;
 }
 
 export interface InstallApksOptions {
@@ -304,6 +322,29 @@ export interface InstallApksOptions {
    * `false` by default.
    */
   grantPermissions?: boolean;
+  /**
+   * Set to true to install the app on sdcard
+   * instead of the device memory. `false` by default.
+   */
+  useSdcard?: boolean;
+  /**
+   * Set to true in order to allow installing a version of the
+   * app that is older than the installed one.
+   * `false` by default.
+   */
+  allowDowngrade?: boolean;
+  /**
+   * Set it to false if you don't want
+   * the application to be upgraded/reinstalled
+   * if it is already present on the device.
+   * `true` by default.
+   */
+  replace?: boolean;
+  /**
+   * Forcefully disables incremental installs if set to `true`.
+   * `false` by default.
+   */
+  noIncremental?: boolean;
 }
 
 export interface KeyboardState {
@@ -510,6 +551,12 @@ export interface InstallOptions {
    * `false` by default.
    */
   noIncremental?: boolean;
+  /**
+   * Set to true in order to allow installing a version of the
+   * app that is older than the installed one.
+   * `false` by default.
+   */
+  allowDowngrade?: boolean;
 }
 
 export interface InstallOrUpgradeOptions {

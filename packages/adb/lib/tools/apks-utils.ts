@@ -6,6 +6,10 @@ import {LRUCache} from 'lru-cache';
 import {exec} from 'teen_process';
 
 import type {ADB} from '../adb.js';
+import {extractApksEntries, isDirectory, readToc} from '../apks/archive.js';
+import {deviceSpecToJson, probeDeviceSpec} from '../apks/device-spec.js';
+import type {DeviceSpec} from '../apks/proto/devices_pb.js';
+import {selectApks} from '../apks/select.js';
 import {log} from '../logger.js';
 import {
   APK_INSTALL_TIMEOUT,
@@ -26,6 +30,8 @@ const APKS_CACHE = new LRUCache<string, string>({
 const APKS_CACHE_GUARD = new AsyncLock();
 const BUNDLETOOL_TIMEOUT_MS = 4 * 60 * 1000;
 const APKS_INSTALL_TIMEOUT = APK_INSTALL_TIMEOUT * 2;
+// e.g. `Failure [INSTALL_FAILED_ABORTED]` or `Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]`
+const INSTALL_FAILURE_PATTERN = /\[INSTALL[A-Z_]*FAILED[A-Z_]*(?::[^\]]*)?\]/;
 
 process.on('exit', () => {
   if (!APKS_CACHE.size) {
@@ -52,6 +58,7 @@ process.on('exit', () => {
  * @returns the actual command stdout
  * @throws {Error} If bundletool jar does not exist in PATH or there was an error while
  * executing it
+ * @deprecated Only `extractUniversalApk` still needs bundletool.jar. Will be removed in the next major version.
  */
 export async function execBundletool(this: ADB, args: string[], errorMsg: string): Promise<string> {
   await this.initBundletool();
@@ -87,23 +94,32 @@ export async function execBundletool(this: ADB, args: string[], errorMsg: string
 }
 
 /**
+ * Retrieves the spec of the device under test and stores it as a JSON file in the format
+ * understood by `bundletool extract-apks --device-spec`.
  *
- * @param specLocation - The full path to the generated device spec location
+ * @param specLocation - The full path to the generated device spec location.
+ * Missing parent folders are created. An existing file is never overwritten.
  * @returns The same `specLocation` value
  * @throws {Error} If it is not possible to retrieve the spec for the current device
+ * or if the file already exists
  */
 export async function getDeviceSpec(this: ADB, specLocation: string): Promise<string> {
-  const args: string[] = [
-    'get-device-spec',
-    '--adb',
-    this.executable.path,
-    '--device-id',
-    this.curDeviceId as string,
-    '--output',
-    specLocation,
-  ];
   log.debug(`Getting the spec for the device '${this.curDeviceId}'`);
-  await this.execBundletool(args, 'Cannot retrieve the device spec');
+  let spec: DeviceSpec;
+  try {
+    spec = await probeDeviceSpec(this);
+  } catch (e) {
+    throw new Error(`Cannot retrieve the device spec. Original error: ${(e as Error).message}`, {cause: e});
+  }
+  await fs.mkdirp(path.dirname(specLocation));
+  try {
+    await fs.writeFile(specLocation, JSON.stringify(deviceSpecToJson(spec), null, 2), {encoding: 'utf8', flag: 'wx'});
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(`Cannot save the device spec: '${specLocation}' already exists`, {cause: e});
+    }
+    throw e;
+  }
   return specLocation;
 }
 
@@ -119,6 +135,9 @@ export async function installMultipleApks(
   options: InstallMultipleApksOptions = {},
 ): Promise<string> {
   const installArgs = buildInstallArgs(await this.getApiLevel(), options);
+  if (options.noIncremental && (await this.isIncrementalInstallSupported())) {
+    installArgs.push('--no-incremental');
+  }
   return await this.adbExec(['install-multiple', ...installArgs, ...apkPathsToInstall], {
     // @ts-ignore This validation works
     timeout: isNaN(Number(options.timeout)) ? undefined : options.timeout,
@@ -127,39 +146,95 @@ export async function installMultipleApks(
 }
 
 /**
- * Installs the given .apks package into the device under test
+ * Installs the given .apks package into the device under test.
+ * The matching splits are selected the same way `bundletool install-apks` does it,
+ * but neither Java nor bundletool.jar is needed.
  *
- * @param apks - The full path to the .apks file
+ * @param apks - The full path to the .apks file or to an unpacked .apks directory
  * @param options - Installation options
  * @throws {Error} If the .apks bundle cannot be installed
  */
 export async function installApks(this: ADB, apks: string, options: InstallApksOptions = {}): Promise<void> {
-  const {grantPermissions, allowTestPackages, timeout} = options;
+  const {timeout, timeoutCapName, ...installOptions} = options;
 
-  const args: string[] = [
-    'install-apks',
-    '--adb',
-    this.executable.path,
-    '--apks',
-    apks,
-    '--timeout-millis',
-    `${timeout || APKS_INSTALL_TIMEOUT}`,
-    '--device-id',
-    this.curDeviceId as string,
-  ];
-  if (allowTestPackages) {
-    args.push('--allow-test-only');
+  const toc = await readToc(apks);
+  const spec = await probeDeviceSpec(this);
+  const selected = selectApks(toc, spec);
+  if (!selected.length) {
+    throw new Error(`No APKs from '${path.basename(apks)}' match the device ${this.curDeviceId}`);
   }
-  const tasks: Promise<any>[] = [
-    this.execBundletool(args, `Cannot install '${path.basename(apks)}' to the device ${this.curDeviceId}`),
-  ];
-  if (grantPermissions) {
-    tasks.push(this.getApkInfo(apks));
+  log.debug(
+    `Selected ${util.pluralize('APK', selected.length, true)} to install: ${selected.map((x) => x.path).join(', ')}`,
+  );
+
+  // An unpacked .apks directory is installed in place
+  const inPlace = await isDirectory(apks);
+  const tmpRoot = inPlace ? apks : await tempDir.openDir();
+  try {
+    if (!inPlace) {
+      await extractApksEntries(
+        apks,
+        selected.map(({path}) => path),
+        tmpRoot,
+      );
+    }
+    const apkPaths = selected.map(({path: apkPath}) => path.resolve(tmpRoot, apkPath));
+    if (inPlace) {
+      await assertInsideDir(apks, apkPaths);
+    }
+    const installTimeout = timeout || APKS_INSTALL_TIMEOUT;
+    try {
+      const output = await this.installMultipleApks(apkPaths, {
+        ...installOptions,
+        timeout: installTimeout,
+        timeoutCapName,
+      });
+      // Older adb versions may report failures with a zero exit code
+      if (INSTALL_FAILURE_PATTERN.test(output)) {
+        throw new Error(output);
+      }
+    } catch (e) {
+      const message = (e as Error).message;
+      if (message.includes('INSTALL_FAILED_ALREADY_EXISTS')) {
+        log.debug(`'${path.basename(apks)}' is already installed. Continuing.`);
+        return;
+      }
+      if (isTestPackageOnlyError(message)) {
+        log.warn(`Set 'allowTestPackages' capability to true in order to allow test packages installation.`);
+      }
+      throw new Error(
+        `Cannot install '${path.basename(apks)}' to the device ${this.curDeviceId}. Original error: ${(e as Error).message}`,
+        {
+          cause: e,
+        },
+      );
+    }
+  } finally {
+    if (!inPlace) {
+      await fs.rimraf(tmpRoot);
+    }
   }
-  const [, apkInfo] = await Promise.all(tasks);
-  if (grantPermissions && apkInfo) {
-    // TODO: Simplify it after https://github.com/google/bundletool/issues/246 is implemented
-    await this.grantAllPermissions(apkInfo.name);
+}
+
+/**
+ * Ensures the real path of each file (symlinks resolved) is inside the real root directory,
+ * since the toc of an unpacked .apks directory controls the paths.
+ *
+ * @throws {Error} If a file is missing or resolves outside of the directory
+ */
+async function assertInsideDir(rootDir: string, filePaths: string[]): Promise<void> {
+  const realRoot = await fs.realpath(rootDir);
+  for (const filePath of filePaths) {
+    let realFile: string;
+    try {
+      realFile = await fs.realpath(filePath);
+    } catch (e) {
+      throw new Error(`Cannot access '${filePath}' listed in '${rootDir}': ${(e as Error).message}`, {cause: e});
+    }
+    const rel = path.relative(realRoot, realFile);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      throw new Error(`'${filePath}' resolves outside of the '${rootDir}' bundle directory`);
+    }
   }
 }
 
@@ -214,9 +289,10 @@ export async function extractLanguageApk(this: ADB, apks: string, language: stri
 }
 
 /**
+ * Checks whether the install output reports that a test-only package must be installed with `-t`.
  *
- * @param output
- * @returns
+ * @param output - The adb install output
+ * @returns True if the install failed because the package is test-only
  */
 export function isTestPackageOnlyError(output: string): boolean {
   return /\[INSTALL_FAILED_TEST_ONLY\]/.test(output);

@@ -168,7 +168,8 @@ export class OptionalBundletoolCheck implements IDoctorCheck {
 
   async fix(): Promise<string> {
     return (
-      `${console.styleText('bold', 'bundletool.jar')} is used to handle Android App bundles. ` +
+      `${console.styleText('bold', 'bundletool.jar')} is only needed to handle Android App bundles (.aab). ` +
+      `Installing .apks bundles does not require it. ` +
       `Please download the binary from ${BUNDLETOOL_RELEASES_LINK} and store it ` +
       `to any folder listed in the PATH environment variable. Folders that ` +
       `are currently present in PATH: ${process.env.PATH}`
