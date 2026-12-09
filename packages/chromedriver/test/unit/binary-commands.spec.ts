@@ -68,11 +68,10 @@ describe('binary commands', function () {
       const json = {'120.0.6099.109': '120', '2.46': '71.0.3578', '1.0': 'not-a-version'};
       const readFile = sandbox.stub(fs, 'readFile').resolves(JSON.stringify(json) as any);
       const ctx = makeContext({mappingPath: '/custom.json'});
-      assert.deepStrictEqual(await getDriversMapping.call(ctx), {
-        '120.0.6099.109': '120.0.0',
-        '2.46': '71.0.3578',
-        '1.0': 'not-a-version',
-      });
+      const mapping = await getDriversMapping.call(ctx);
+      assert.strictEqual(mapping['120.0.6099.109'], '120.0.0');
+      assert.strictEqual(mapping['2.46'], '71.0.3578');
+      sinon.assert.calledWithExactly(ctx.log.info, `'not-a-version' is not a valid version number. Skipping it`);
       sinon.assert.calledOnceWithExactly(readFile, '/custom.json', 'utf8');
     });
   });
@@ -108,6 +107,29 @@ describe('binary commands', function () {
         cd('/drivers/slow', '114.0.5735.90', '114'),
       ]);
       sinon.assert.calledWithExactly(ctx._execFunc, '/drivers/slow', ['--version'], {timeout: 5000});
+    });
+
+    it('should skip broken drivers and keep the healthy ones', async function () {
+      outputs = {
+        '/drivers/good': 'ChromeDriver 114.0.5735.90 (386bc09e8f4f2e025eddae123f36f6263096ae49)',
+        '/drivers/crashed': Object.assign(new Error('Command failed with code 1'), {stdout: '', stderr: 'Segfault'}),
+        '/drivers/garbage': 'not a chromedriver',
+        '/drivers/hung': new Error("'chromedriver --version' timed out after 5000ms"),
+      };
+      assert.deepStrictEqual(await getChromedrivers.call(ctx, {}), [cd('/drivers/good', '114.0.5735.90', '114')]);
+      sinon.assert.calledThrice(ctx.log.warn);
+      sinon.assert.calledWithMatch(
+        ctx.log.warn,
+        /^Cannot retrieve version number from 'crashed'.*Command failed with code 1/,
+      );
+      sinon.assert.calledWithMatch(
+        ctx.log.warn,
+        /^Cannot retrieve version number from 'garbage'.*Cannot parse the version string\nStdout: not a chromedriver/,
+      );
+      sinon.assert.calledWithMatch(
+        ctx.log.warn,
+        /^Cannot retrieve version number from 'hung'.*Cannot parse the version string$/,
+      );
     });
 
     it('should skip a driver that fails the checksum verification', async function () {
@@ -184,15 +206,15 @@ describe('binary commands', function () {
       assert.strictEqual(await getCompatibleChromedriver.call(makeSelectionContext(null)), '/d/cd121');
     });
 
-    it('should fail if there are no drivers to fall back to', async function () {
-      for (const [version, props, error] of [
-        [null, {}, /cannot be determined/],
-        ['120.0.6099.71', {disableBuildCheck: true}, /chromedriverDisableBuildCheck/],
-      ] as const) {
+    for (const [condition, version, props, error] of [
+      ['the Chrome version is unknown', null, {}, /cannot be determined/],
+      ['the build check is disabled', '120.0.6099.71', {disableBuildCheck: true}, /chromedriverDisableBuildCheck/],
+    ] as const) {
+      it(`should fail if there are no drivers to fall back to and ${condition}`, async function () {
         const ctx = makeSelectionContext(version, {getChromedrivers: sinon.stub().resolves([]), ...props});
         await assert.rejects(getCompatibleChromedriver.call(ctx), error);
-      }
-    });
+      });
+    }
 
     it('should record discovered drivers missing in the mapping', async function () {
       const ctx = makeSelectionContext('120.0.6099.71', {

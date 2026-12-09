@@ -108,11 +108,11 @@ describe('chromelabs', function () {
       assert.throws(() => parseKnownGoodVersionsWithDownloadsJson('{"versions": ['), /cannot be parsed/);
     });
 
-    it('should throw if versions are not a list', function () {
-      for (const json of ['{}', '{"versions": {}}', 'null']) {
+    for (const json of ['{}', '{"versions": {}}', 'null']) {
+      it(`should throw if versions are not a list: ${json}`, function () {
         assert.throws(() => parseKnownGoodVersionsWithDownloadsJson(json), /not supported/);
-      }
-    });
+      });
+    }
   });
 
   describe('parseLatestKnownGoodVersionsJson', function () {
@@ -131,15 +131,15 @@ describe('chromelabs', function () {
       assert.throws(() => parseLatestKnownGoodVersionsJson('{"channels":'), /cannot be parsed/);
     });
 
-    it('should throw if there is no stable version', function () {
-      for (const json of [
-        '{}',
-        '{"channels": {}}',
-        '{"channels": {"Beta": {"version": "116.0.5845.49"}}}',
-        '{"channels": {"Stable": {"channel": "Stable"}}}',
-      ]) {
+    for (const json of [
+      '{}',
+      '{"channels": {}}',
+      '{"channels": {"Beta": {"version": "116.0.5845.49"}}}',
+      '{"channels": {"Stable": {"channel": "Stable"}}}',
+    ]) {
+      it(`should throw if there is no stable version: ${json}`, function () {
         assert.throws(() => parseLatestKnownGoodVersionsJson(json), /not supported/);
-      }
-    });
+      });
+    }
   });
 });
