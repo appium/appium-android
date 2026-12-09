@@ -95,11 +95,8 @@ describe('buildUniversalApk', {skip}, function () {
         const act = actual[i];
         assert.equal(act.method, exp.method, `${exp.name}: compression method`);
         if (!isConverted(exp.name) || sameAapt2) {
-          assert.deepEqual(
-            [act.size, act.crc, act.compressedSize],
-            [exp.size, exp.crc, exp.compressedSize],
-            `${exp.name}: size, crc and compressed size`,
-          );
+          // The compressed size is not compared, since it depends on the zlib build
+          assert.deepEqual([act.size, act.crc], [exp.size, exp.crc], `${exp.name}: size and crc`);
         }
       }
     });
