@@ -1,19 +1,24 @@
 import _fs from 'node:fs';
 import path from 'node:path';
 
-import {tempDir, system, fs, util, zip} from '@appium/support';
+import {tempDir, fs, util, zip} from '@appium/support';
 import {LRUCache} from 'lru-cache';
 import {exec, type ExecError} from 'teen_process';
 
 import type {ADB} from '../adb.js';
+import {JarSigner} from '../java-tools/jarsigner.js';
+import {KeyTool} from '../java-tools/keytool.js';
 import {log} from '../logger.js';
 import {
   APKS_EXTENSION,
+  KEYPASS_ENV,
+  STOREPASS_ENV,
+  assertSecret,
   getJavaForOs,
-  getJavaHome,
   getResourcePath,
   redactExecError,
   redactSecrets,
+  resolveKeystorePath,
 } from '../utils/index.js';
 import type {StringRecord, SignedAppCacheValue, CertCheckOptions, KeystoreHash} from './types.js';
 
@@ -21,10 +26,7 @@ const DEFAULT_PRIVATE_KEY = path.join('keys', 'testkey.pk8');
 const DEFAULT_CERTIFICATE = path.join('keys', 'testkey.x509.pem');
 const BUNDLETOOL_TUTORIAL = 'https://developer.android.com/studio/command-line/bundletool';
 const APKSIGNER_VERIFY_FAIL = 'DOES NOT VERIFY';
-const SHA1 = 'sha1';
 const SHA256 = 'sha256';
-const SHA512 = 'sha512';
-const MD5 = 'md5';
 const DEFAULT_CERT_HASH: KeystoreHash = {
   [SHA256]: 'a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc',
 };
@@ -32,69 +34,6 @@ const JAVA_PROPS_INIT_ERROR = 'java.lang.Error: Properties init';
 const SIGNED_APPS_CACHE = new LRUCache<string, SignedAppCacheValue>({
   max: 30,
 });
-
-const STOREPASS_ENV = 'APPIUM_ADB_STOREPASS';
-const KEYPASS_ENV = 'APPIUM_ADB_KEYPASS';
-
-/**
- * The JDK launcher treats any `-J...` argument as a JVM option and expands `@argfiles`,
- * so user-controlled values passed to keytool/jarsigner must be validated.
- *
- * @throws If the alias is empty or could be interpreted as a launcher option.
- */
-function assertSafeKeyAlias(keyAlias: unknown): asserts keyAlias is string {
-  if (typeof keyAlias !== 'string' || !keyAlias || !isLauncherSafe(keyAlias)) {
-    throw new Error(`The keystore alias '${String(keyAlias)}' must not be empty or start with '-' or '@'`);
-  }
-}
-
-function isLauncherSafe(value: string): boolean {
-  return !/^[-@]/.test(value);
-}
-
-/**
- * Extracts the entry of the given alias from the `keytool -v -list` output of a whole keystore.
- *
- * @throws If the alias is not present in the output.
- */
-function extractKeystoreEntry(listing: string, keyAlias: string): string {
-  const entries = listing.split(/^(?=Alias name: )/m).filter((x) => x.startsWith('Alias name: '));
-  // only the fixed header is stripped, as aliases may contain trailing spaces
-  const aliasOf = (entry: string) => entry.split(/\r?\n/, 1)[0].slice('Alias name: '.length);
-  const entry =
-    entries.find((x) => aliasOf(x) === keyAlias) ??
-    entries.find((x) => aliasOf(x).toLowerCase() === keyAlias.toLowerCase());
-  if (!entry) {
-    throw new Error(`The '${keyAlias}' alias cannot be found in the keystore`);
-  }
-  return entry;
-}
-
-/**
- * An empty string is a valid secret (e.g. a PKCS#12 keystore with an empty password).
- *
- * @throws If the value is not a string.
- */
-function assertSecret(value: unknown, name: string): asserts value is string {
-  if (typeof value !== 'string') {
-    throw new Error(`The ${name} must be a string`);
-  }
-}
-
-/**
- * @returns The absolute keystore path (it can never be interpreted as an option).
- * @throws If the path is not set or the keystore does not exist.
- */
-async function resolveKeystorePath(keystorePath: unknown): Promise<string> {
-  if (typeof keystorePath !== 'string' || !keystorePath) {
-    throw new Error('The keystore path must be a non-empty string');
-  }
-  const absPath = path.resolve(keystorePath);
-  if (!(await fs.exists(absPath))) {
-    throw new Error(`Keystore: ${keystorePath} doesn't exist.`);
-  }
-  return absPath;
-}
 
 /**
  * Execute apksigner utility with given arguments.
@@ -219,40 +158,18 @@ export async function signWithCustomCert(this: ADB, apk: string): Promise<void> 
     );
     try {
       // validate before the apk is modified
-      assertSafeKeyAlias(this.keyAlias);
+      const jarsigner = await JarSigner.create({
+        keystorePath,
+        keyAlias: this.keyAlias,
+        keystorePassword: this.keystorePassword,
+        keyPassword: this.keyPassword,
+      });
       if (await unsignApk(apk)) {
         log.debug(`'${apk}' has been successfully unsigned`);
       } else {
         log.debug(`'${apk}' does not need to be unsigned`);
       }
-      const jarsigner = path.resolve(await getJavaHome(), 'bin', `jarsigner${system.isWindows() ? '.exe' : ''}`);
-      const fullCmd: string[] = [
-        jarsigner,
-        '-sigalg',
-        'MD5withRSA',
-        '-digestalg',
-        'SHA1',
-        '-keystore',
-        keystorePath,
-        '-storepass:env',
-        STOREPASS_ENV,
-        '-keypass:env',
-        KEYPASS_ENV,
-        path.resolve(apk),
-        this.keyAlias,
-      ];
-      log.debug(`Starting jarsigner: ${util.quote(redactSecrets(fullCmd))}`);
-      try {
-        await exec(fullCmd[0], fullCmd.slice(1), {
-          env: {
-            ...process.env,
-            [STOREPASS_ENV]: this.keystorePassword,
-            [KEYPASS_ENV]: this.keyPassword,
-          },
-        });
-      } catch (e) {
-        throw redactExecError(e, fullCmd[0], fullCmd.slice(1));
-      }
+      await jarsigner.sign(apk);
     } catch (e) {
       const execErr = e as ExecError;
       throw new Error(`Could not sign with custom certificate. Original error: ${execErr.stderr || execErr.message}`, {
@@ -433,54 +350,15 @@ export async function checkApkCert(this: ADB, appPath: string, opts: CertCheckOp
  */
 export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
   log.debug(`Getting hash of the '${this.keystorePath}' keystore`);
-  if (typeof this.keyAlias !== 'string' || !this.keyAlias) {
-    throw new Error('The keystore alias must be a non-empty string');
-  }
-  assertSecret(this.keystorePassword, 'keystore password');
-  const keystorePath = await resolveKeystorePath(this.keystorePath);
-  const keytool = path.resolve(await getJavaHome(), 'bin', `keytool${system.isWindows() ? '.exe' : ''}`);
-  if (!(await fs.exists(keytool))) {
-    throw new Error(`The keytool utility cannot be found at '${keytool}'`);
-  }
-  // An alias that the JDK launcher could treat as an option is never passed in argv:
-  // the whole keystore is listed instead and the matching entry is picked from the output.
-  const passAlias = isLauncherSafe(this.keyAlias);
-  const args: string[] = [
-    // keytool localizes its output, which is parsed below
-    '-J-Duser.language=en',
-    '-J-Duser.country=US',
-    '-v',
-    '-list',
-    ...(passAlias ? ['-alias', this.keyAlias] : []),
-    '-keystore',
-    keystorePath,
-    '-storepass:env',
-    STOREPASS_ENV,
-  ];
-  log.info(`Running '${keytool}' with arguments: ${util.quote(redactSecrets(args))}`);
+  const keytool = await KeyTool.create({
+    keystorePath: this.keystorePath,
+    keyAlias: this.keyAlias,
+    keystorePassword: this.keystorePassword,
+  });
   try {
-    const {stdout: rawStdout} = await exec(keytool, args, {
-      env: {...process.env, [STOREPASS_ENV]: this.keystorePassword},
-    });
-    const stdout = passAlias ? rawStdout : extractKeystoreEntry(rawStdout, this.keyAlias);
-    const result: KeystoreHash = {};
-    const hashNames: Array<keyof KeystoreHash> = [SHA512, SHA256, SHA1, MD5];
-    for (const hashName of hashNames) {
-      const hashRe = new RegExp(`^\\s*${hashName}:\\s*([a-f0-9:]+)`, 'mi');
-      const match = hashRe.exec(stdout);
-      if (!match) {
-        continue;
-      }
-      result[hashName] = match[1].replace(/:/g, '').toLowerCase();
-    }
-    if (util.isEmpty(result)) {
-      log.debug(stdout);
-      throw new Error('Cannot parse the hash value from the keytool output');
-    }
-    log.debug(`Keystore hash: ${JSON.stringify(result)}`);
-    return result;
+    return await keytool.getCertHashes();
   } catch (e) {
-    const err = redactExecError(e, keytool, args) as ExecError;
+    const err = e as ExecError;
     throw new Error(
       `Cannot get the hash of '${this.keystorePath}' keystore. Original error: ${err.stderr || err.message}`,
       {cause: e},
