@@ -1,0 +1,64 @@
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/client.ts", "lib/commands/accessibility.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/animation.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/bluetooth.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/clipboard.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/geolocation.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/jpeg-stream.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/locale.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/media-projection.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/media.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/network.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/notifications.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/sms.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/typing.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      },
+      {
+        "cycle": ["lib/client.ts", "lib/commands/video-stream.ts"],
+        "reason": "Command functions take SettingsApp as the type of this"
+      }
+    ]
+  }
+}
