@@ -10,7 +10,8 @@ import {dirname, join} from 'node:path';
 async function resolveLikec4Bin() {
   const pkgPath = createRequire(import.meta.url).resolve('likec4/package.json');
   const {bin} = JSON.parse(await readFile(pkgPath, 'utf8'));
-  return join(dirname(pkgPath), bin.likec4);
+  // `bin` is either a path or a name -> path map
+  return join(dirname(pkgPath), typeof bin === 'string' ? bin : bin.likec4);
 }
 
 function run(command, args) {
