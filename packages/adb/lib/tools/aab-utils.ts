@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 
 import {fs, tempDir, util} from '@appium/support';
@@ -9,7 +10,7 @@ import {InvalidBundleError, UnsupportedBundleError} from '../aab/errors.js';
 import {buildUniversalApk} from '../aab/universal.js';
 import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
-import {signApkWithKeystore} from './apk-signing.js';
+import {signApkWithKeystore, type SigningKeystore} from './apk-signing.js';
 import type {ApkCreationOptions, StringRecord} from './types.js';
 
 const AAB_CACHE = new LRUCache<string, string>({
@@ -17,6 +18,19 @@ const AAB_CACHE = new LRUCache<string, string>({
   dispose: (extractedFilesRoot) => fs.rimraf(extractedFilesRoot),
 });
 const AAB_CACHE_GUARD = new AsyncLock();
+const DEBUG_KEY_ALIAS = 'AndroidDebugKey';
+const DEBUG_KEY_PASSWORD = 'android';
+
+/** The debug keystore that bundletool signs with by default, searched in the same places. */
+async function findDebugKeystore(): Promise<string | undefined> {
+  for (const dir of [process.env.ANDROID_SDK_HOME, os.homedir(), process.env.HOME]) {
+    const candidate = dir ? path.join(dir, '.android', 'debug.keystore') : undefined;
+    if (candidate && (await fs.exists(candidate))) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
 
 process.on('exit', () => {
   if (!AAB_CACHE.size) {
@@ -38,7 +52,8 @@ process.on('exit', () => {
 /**
  * Builds a universal .apk from the given .aab package, the same way
  * `bundletool build-apks --mode=universal` does it, but without bundletool.jar.
- * The .apk is signed with apksigner using the given keystore or the default certificate.
+ * The .apk is signed with apksigner using the given keystore, otherwise the local debug keystore
+ * if it exists (like bundletool does), otherwise the default certificate.
  *
  * @param aabPath Full path to the source .aab package
  * @param opts Options for APK creation
@@ -57,6 +72,7 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
     const aabHash = await fs.hash(aabPath);
     const {keystore, keystorePassword, keyAlias, keyPassword} = opts;
     let cacheHash = aabHash;
+    let signing: SigningKeystore | undefined;
     if (keystore) {
       if (!(await fs.exists(keystore))) {
         throw new Error(`The keystore file at '${keystore}' either does not exist or is not accessible`);
@@ -67,9 +83,24 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
             'and key password if the keystore path is set',
         );
       }
-      const keystoreHash = await fs.hash(keystore);
+      signing = {keystorePath: keystore, keyAlias, keystorePassword, keyPassword};
+    } else {
+      // Keep the signer of the previously installed builds, like bundletool does
+      const debugKeystore = await findDebugKeystore();
+      if (debugKeystore) {
+        log.debug(`Using the debug keystore at '${debugKeystore}' to sign the universal .apk`);
+        signing = {
+          keystorePath: debugKeystore,
+          keyAlias: DEBUG_KEY_ALIAS,
+          keystorePassword: DEBUG_KEY_PASSWORD,
+          keyPassword: DEBUG_KEY_PASSWORD,
+        };
+      }
+    }
+    if (signing?.keystorePath && signing.keyAlias) {
+      const keystoreHash = await fs.hash(signing.keystorePath);
       const keyAliasHash = crypto.createHash('sha1');
-      keyAliasHash.update(keyAlias);
+      keyAliasHash.update(signing.keyAlias);
       cacheHash = [cacheHash, keystoreHash, keyAliasHash.digest('hex')].join(':');
     }
     log.debug(`Calculated the cache key for '${aabPath}': ${cacheHash}`);
@@ -90,18 +121,8 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
       await this.initAapt2();
       log.debug(`Preparing the universal .apk from '${aabPath}'`);
       await buildUniversalApk(aabPath, resultPath, {aapt2Path: (this.binaries as StringRecord).aapt2});
-      if (keystore) {
-        await signApkWithKeystore(
-          this,
-          resultPath,
-          {
-            keystorePath: keystore,
-            keyAlias,
-            keystorePassword,
-            keyPassword,
-          },
-          {jarsignerFallback: false},
-        );
+      if (signing) {
+        await signApkWithKeystore(this, resultPath, signing, {jarsignerFallback: false});
       } else {
         await this.signWithDefaultCert(resultPath);
       }

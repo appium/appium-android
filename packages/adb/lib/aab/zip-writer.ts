@@ -178,7 +178,8 @@ export class ZipWriter {
     const extra = Buffer.alloc(pad);
     extra.writeUInt16LE(ALIGN_EXTRA_ID, 0);
     extra.writeUInt16LE(pad - 4, 2);
-    extra.writeUInt16LE(align, 4);
+    // Stored as 16 bits, so 64 KiB becomes 0
+    extra.writeUInt16LE(align & 0xffff, 4);
     return extra;
   }
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
 
@@ -22,6 +23,12 @@ interface Oracle {
   aapt2: string;
   fixtures: Record<string, OracleEntry[]>;
 }
+
+/** The native libraries alignment the fixtures are built with: 16 KiB since bundletool 1.17.0, 4 KiB before. */
+const NATIVE_LIB_ALIGNMENT: Record<string, number> = {
+  'watch-face-fused-runtime-latest': 16384,
+  'install-time-modules-latest': 16384,
+};
 
 /** The entries that aapt2 re-encodes, so their bytes depend on the aapt2 version. */
 const isConverted = (name: string) =>
@@ -57,10 +64,17 @@ function findAapt2(): string | undefined {
   }
 }
 
-async function readEntries(apk: string): Promise<OracleEntry[]> {
-  const entries: OracleEntry[] = [];
+interface ApkEntry extends OracleEntry {
+  dataOffset: number;
+}
+
+async function readEntries(apk: string): Promise<ApkEntry[]> {
+  const content = await readFile(apk);
+  const entries: ApkEntry[] = [];
   await zip.readEntries(apk, ({entry}) => {
+    const header = entry.relativeOffsetOfLocalHeader;
     entries.push({
+      dataOffset: header + 30 + content.readUInt16LE(header + 26) + content.readUInt16LE(header + 28),
       name: entry.fileName,
       method: entry.compressionMethod,
       size: entry.uncompressedSize,
@@ -110,6 +124,14 @@ describe('buildUniversalApk', {skip}, function () {
         // The compressed size is not compared, since it depends on the zlib build
         if ((!isConverted(exp.name) || sameAapt2) && (act.size !== exp.size || act.crc !== exp.crc)) {
           problems.push(`${exp.name}: size ${act.size} and crc ${act.crc}, expected ${exp.size} and ${exp.crc}`);
+        }
+      }
+      // The stored entries are aligned like bundletool does it
+      const nativeAlignment = NATIVE_LIB_ALIGNMENT[name] ?? 4096;
+      for (const e of actual.filter((x) => x.method === 0)) {
+        const alignment = e.name.endsWith('.so') ? nativeAlignment : 4;
+        if (e.dataOffset % alignment) {
+          problems.push(`${e.name}: data offset ${e.dataOffset} is not aligned to ${alignment}`);
         }
       }
       assert.deepEqual(problems, []);

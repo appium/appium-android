@@ -7,7 +7,12 @@ import {fs, tempDir} from '@appium/support';
 import {fromBinary, toBinary} from '@bufbuild/protobuf';
 import {exec} from 'teen_process';
 
-import {BundleConfigSchema, type BundleConfig, StandaloneConfig_DexMergingStrategy} from '../apks/proto/config_pb.js';
+import {
+  BundleConfigSchema,
+  type BundleConfig,
+  StandaloneConfig_DexMergingStrategy,
+  UncompressNativeLibraries_PageAlignment as PageAlignment,
+} from '../apks/proto/config_pb.js';
 import {log} from '../logger.js';
 import {unzipFile} from '../utils/index.js';
 import {InvalidBundleError, UnsupportedBundleError} from './errors.js';
@@ -35,7 +40,7 @@ const SPLITS_KEY = 'com.android.vending.splits';
 const AAPT2_TIMEOUT_MS = 5 * 60 * 1000;
 const NATIVE_LIB_PATTERN = /^lib\/[^/]+\/[^/]+\.so$/;
 const DEFAULT_ALIGNMENT = 4;
-const DEFAULT_NATIVE_LIB_ALIGNMENT = 4096;
+const CURRENT_BUNDLETOOL_VERSION = '1.18.3';
 const MIN_SDK_RESOURCE_ID = 0x0101020c;
 const EXTRACT_NATIVE_LIBS_RESOURCE_ID = 0x010104ea;
 const ANDROID_L_API_LEVEL = 21;
@@ -342,7 +347,9 @@ async function convertResources(
     });
   } catch (e) {
     const err = e as Error & {stderr?: string};
-    throw new InvalidBundleError(`aapt2 cannot convert the bundle resources: ${err.stderr || err.message}`, {cause: e});
+    throw new InvalidBundleError(`aapt2 cannot convert the bundle resources: ${err.stderr || err.message}`, {
+      cause: e,
+    });
   }
   const convertedDir = path.join(workDir, 'converted');
   await unzipFile(binaryApk, convertedDir);
@@ -386,6 +393,22 @@ function extractNativeLibs(manifest: XmlNode): boolean {
   return attr?.value !== 'false';
 }
 
+/**
+ * The alignment of the stored native libraries: the one requested in the bundle config,
+ * otherwise the default of the bundletool version that built the bundle (16 KiB since 1.17.0).
+ */
+function getNativeLibAlignment(config: BundleConfig): number {
+  switch (config.optimizations?.uncompressNativeLibraries?.alignment) {
+    case PageAlignment.PAGE_ALIGNMENT_16K:
+      return 16384;
+    case PageAlignment.PAGE_ALIGNMENT_64K:
+      return 65536;
+    case PageAlignment.PAGE_ALIGNMENT_4K:
+      return 4096;
+  }
+  return isVersionAtLeast(config.bundletool?.version || CURRENT_BUNDLETOOL_VERSION, '1.17.0') ? 16384 : 4096;
+}
+
 /** Port of the `ModuleSplitSerializer` rules deciding which entries are stored and how they are aligned. */
 async function writeApk(
   dstApkPath: string,
@@ -396,6 +419,7 @@ async function writeApk(
   const uncompressedGlobs = (config.compression?.uncompressedGlob ?? []).map(globToRegExp);
   const useLegacyExtensions = !isVersionAtLeast(config.bundletool?.version ?? '', '0.7.3');
   const uncompressNativeLibs = !extractNativeLibs(manifest);
+  const nativeLibAlignment = getNativeLibAlignment(config);
 
   const forceStored = (apkPath: string): boolean => {
     if (apkPath === RESOURCE_TABLE_ENTRY) {
@@ -425,7 +449,7 @@ async function writeApk(
               keep: (compressed, size) =>
                 isRes ? compressed !== size && compressed + Math.floor(compressed / 10) <= size : compressed < size,
             },
-        align: apkPath.endsWith('.so') ? DEFAULT_NATIVE_LIB_ALIGNMENT : DEFAULT_ALIGNMENT,
+        align: apkPath.endsWith('.so') ? nativeLibAlignment : DEFAULT_ALIGNMENT,
       });
     }
     await writer.finish();

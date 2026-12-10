@@ -1,4 +1,5 @@
 // Read-only helpers for the proto-format XML.
+import {InvalidBundleError} from './errors.js';
 import type {XmlAttribute, XmlElement, XmlNode} from './proto/Resources_pb.js';
 
 export const ANDROID_NS = 'http://schemas.android.com/apk/res/android';
@@ -36,4 +37,13 @@ export function getAttribute(el: XmlElement, name: string, namespaceUri = ''): X
 /** The `android:name` attribute: the attribute is recognized by its resource id, like bundletool does. */
 export function getAndroidNameAttribute(el: XmlElement): XmlAttribute | undefined {
   return el.attribute.find((a) => a.namespaceUri === ANDROID_NS && a.resourceId === NAME_RESOURCE_ID);
+}
+
+/** The compiled boolean value of the attribute, the raw string is ignored like bundletool does. */
+export function getBooleanValue(attr: XmlAttribute): boolean {
+  const item = attr.compiledItem?.value;
+  if (item?.case === 'prim' && item.value.oneofValue.case === 'booleanValue') {
+    return item.value.oneofValue.value;
+  }
+  throw new InvalidBundleError(`The attribute '${attr.name}' is expected to be a boolean, found '${attr.value}'`);
 }

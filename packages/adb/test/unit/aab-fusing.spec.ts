@@ -5,10 +5,17 @@ import {create} from '@bufbuild/protobuf';
 
 import {hashMapOrder, multimapKeyOrder} from '../../lib/aab/java-order.js';
 import {getMergerConfig, mergeManifests} from '../../lib/aab/manifest-merger.js';
-import {type BundleModule, selectModulesToFuse} from '../../lib/aab/module.js';
+import {type BundleModule, parseModule, selectModulesToFuse} from '../../lib/aab/module.js';
 import {type XmlElement, type XmlNode, ResourceTableSchema, XmlNodeSchema} from '../../lib/aab/proto/Resources_pb.js';
 import {mergeResourceTables} from '../../lib/aab/resource-merger.js';
-import {ANDROID_NS, childElements, findChild, getAndroidNameAttribute, rootElement} from '../../lib/aab/xml-util.js';
+import {
+  ANDROID_NS,
+  DIST_NS,
+  childElements,
+  findChild,
+  getAndroidNameAttribute,
+  rootElement,
+} from '../../lib/aab/xml-util.js';
 
 const NAME_ID = 0x01010003;
 
@@ -178,6 +185,55 @@ describe('aab modules fusing', function () {
       mergeResourceTables(t1, t2);
       assert.equal(t1.package[0].type[0].entry.length, 1);
       assert.equal(t2.package[0].type[0].entry.length, 1);
+    });
+  });
+
+  describe('parseModule', function () {
+    const bool = (name: string, value: boolean, raw = String(value)) => ({
+      namespaceUri: DIST_NS,
+      name,
+      value: raw,
+      compiledItem: {
+        value: {case: 'prim' as const, value: {oneofValue: {case: 'booleanValue' as const, value}}},
+      },
+    });
+    const featureManifest = (include: Record<string, unknown>) =>
+      create(XmlNodeSchema, {
+        node: {
+          case: 'element',
+          value: {
+            name: 'manifest',
+            child: [
+              {
+                node: {
+                  case: 'element',
+                  value: {
+                    name: 'module',
+                    namespaceUri: DIST_NS,
+                    child: [
+                      {
+                        node: {
+                          case: 'element',
+                          value: {name: 'fusing', namespaceUri: DIST_NS, attribute: [include as never]},
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      });
+
+    it('reads the compiled boolean of the fusing attribute, not the raw string', function () {
+      assert.equal(parseModule('f', 'f', featureManifest(bool('include', true, ''))).includedInFusing, true);
+      assert.equal(parseModule('f', 'f', featureManifest(bool('include', false, 'true'))).includedInFusing, false);
+    });
+
+    it('rejects the fusing attribute that is not a boolean', function () {
+      const attr = {namespaceUri: DIST_NS, name: 'include', value: 'true'};
+      assert.throws(() => parseModule('f', 'f', featureManifest(attr)), /expected to be a boolean/);
     });
   });
 

@@ -8,8 +8,8 @@ import {fromBinary} from '@bufbuild/protobuf';
 
 import {InvalidBundleError} from './errors.js';
 import {hashMapOrder} from './java-order.js';
-import {type XmlNode, XmlNodeSchema} from './proto/Resources_pb.js';
-import {childElements, DIST_NS, findChild, getAttribute, rootElement} from './xml-util.js';
+import {type XmlAttribute, type XmlNode, XmlNodeSchema} from './proto/Resources_pb.js';
+import {childElements, DIST_NS, findChild, getAttribute, getBooleanValue, rootElement} from './xml-util.js';
 
 export const BASE_MODULE = 'base';
 export const MANIFEST_ENTRY = 'AndroidManifest.xml';
@@ -40,7 +40,8 @@ async function listModuleNames(aabPath: string): Promise<string[]> {
   return names;
 }
 
-function parseModule(name: string, dir: string, manifest: XmlNode): BundleModule {
+/** @internal */
+export function parseModule(name: string, dir: string, manifest: XmlNode): BundleModule {
   const root = rootElement(manifest);
   const moduleElement = root && findChild(root, 'module', DIST_NS);
   const type = (moduleElement && getAttribute(moduleElement, 'type', DIST_NS)?.value) || 'feature';
@@ -56,7 +57,8 @@ function parseModule(name: string, dir: string, manifest: XmlNode): BundleModule
     isAlwaysInitialInstall = Boolean(installTime) && !hasConditions;
   } else {
     // Legacy on-demand attribute; the base module has no delivery information
-    isAlwaysInitialInstall = moduleElement ? getAttribute(moduleElement, 'onDemand', DIST_NS)?.value !== 'true' : true;
+    const onDemand = moduleElement && getAttribute(moduleElement, 'onDemand', DIST_NS);
+    isAlwaysInitialInstall = !(onDemand && getBooleanValue(onDemand));
   }
   const fusing = moduleElement && findChild(moduleElement, 'fusing', DIST_NS);
   const include = fusing?.attribute.find((a) => a.name === 'include');
@@ -71,7 +73,7 @@ function parseModule(name: string, dir: string, manifest: XmlNode): BundleModule
     manifest,
     isAssetModule: ASSET_MODULE_TYPES.has(type),
     isAlwaysInitialInstall,
-    includedInFusing: name === BASE_MODULE || include?.value === 'true',
+    includedInFusing: name === BASE_MODULE || getBooleanValue(include as XmlAttribute),
   };
 }
 

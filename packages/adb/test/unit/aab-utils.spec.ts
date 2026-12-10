@@ -24,9 +24,24 @@ describe('extractUniversalApk', function () {
   let builds: {aab: string; dst: string; aapt2Path: string}[];
   let signedWithDefault: string[];
   let apksignerCalls: {args: string[]; env?: Record<string, string>}[];
+  let home: string;
+  const savedEnv = {...process.env};
+
+  const addDebugKeystore = async () => {
+    await fs.mkdir(path.join(home, '.android'), {recursive: true});
+    const debugKeystore = path.join(home, '.android', 'debug.keystore');
+    await fs.writeFile(debugKeystore, 'debug-ks');
+    return debugKeystore;
+  };
 
   beforeEach(async function () {
     tmp = await tempDir.openDir();
+    // Make sure the debug keystore of the machine is not picked up
+    home = path.join(tmp, 'home');
+    await fs.mkdir(home, {recursive: true});
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    delete process.env.ANDROID_SDK_HOME;
     aab = path.join(tmp, 'app.aab');
     keystore = path.join(tmp, 'my.keystore');
     await fs.writeFile(aab, `aab-${Math.random()}`);
@@ -51,6 +66,7 @@ describe('extractUniversalApk', function () {
   });
 
   afterEach(async function () {
+    process.env = {...savedEnv};
     await fs.rimraf(tmp);
   });
 
@@ -60,6 +76,31 @@ describe('extractUniversalApk', function () {
     assert.deepEqual(builds, [{aab, dst: result, aapt2Path: 'aapt2'}]);
     assert.deepEqual(signedWithDefault, [result]);
     assert.equal(apksignerCalls.length, 0);
+  });
+
+  it('signs with the local debug keystore if there is one and no keystore is given', async function () {
+    const debugKeystore = await addDebugKeystore();
+    const result = await adb.extractUniversalApk(aab);
+    assert.equal(signedWithDefault.length, 0);
+    assert.equal(apksignerCalls.length, 1);
+    const {args, env} = apksignerCalls[0];
+    assert.ok(args.includes(path.resolve(debugKeystore)));
+    assert.equal(args[args.indexOf('--ks-key-alias') + 1], 'AndroidDebugKey');
+    assert.equal(args.at(-1), result);
+    assert.deepEqual(Object.values(env ?? {}), ['android', 'android']);
+  });
+
+  it('prefers the given keystore over the debug one and caches them separately', async function () {
+    await addDebugKeystore();
+    const debugSigned = await adb.extractUniversalApk(aab);
+    const custom = await adb.extractUniversalApk(aab, {
+      keystore,
+      keystorePassword: 'a',
+      keyAlias: 'k',
+      keyPassword: 'b',
+    });
+    assert.notEqual(custom, debugSigned);
+    assert.ok(apksignerCalls[1].args.includes(path.resolve(keystore)));
   });
 
   it('signs with the custom keystore and keeps the passwords out of argv', async function () {
