@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {access, constants} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -21,11 +22,20 @@ const AAB_CACHE_GUARD = new AsyncLock();
 const DEBUG_KEY_ALIAS = 'AndroidDebugKey';
 const DEBUG_KEY_PASSWORD = 'android';
 
+async function isReadable(file: string): Promise<boolean> {
+  try {
+    await access(file, constants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The debug keystore that bundletool signs with by default, searched in the same places. */
 async function findDebugKeystore(): Promise<string | undefined> {
   for (const dir of [process.env.ANDROID_SDK_HOME, os.homedir(), process.env.HOME]) {
     const candidate = dir ? path.join(dir, '.android', 'debug.keystore') : undefined;
-    if (candidate && (await fs.exists(candidate))) {
+    if (candidate && (await isReadable(candidate))) {
       return candidate;
     }
   }

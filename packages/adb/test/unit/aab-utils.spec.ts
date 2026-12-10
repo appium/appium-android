@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {chmod} from 'node:fs/promises';
 import path from 'node:path';
 import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 
@@ -89,6 +90,22 @@ describe('extractUniversalApk', function () {
     assert.equal(args.at(-1), result);
     assert.deepEqual(Object.values(env ?? {}), ['android', 'android']);
   });
+
+  it(
+    'skips an unreadable debug keystore and uses the next location',
+    {skip: process.platform === 'win32' || process.getuid?.() === 0},
+    async function () {
+      const sdkHome = path.join(tmp, 'sdk-home');
+      await fs.mkdir(path.join(sdkHome, '.android'), {recursive: true});
+      const unreadable = path.join(sdkHome, '.android', 'debug.keystore');
+      await fs.writeFile(unreadable, 'locked');
+      await chmod(unreadable, 0o000);
+      process.env.ANDROID_SDK_HOME = sdkHome;
+      const debugKeystore = await addDebugKeystore();
+      await adb.extractUniversalApk(aab);
+      assert.ok(apksignerCalls[0].args.includes(path.resolve(debugKeystore)));
+    },
+  );
 
   it('prefers the given keystore over the debug one and caches them separately', async function () {
     await addDebugKeystore();
