@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [16.4.0](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.4...appium-android-driver@16.4.0) (2026-12-10)
+
+### Features
+
+* **driver-lib:** declare the BiDi events and the proxy channel key of the driver ([#208](https://github.com/appium/appium-android/issues/208)) ([289eca6](https://github.com/appium/appium-android/commit/289eca6f1caa78748f88ac52bb27e6149fb91997))
+
+
 ## [16.3.4](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.3...appium-android-driver@16.3.4) (2026-12-10)
 
 **Note:** Version bump only for package appium-android-driver
