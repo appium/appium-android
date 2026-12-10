@@ -12,7 +12,7 @@ Test bundles for the `.aab` to universal `.apk` conversion (`lib/aab`).
   with the suffix stripping configured. `bundle-metadata` and `bundle-metadata-legacy` add the baseline profile
   (new and legacy location) and a signed code transparency file (made with a throwaway key).
 - `uncompress-dex-q` and `uncompress-dex-t-sdk33` ask for the uncompressed dex files; bundletool still deflates them
-  in the universal apk.
+  in the universal apk. `uncompress-native-libs` does the same for the native libraries (the manifest decides).
 - `oracle.json` lists the entries of the `universal.apk` that `bundletool build-apks --mode=universal` makes of them.
 
 Regenerate everything (needs Java) with

@@ -21,6 +21,7 @@ import {
   SplitsConfigSchema,
   SplitDimension_Value,
   UncompressDexFilesSchema,
+  UncompressNativeLibrariesSchema,
   UncompressDexFiles_UncompressedDexTargetSdk,
 } from '../../build/lib/apks/proto/config_pb.js';
 import {AssetsSchema} from '../../build/lib/apks/proto/files_pb.js';
@@ -82,6 +83,22 @@ function setMinSdk(node, value) {
       attr.compiledItem = create(ItemSchema, {
         value: {case: 'prim', value: {oneofValue: {case: 'intDecimalValue', value}}},
       });
+      return true;
+    }
+    return el.child.some(visit);
+  };
+  visit(node);
+}
+
+/** Removes the attribute from the first element with the given name in a proto manifest. */
+function removeAttribute(node, elementName, attributeName) {
+  const visit = (n) => {
+    if (n.node.case !== 'element') {
+      return false;
+    }
+    const el = n.node.value;
+    if (el.name === elementName && el.attribute.some((a) => a.name === attributeName)) {
+      el.attribute = el.attribute.filter((a) => a.name !== attributeName);
       return true;
     }
     return el.child.some(visit);
@@ -274,6 +291,20 @@ const FIXTURES = {
   // bundletool does not store the dex files of the universal apk, whatever the config and minSdkVersion say
   'uncompress-dex-q': uncompressDexFixture(29, UncompressDexFiles_UncompressedDexTargetSdk.UNSPECIFIED),
   'uncompress-dex-t-sdk33': uncompressDexFixture(33, UncompressDexFiles_UncompressedDexTargetSdk.SDK_33),
+  // the native libraries are not stored if the manifest does not say so, whatever the config asks for
+  'uncompress-native-libs': {
+    source: 'watch-face-from-tool',
+    mutate: async (dir) => {
+      await editManifest(dir, 'runtime', (m) => setBooleanAttribute(m, 'fusing', 'include', true));
+      await editManifest(dir, 'base', (m) => removeAttribute(m, 'application', 'extractNativeLibs'));
+      await editBundleConfig(dir, (config) => {
+        config.optimizations = create(OptimizationsSchema, {
+          ...config.optimizations,
+          uncompressNativeLibraries: create(UncompressNativeLibrariesSchema, {enabled: true}),
+        });
+      });
+    },
+  },
   // the baseline profile and the code transparency file of the bundle metadata
   'bundle-metadata': {
     source: 'watch-face-from-tool',
