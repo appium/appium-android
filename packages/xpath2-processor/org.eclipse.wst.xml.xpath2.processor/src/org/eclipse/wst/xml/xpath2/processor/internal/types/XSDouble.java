@@ -38,6 +38,7 @@ import org.eclipse.wst.xml.xpath2.processor.internal.types.builtin.BuiltinTypeLi
 public class XSDouble extends NumericType {
 
 	private static final String XS_DOUBLE = "xs:double";
+	private static final BigDecimal HALF = new BigDecimal("0.5");
 	private Double _value;
 	private XPathDecimalFormat format = new XPathDecimalFormat(
 			"0.################E0");
@@ -500,7 +501,7 @@ public class XSDouble extends NumericType {
 			return new XSDouble(value);
 		}
 		// half way between two whole numbers goes to the one nearer to positive infinity
-		double round = new BigDecimal(value).add(new BigDecimal("0.5"))
+		double round = new BigDecimal(value).add(HALF)
 				.setScale(0, BigDecimal.ROUND_FLOOR).doubleValue();
 		// a value from -0.5 up to zero rounds to negative zero
 		return new XSDouble(round == 0 && value < 0 ? -0.0d : round);
