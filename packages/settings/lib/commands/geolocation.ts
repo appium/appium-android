@@ -147,46 +147,11 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
   await this.requireRunning({shouldRestoreCurrentApp: true});
 
   let logcatMonitor: SubProcess | undefined;
-  // Settles with the error instead of rejecting, because logcat may exit before the broadcast is sent
-  let monitoringPromise: Promise<Error | null> | undefined;
-  let stopMonitoring: (() => void) | undefined;
-
+  let watcher: GpsCacheRefreshWatcher | undefined;
   if (timeoutMs > 0) {
     const cmd = [...this.adb.executable.defaultArgs, 'logcat', '-s', LOCATION_TRACKER_TAG];
     logcatMonitor = new SubProcess(this.adb.executable.path, cmd);
-    const timeoutErrorMsg =
-      `The GPS cache has not been refreshed within ${timeoutMs}ms timeout. ` +
-      `Please make sure the device under test has Appium Settings app installed and running. ` +
-      `Also, it is required that the device has Google Play Services installed or is running ` +
-      `Android 10+ otherwise.`;
-    const monitor = logcatMonitor;
-    monitoringPromise = new Promise<Error | null>((resolve) => {
-      const timer = setTimeout(() => {
-        cleanup();
-        resolve(new Error(timeoutErrorMsg));
-      }, timeoutMs);
-      const onExit = () => {
-        cleanup();
-        resolve(new Error(timeoutErrorMsg));
-      };
-      const onLines = (lines: string[]) => {
-        if (lines.some((line) => GPS_CACHE_REFRESHED_LOGS.some((x) => line.includes(x)))) {
-          cleanup();
-          resolve(null);
-        }
-      };
-      const cleanup = () => {
-        clearTimeout(timer);
-        monitor.off('exit', onExit);
-        monitor.off('lines-stderr', onLines);
-        monitor.off('lines-stdout', onLines);
-      };
-
-      monitor.on('exit', onExit);
-      monitor.on('lines-stderr', onLines);
-      monitor.on('lines-stdout', onLines);
-      stopMonitoring = cleanup;
-    });
+    watcher = watchGpsCacheRefresh(logcatMonitor, timeoutMs);
   }
 
   try {
@@ -197,12 +162,12 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
       false,
     );
 
-    if (monitoringPromise) {
+    if (watcher) {
       const startMs = performance.now();
       this.log.debug(LOG_PREFIX, `Waiting up to ${timeoutMs}ms for the GPS cache to be refreshed`);
-      const monitoringError = await monitoringPromise;
-      if (monitoringError) {
-        throw monitoringError;
+      const watchError = await watcher.promise;
+      if (watchError) {
+        throw watchError;
       }
       this.log.info(
         LOG_PREFIX,
@@ -214,9 +179,55 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
   } finally {
     // Also needed when starting the monitor or sending the broadcast fails,
     // so neither the timer nor the logcat process outlives this call
-    stopMonitoring?.();
+    watcher?.dispose();
     if (logcatMonitor?.isRunning) {
-      await logcatMonitor.stop();
+      try {
+        await logcatMonitor.stop();
+      } catch (e) {
+        // Do not hide the actual failure of the command
+        this.log.debug(LOG_PREFIX, `Cannot stop the logcat monitor: ${(e as Error).message}`);
+      }
     }
   }
+}
+
+interface GpsCacheRefreshWatcher {
+  /**
+   * Resolves with `null` once logcat confirms the GPS cache refresh, or with the timeout error if the
+   * monitor exits or nothing is confirmed in time. It never rejects, because the monitor may exit
+   * before anything awaits it.
+   */
+  promise: Promise<Error | null>;
+  /** Clears the timer and removes the monitor listeners */
+  dispose: () => void;
+}
+
+function watchGpsCacheRefresh(monitor: SubProcess, timeoutMs: number): GpsCacheRefreshWatcher {
+  const timeoutErrorMsg =
+    `The GPS cache has not been refreshed within ${timeoutMs}ms timeout. ` +
+    `Please make sure the device under test has Appium Settings app installed and running. ` +
+    `Also, it is required that the device has Google Play Services installed or is running ` +
+    `Android 10+ otherwise.`;
+  const {promise, resolve} = Promise.withResolvers<Error | null>();
+  const finish = (result: Error | null) => {
+    dispose();
+    resolve(result);
+  };
+  const onExit = () => finish(new Error(timeoutErrorMsg));
+  const onLines = (lines: string[]) => {
+    if (lines.some((line) => GPS_CACHE_REFRESHED_LOGS.some((x) => line.includes(x)))) {
+      finish(null);
+    }
+  };
+  const timer = setTimeout(() => finish(new Error(timeoutErrorMsg)), timeoutMs);
+  const dispose = () => {
+    clearTimeout(timer);
+    monitor.off('exit', onExit);
+    monitor.off('lines-stderr', onLines);
+    monitor.off('lines-stdout', onLines);
+  };
+  monitor.on('exit', onExit);
+  monitor.on('lines-stderr', onLines);
+  monitor.on('lines-stdout', onLines);
+  return {promise, dispose};
 }

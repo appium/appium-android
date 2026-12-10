@@ -7,6 +7,7 @@ import {SubProcess} from 'teen_process';
 
 import {SettingsApp} from '../../lib/client.js';
 import {LOCATION_RECEIVER, LOCATION_RETRIEVAL_ACTION, LOCATION_SERVICE} from '../../lib/constants.js';
+import {LOG_PREFIX} from '../../lib/logger.js';
 
 const serviceArgs = (extras: string) => ['am', 'start-foreground-service', ...extras.split(' '), LOCATION_SERVICE];
 
@@ -258,6 +259,24 @@ describe('geolocation', function () {
         const {promise} = await startRefresh();
         await assert.rejects(promise, /^Error: Cannot execute the 'refresh GPS cache' action\./);
         assertCleanedUp();
+      });
+
+      it('should report the broadcast failure if the logcat monitor then cannot be stopped', async function () {
+        const debug = sandbox.stub(client.log, 'debug');
+        broadcast.rejects(
+          new Error(`Cannot execute the 'refresh GPS cache' action. Check the logcat output for more details.`),
+        );
+        stop.callsFake(function (this: SubProcess) {
+          // the message teen_process uses when the process ignores SIGTERM
+          return Promise.reject(new Error(`Process didn't end after 10000ms (cmd: '${this.rep}')`));
+        });
+        const {promise} = await startRefresh();
+        await assert.rejects(promise, /^Error: Cannot execute the 'refresh GPS cache' action\./);
+        sinon.assert.calledWithExactly(
+          debug,
+          LOG_PREFIX,
+          `Cannot stop the logcat monitor: Process didn't end after 10000ms (cmd: '${monitor().rep}')`,
+        );
       });
 
       it('should not leave the timeout behind if the logcat monitor cannot be started', async function () {
