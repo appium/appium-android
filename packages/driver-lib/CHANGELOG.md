@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [16.4.1](https://github.com/appium/appium-android/compare/appium-android-driver@16.4.0...appium-android-driver@16.4.1) (2026-12-10)
+
+### Bug Fixes
+
+* **driver-lib:** emit the context update event with the automation name ([#231](https://github.com/appium/appium-android/issues/231)) ([e0f0c87](https://github.com/appium/appium-android/commit/e0f0c877357ef7e2cb1d729e6afba86ce68ac652))
+
+
 ## [16.4.0](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.4...appium-android-driver@16.4.0) (2026-12-10)
 
 ### Features
