@@ -10,7 +10,7 @@ import {promisify} from 'node:util';
 const run = promisify(execFile);
 
 const TAG = '1.18.3';
-const PROTOS = ['commands', 'config', 'device_targeting_config', 'devices', 'targeting'];
+const PROTOS = ['commands', 'config', 'device_targeting_config', 'devices', 'files', 'targeting'];
 const AAPT2_TAG = 'android-16.0.0_r1';
 const AAPT2_PROTOS = ['Resources', 'Configuration'];
 const AAPT2_URL = (name) =>

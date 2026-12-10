@@ -13,6 +13,7 @@ import {
   DIST_NS,
   childElements,
   findChild,
+  getAndroidName,
   getAndroidNameAttribute,
   rootElement,
 } from '../../lib/aab/xml-util.js';
@@ -58,6 +59,34 @@ describe('aab modules fusing', function () {
   describe('mergeManifests', function () {
     const replace = getMergerConfig('1.0.0');
     const mergeChildren = getMergerConfig('1.18.3');
+
+    it('takes the compiled string of android:name, the raw one is a fallback', function () {
+      const compiled = (name: string) =>
+        create(XmlNodeSchema, {
+          node: {
+            case: 'element',
+            value: {
+              name: 'activity',
+              attribute: [
+                {
+                  namespaceUri: ANDROID_NS,
+                  name: 'name',
+                  value: '',
+                  resourceId: NAME_ID,
+                  compiledItem: {value: {case: 'str', value: {value: name}}},
+                },
+              ],
+            },
+          },
+        });
+      const base = manifest(el('activity', {name: 'Base'}));
+      const result = mergeManifests(
+        base,
+        [{name: 'f', manifest: manifest(compiled('First'), compiled('Second'), el('activity', {name: 'Third'}))}],
+        mergeChildren,
+      );
+      assert.deepEqual(childElements(appOf(result)).map(getAndroidName), ['Base', 'First', 'Second', 'Third']);
+    });
 
     it('returns the base manifest if there is nothing to merge', function () {
       const base = manifest(el('activity', {name: 'A'}));

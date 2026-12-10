@@ -3,6 +3,7 @@
 // payloads trimmed, plus derived variants. The oracle is what `bundletool build-apks --mode=universal` makes of them.
 // Usage: npm run build && BUNDLETOOL_JAR=/path/to/bundletool-all-1.18.3.jar npm run regen:aab-fixtures
 import {execFile} from 'node:child_process';
+import {createHash, sign} from 'node:crypto';
 import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,13 @@ import {create, fromBinary, toBinary} from '@bufbuild/protobuf';
 
 import {ItemSchema, XmlNodeSchema} from '../../build/lib/aab/proto/Resources_pb.js';
 import {ZipWriter} from '../../build/lib/aab/zip-writer.js';
-import {BundleConfigSchema} from '../../build/lib/apks/proto/config_pb.js';
+import {
+  BundleConfigSchema,
+  OptimizationsSchema,
+  SplitsConfigSchema,
+  SplitDimension_Value,
+} from '../../build/lib/apks/proto/config_pb.js';
+import {AssetsSchema} from '../../build/lib/apks/proto/files_pb.js';
 
 const run = promisify(execFile);
 
@@ -82,6 +89,105 @@ const setLatestVersion = (dir) =>
     config.bundletool = {...config.bundletool, version: BUNDLETOOL_VERSION};
   });
 
+/** Adds the targeted directories (with some files) to the assets of a module. */
+async function addTargetedAssets(dir, moduleName, directories) {
+  const configFile = path.join(dir, moduleName, 'assets.pb');
+  const existing = await readFile(configFile).then(
+    (buf) => fromBinary(AssetsSchema, buf),
+    () => create(AssetsSchema),
+  );
+  const added = [];
+  for (const {path: dirPath, targeting} of directories) {
+    await mkdir(path.join(dir, moduleName, dirPath), {recursive: true});
+    await writeFile(path.join(dir, moduleName, dirPath, 'test.bin'), `content of ${dirPath}\n`);
+    added.push({path: dirPath, targeting});
+  }
+  const config = create(AssetsSchema, {directory: [...existing.directory, ...added]});
+  await writeFile(configFile, toBinary(AssetsSchema, config));
+}
+
+/** Configures the suffix stripping of the dimensions of the bundle. */
+const setSuffixStripping = (dir, dimensions) =>
+  editBundleConfig(dir, (config) => {
+    config.optimizations ??= create(OptimizationsSchema);
+    config.optimizations.splitsConfig = create(SplitsConfigSchema, {
+      splitDimension: dimensions.map(([value, enabled, defaultSuffix]) => ({
+        value,
+        suffixStripping: {enabled, defaultSuffix},
+      })),
+    });
+  });
+
+const ASTC = 9;
+const ETC2 = 10;
+const TEXTURES = [
+  {path: 'assets/textures#tcf_astc', targeting: {textureCompressionFormat: {value: [{alias: ASTC}]}}},
+  {path: 'assets/textures#tcf_etc2', targeting: {textureCompressionFormat: {value: [{alias: ETC2}]}}},
+];
+const TIERS = [
+  {path: 'assets/levels#tier_0', targeting: {deviceTier: {value: [{value: 0}]}}},
+  {path: 'assets/levels#tier_1', targeting: {deviceTier: {value: [{value: 1}]}}},
+];
+
+/** A JWS signed with a throwaway key: bundletool wants a certificate chain in it. */
+async function makeJws(workDir, payload) {
+  const keyFile = path.join(workDir, 'jws-key.pem');
+  const certFile = path.join(workDir, 'jws-cert.pem');
+  await run(
+    'openssl',
+    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes'].concat([
+      '-keyout',
+      keyFile,
+      '-out',
+      certFile,
+      '-subj',
+      '/CN=fixture',
+      '-days',
+      '36500',
+    ]),
+  );
+  const der = Buffer.from((await readFile(certFile, 'utf8')).replace(/-----[A-Z ]+-----|\s/g, ''), 'base64');
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const data = `${encode({alg: 'RS256', x5c: [der.toString('base64')]})}.${encode(payload)}`;
+  const signature = sign('sha256', Buffer.from(data), await readFile(keyFile));
+  await Promise.all([rm(keyFile), rm(certFile)]);
+  return `${data}.${signature.toString('base64url')}`;
+}
+
+/** Adds the signed list of the code files of the bundle, which bundletool verifies. */
+async function addCodeTransparency(dir, {jar}) {
+  // bundletool also lists the dex file of the archived apps from its own sources
+  const archivedDex = 'com/android/tools/build/bundletool/archive/dex/0_0_0/classes.dex';
+  const {stdout} = await run('unzip', ['-p', jar, archivedDex], {encoding: 'buffer', maxBuffer: 1 << 26});
+  const codeRelatedFile = [
+    {bundletoolRepoPath: `/${archivedDex}`, type: 'DEX', sha256: createHash('sha256').update(stdout).digest('hex')},
+  ];
+  for (const rel of await listFiles(dir)) {
+    const isDex = /^[^/]+\/dex\/[^/]+\.dex$/.test(rel);
+    const isLib = /^[^/]+\/lib\/.+\.so$/.test(rel);
+    if (isDex || isLib) {
+      const sha256 = createHash('sha256')
+        .update(await readFile(path.join(dir, rel)))
+        .digest('hex');
+      codeRelatedFile.push(
+        isDex
+          ? {path: rel, type: 'DEX', sha256}
+          : {path: rel, type: 'NATIVE_LIBRARY', apkPath: rel.slice(rel.indexOf('/') + 1), sha256},
+      );
+    }
+  }
+  const jws = await makeJws(dir, {codeRelatedFile, version: 1});
+  await addMetadata(dir, {'com.android.tools.build.bundletool/code_transparency_signed.jwt': jws});
+}
+
+/** Puts files into BUNDLE-METADATA of the bundle. */
+async function addMetadata(dir, files) {
+  for (const [rel, content] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(dir, 'BUNDLE-METADATA', rel)), {recursive: true});
+    await writeFile(path.join(dir, 'BUNDLE-METADATA', rel), content);
+  }
+}
+
 /**
  * The fixtures: `source` is a bundle of the bundletool test data, `mutate` derives a variant from it.
  */
@@ -104,6 +210,41 @@ const FIXTURES = {
     },
   },
   'install-time-modules-latest': {source: 'install-time-permanent-modules', mutate: setLatestVersion},
+  // the targeted assets of the default texture format and tier are kept, their suffixes are removed
+  'asset-suffix-stripping': {
+    source: 'watch-face-from-tool',
+    mutate: async (dir) => {
+      await addTargetedAssets(dir, 'base', [...TEXTURES, ...TIERS]);
+      await setSuffixStripping(dir, [
+        [SplitDimension_Value.TEXTURE_COMPRESSION_FORMAT, true, 'astc'],
+        [SplitDimension_Value.DEVICE_TIER, true, ''],
+      ]);
+    },
+  },
+  // the assets of the other texture format are dropped, but the suffix stays
+  'asset-default-suffix-only': {
+    source: 'watch-face-from-tool',
+    mutate: async (dir) => {
+      await addTargetedAssets(dir, 'base', TEXTURES);
+      await setSuffixStripping(dir, [[SplitDimension_Value.TEXTURE_COMPRESSION_FORMAT, false, 'etc2']]);
+    },
+  },
+  // the baseline profile and the code transparency file of the bundle metadata
+  'bundle-metadata': {
+    source: 'watch-face-from-tool',
+    mutate: (dir) =>
+      addMetadata(dir, {
+        'com.android.tools.build.profiles/baseline.prof': 'prof\n'.repeat(300),
+        'com.android.tools.build.profiles/baseline.profm': 'profm\n',
+      }),
+    // after the code files are final
+    finalize: addCodeTransparency,
+  },
+  // the legacy location of the baseline profile
+  'bundle-metadata-legacy': {
+    source: 'watch-face-from-tool',
+    mutate: (dir) => addMetadata(dir, {'assets.dexopt/baseline.prof': 'legacy prof\n'}),
+  },
 };
 
 /**
@@ -194,11 +335,12 @@ async function main() {
       }
     }
     const oracle = {bundletool: BUNDLETOOL_VERSION, aapt2: await aapt2Version(aapt2), fixtures: {}};
-    for (const [name, {source, mutate}] of Object.entries(FIXTURES)) {
+    for (const [name, {source, mutate, finalize}] of Object.entries(FIXTURES)) {
       const workDir = path.join(tmpDir, name);
       await zip.extractAllTo(path.join(sources, `${source}.aab`), workDir);
       await mutate?.(workDir);
       await trim(workDir);
+      await finalize?.(workDir, {jar});
       const aab = path.join(FIXTURES_DIR, `${name}.aab`);
       await zipDir(workDir, aab);
       const apks = path.join(tmpDir, `${name}.apks`);

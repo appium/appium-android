@@ -6,7 +6,7 @@ import {InvalidBundleError} from './errors.js';
 import {elementNode} from './proto-edit.js';
 import {isVersionAtLeast, withoutSources} from './proto-util.js';
 import {type XmlElement, XmlElementSchema, type XmlNode, XmlNodeSchema} from './proto/Resources_pb.js';
-import {childElements, findChild, getAndroidNameAttribute, rootElement} from './xml-util.js';
+import {childElements, findChild, getAndroidName, rootElement} from './xml-util.js';
 
 const GMS_VERSION_META_DATA = 'com.google.android.gms.version';
 
@@ -39,7 +39,7 @@ export function getMergerConfig(bundletoolVersion: string): MergerConfig | undef
 const elementKey = (type: string, name: string) => JSON.stringify([type, name]);
 
 function isGmsCoreVersion(element: XmlElement): boolean {
-  return getAndroidNameAttribute(element)?.value === GMS_VERSION_META_DATA;
+  return getAndroidName(element) === GMS_VERSION_META_DATA;
 }
 
 /** Fuses the manifests of the feature modules (sorted by the module name) into the base one. */
@@ -61,7 +61,7 @@ export function mergeManifests(
   for (const {manifest} of [...sortedFeatures, {manifest: base}]) {
     const application = findChild(rootElement(manifest) as XmlElement, 'application');
     for (const child of application ? childElements(application) : []) {
-      const name = getAndroidNameAttribute(child)?.value;
+      const name = getAndroidName(child);
       if (!elementsToMerge.has(child.name) || name === undefined || isGmsCoreVersion(child)) {
         continue;
       }
@@ -99,7 +99,7 @@ export function mergeManifests(
     if (child.node.case !== 'element') {
       return child;
     }
-    const name = getAndroidNameAttribute(child.node.value)?.value;
+    const name = getAndroidName(child.node.value);
     const replacement = name === undefined ? undefined : merged.get(elementKey(child.node.value.name, name));
     if (!replacement) {
       return child;
@@ -137,7 +137,7 @@ function mergeChildren(type: string, name: string, elements: readonly XmlElement
   const metaDataByName = new Map<string, XmlElement>();
   for (const element of noSource) {
     for (const meta of childElements(element, 'meta-data')) {
-      const metaName = getAndroidNameAttribute(meta)?.value;
+      const metaName = getAndroidName(meta);
       if (metaName === undefined) {
         continue;
       }
@@ -160,7 +160,7 @@ function mergeChildren(type: string, name: string, elements: readonly XmlElement
     if (el.name === 'intent-filter') {
       return false;
     }
-    const metaName = getAndroidNameAttribute(el)?.value;
+    const metaName = getAndroidName(el);
     return !(el.name === 'meta-data' && metaName !== undefined && metaDataByName.has(metaName));
   });
   for (const filter of intentFilters) {

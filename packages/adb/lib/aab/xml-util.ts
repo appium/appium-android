@@ -39,6 +39,18 @@ export function getAndroidNameAttribute(el: XmlElement): XmlAttribute | undefine
   return el.attribute.find((a) => a.namespaceUri === ANDROID_NS && a.resourceId === NAME_RESOURCE_ID);
 }
 
+/** The compiled string of the attribute with the raw value as a fallback, like bundletool does it. */
+export function getStringValue(attr: XmlAttribute): string {
+  const item = attr.compiledItem?.value;
+  return item?.case === 'str' ? item.value.value : attr.value;
+}
+
+/** The value of `android:name` of the element. */
+export function getAndroidName(el: XmlElement): string | undefined {
+  const attr = getAndroidNameAttribute(el);
+  return attr && getStringValue(attr);
+}
+
 /** The compiled boolean value of the attribute, the raw string is ignored like bundletool does. */
 export function getBooleanValue(attr: XmlAttribute): boolean {
   const item = attr.compiledItem?.value;

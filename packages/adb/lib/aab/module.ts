@@ -9,7 +9,15 @@ import {fromBinary} from '@bufbuild/protobuf';
 import {InvalidBundleError} from './errors.js';
 import {hashMapOrder} from './java-order.js';
 import {type XmlAttribute, type XmlNode, XmlNodeSchema} from './proto/Resources_pb.js';
-import {childElements, DIST_NS, findChild, getAttribute, getBooleanValue, rootElement} from './xml-util.js';
+import {
+  childElements,
+  DIST_NS,
+  findChild,
+  getAttribute,
+  getBooleanValue,
+  getStringValue,
+  rootElement,
+} from './xml-util.js';
 
 export const BASE_MODULE = 'base';
 export const MANIFEST_ENTRY = 'AndroidManifest.xml';
@@ -44,7 +52,8 @@ async function listModuleNames(aabPath: string): Promise<string[]> {
 export function parseModule(name: string, dir: string, manifest: XmlNode): BundleModule {
   const root = rootElement(manifest);
   const moduleElement = root && findChild(root, 'module', DIST_NS);
-  const type = (moduleElement && getAttribute(moduleElement, 'type', DIST_NS)?.value) || 'feature';
+  const typeAttr = moduleElement && getAttribute(moduleElement, 'type', DIST_NS);
+  const type = (typeAttr && getStringValue(typeAttr)) || 'feature';
   if (!KNOWN_MODULE_TYPES.has(type)) {
     throw new InvalidBundleError(`Found invalid type attribute '${type}' for <module> element of '${name}'`);
   }

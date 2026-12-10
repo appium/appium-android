@@ -15,6 +15,7 @@ import {
 } from '../apks/proto/config_pb.js';
 import {log} from '../logger.js';
 import {unzipFile} from '../utils/index.js';
+import {readAssetsConfig, stripAssetSuffixes} from './assets.js';
 import {InvalidBundleError, UnsupportedBundleError} from './errors.js';
 import {globToRegExp} from './glob.js';
 import {multimapKeyOrder} from './java-order.js';
@@ -31,7 +32,7 @@ import {
 import {isVersionAtLeast} from './proto-util.js';
 import {ResourceTableSchema, XmlNodeSchema, type ResourceTable, type XmlNode} from './proto/Resources_pb.js';
 import {mergeResourceTables} from './resource-merger.js';
-import {ANDROID_NS, findChild, getAttribute, rootElement} from './xml-util.js';
+import {ANDROID_NS, findChild, getAttribute, getBooleanValue, getStringValue, rootElement} from './xml-util.js';
 import {ZipWriter, type AddFileOptions} from './zip-writer.js';
 
 const RESOURCE_TABLE_ENTRY = 'resources.arsc';
@@ -40,6 +41,12 @@ const SPLITS_KEY = 'com.android.vending.splits';
 const AAPT2_TIMEOUT_MS = 5 * 60 * 1000;
 const NATIVE_LIB_PATTERN = /^lib\/[^/]+\/[^/]+\.so$/;
 const DEFAULT_ALIGNMENT = 4;
+const PROFILE_METADATA_NAMESPACE = 'com.android.tools.build.profiles';
+const LEGACY_PROFILE_METADATA_NAMESPACE = 'assets.dexopt';
+const PROFILE_APK_DIR = 'assets/dexopt';
+const PROFILE_FILES = ['baseline.prof', 'baseline.profm'];
+const BUNDLETOOL_METADATA_NAMESPACE = 'com.android.tools.build.bundletool';
+const TRANSPARENCY_FILE = 'code_transparency_signed.jwt';
 const CURRENT_BUNDLETOOL_VERSION = '1.18.3';
 const MIN_SDK_RESOURCE_ID = 0x0101020c;
 const EXTRACT_NATIVE_LIBS_RESOURCE_ID = 0x010104ea;
@@ -63,6 +70,8 @@ interface ApkFile {
   src: string;
   /** Whether it is a resource converted by aapt2 (they are compressed better) */
   isResource: boolean;
+  /** Whether the entry must not be compressed */
+  stored?: boolean;
 }
 
 /**
@@ -99,7 +108,7 @@ export async function buildUniversalApk(
     const splitsXml = table ? injectSplitsXml(manifest, table, resFiles) : undefined;
 
     const converted = await convertResources(workDir, opts.aapt2Path, {manifest, table, splitsXml, resFiles});
-    const files = await collectApkFiles(modules, converted, dexFiles);
+    const files = await collectApkFiles(modules, converted, dexFiles, bundleDir, config);
     await writeApk(dstApkPath, files, config, manifest);
   } finally {
     await fs.rimraf(workDir);
@@ -299,7 +308,8 @@ function injectSplitsXml(
   }
   const resPath = `res/xml/splits${index}.xml`;
   const root = rootElement(manifest);
-  const packageName = root && getAttribute(root, 'package')?.value;
+  const packageAttr = root && getAttribute(root, 'package');
+  const packageName = packageAttr && getStringValue(packageAttr);
   const resourceId = injectXmlFileResource(table, packageName ?? '', resPath);
   addMetaDataResourceId(manifest, SPLITS_KEY, resourceId);
   return {path: resPath, xml: buildSplitsXml(getAllLanguages(table))};
@@ -361,6 +371,8 @@ async function collectApkFiles(
   modules: readonly BundleModule[],
   convertedDir: string,
   dexFiles: ReadonlyMap<string, string>,
+  bundleDir: string,
+  config: BundleConfig,
 ): Promise<Map<string, ApkFile>> {
   const files = new Map<string, ApkFile>();
   for (const rel of await listFiles(convertedDir)) {
@@ -370,7 +382,6 @@ async function collectApkFiles(
     files.set(name, {src, isResource: false});
   }
   const dirs = [
-    ['assets', 'assets/'],
     ['lib', 'lib/'],
     ['root', ''],
   ] as const;
@@ -380,8 +391,34 @@ async function collectApkFiles(
         await addFile(files, `${prefix}${rel}`, {src: path.join(module.dir, dir, rel), isResource: false}, module.name);
       }
     }
+    const assetPaths = (await listFiles(path.join(module.dir, 'assets'))).map((rel) => `assets/${rel}`);
+    const assetsConfig = await readAssetsConfig(module.dir);
+    for (const {from, to} of stripAssetSuffixes(assetPaths, assetsConfig, config)) {
+      await addFile(files, to, {src: path.join(module.dir, from), isResource: false}, module.name);
+    }
   }
+  await addBundleMetadataFiles(files, bundleDir);
   return files;
+}
+
+/** The files that bundletool copies from `BUNDLE-METADATA` into the standalone APKs. */
+async function addBundleMetadataFiles(files: Map<string, ApkFile>, bundleDir: string): Promise<void> {
+  const find = async (namespace: string, fileName: string): Promise<string | undefined> => {
+    const file = path.join(bundleDir, 'BUNDLE-METADATA', namespace, fileName);
+    return (await fs.exists(file)) ? file : undefined;
+  };
+  for (const fileName of PROFILE_FILES) {
+    const src =
+      (await find(PROFILE_METADATA_NAMESPACE, fileName)) ?? (await find(LEGACY_PROFILE_METADATA_NAMESPACE, fileName));
+    if (src) {
+      await addFile(files, `${PROFILE_APK_DIR}/${fileName}`, {src, isResource: false, stored: true}, 'BUNDLE-METADATA');
+    }
+  }
+  // The dex files are never merged here, so the signed code transparency file always goes to the APK
+  const transparency = await find(BUNDLETOOL_METADATA_NAMESPACE, TRANSPARENCY_FILE);
+  if (transparency) {
+    await addFile(files, `META-INF/${TRANSPARENCY_FILE}`, {src: transparency, isResource: false}, 'BUNDLE-METADATA');
+  }
 }
 
 function extractNativeLibs(manifest: XmlNode): boolean {
@@ -390,7 +427,7 @@ function extractNativeLibs(manifest: XmlNode): boolean {
   const attr = application?.attribute.find(
     (a) => a.namespaceUri === ANDROID_NS && a.resourceId === EXTRACT_NATIVE_LIBS_RESOURCE_ID,
   );
-  return attr?.value !== 'false';
+  return attr ? getBooleanValue(attr) : true;
 }
 
 /**
@@ -438,17 +475,18 @@ async function writeApk(
   const writer = new ZipWriter(dstApkPath);
   try {
     for (const apkPath of [...files.keys()].sort(compareZipPaths)) {
-      const {src, isResource} = files.get(apkPath) as ApkFile;
+      const {src, isResource, stored} = files.get(apkPath) as ApkFile;
       const isRes = apkPath.startsWith('res/');
       await writer.addFile(apkPath, src, {
-        compress: forceStored(apkPath)
-          ? false
-          : {
-              level: isResource ? 9 : 6,
-              // Like aapt2: resources must gain at least 10%
-              keep: (compressed, size) =>
-                isRes ? compressed !== size && compressed + Math.floor(compressed / 10) <= size : compressed < size,
-            },
+        compress:
+          stored || forceStored(apkPath)
+            ? false
+            : {
+                level: isResource ? 9 : 6,
+                // Like aapt2: resources must gain at least 10%
+                keep: (compressed, size) =>
+                  isRes ? compressed !== size && compressed + Math.floor(compressed / 10) <= size : compressed < size,
+              },
         align: apkPath.endsWith('.so') ? nativeLibAlignment : DEFAULT_ALIGNMENT,
       });
     }
