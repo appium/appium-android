@@ -271,12 +271,14 @@ export async function getNetworkTrafficInfo(this: AndroidDriver, retries: number
     if (start >= 0) {
       data = data.substring(end + 1, data.length);
       const arrayList = data.split('\n');
+      // A row of a history starts with the first key. The first line is not always a row:
+      // a history can start with `(omitting 12 buckets)`. And other lines can contain the key,
+      // such as `NetworkStatsHistory: bucketDuration=3600` of the next network, which contains `st`
+      const isRow = (line: string, keysIndex: number) => line.trimStart().startsWith(`${NETWORK_KEYS[keysIndex][0]}=`);
 
       if (arrayList.length > 0) {
         for (let j = 0; j < NETWORK_KEYS.length; ++j) {
-          start = arrayList[0].indexOf(NETWORK_KEYS[j][0]);
-
-          if (start >= 0) {
+          if (arrayList.some((line) => isRow(line, j))) {
             index = j;
             returnValue[0] = [];
 
@@ -289,9 +291,8 @@ export async function getNetworkTrafficInfo(this: AndroidDriver, retries: number
 
         let returnIndex = 1;
         for (const dataLine of arrayList) {
-          start = dataLine.indexOf(NETWORK_KEYS[index][0]);
-
-          if (start >= 0) {
+          if (isRow(dataLine, index)) {
+            start = dataLine.indexOf(NETWORK_KEYS[index][0]);
             delimiter = dataLine.indexOf('=', start + 1);
             end = dataLine.indexOf(' ', delimiter + 1);
             bucketStart = dataLine.substring(delimiter + 1, end).trim();

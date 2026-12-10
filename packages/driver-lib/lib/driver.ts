@@ -13,6 +13,7 @@ import {BaseDriver} from 'appium/driver.js';
 import {SettingsApp} from 'io.appium.settings';
 import {LRUCache} from 'lru-cache';
 
+import {bidiEventMap} from './bidi-event-map.js';
 // oxlint-disable import/no-duplicates -- see the bare imports below
 import {
   getThirdPartyPackages,
@@ -263,6 +264,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
   implements ExternalDriver<C, string, StringRecord>
 {
   static newMethodMap = newMethodMap;
+  static newBidiEvents = bidiEventMap;
   static executeMethodMap = executeMethodMap;
 
   jwpProxyAvoid!: RouteMatcher[];
@@ -310,6 +312,10 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
 
   override get bidiProxyUrl(): string | null {
     return this.opts.chromedriverForwardBiDi ? this._bidiProxyUrl : null;
+  }
+
+  override get bidiProxyChannelKey(): string | null {
+    return this.bidiProxyUrl ? 'goog:channel' : null;
   }
 
   get settingsApp(): SettingsApp {

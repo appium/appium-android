@@ -1,6 +1,6 @@
 {
   "name": "appium-android-driver",
-  "version": "16.3.0",
+  "version": "16.4.0",
   "description": "Android UiAutomator and Chrome support for Appium",
   "keywords": [
     "android",
@@ -50,12 +50,12 @@
   },
   "dependencies": {
     "@appium/support": "^8.0.0-beta.7",
-    "appium-adb": "^17.2.0",
-    "appium-chromedriver": "^11.2.5",
+    "appium-adb": "^17.2.1",
+    "appium-chromedriver": "^11.2.6",
     "asyncbox": "^7.1.0",
     "axios": "^1.18.0",
     "dayjs": "^1.11.21",
-    "io.appium.settings": "^9.2.15",
+    "io.appium.settings": "^9.2.17",
     "lru-cache": "^11.1.0",
     "semver": "^7.0.0",
     "teen_process": "^5.0.0",
@@ -63,7 +63,7 @@
   },
   "devDependencies": {
     "@appium/tsconfig": "^2.0.0-beta.2",
-    "@appium/types": "^3.0.0",
+    "@appium/types": "^3.1.0",
     "@types/node": "^26.0.0",
     "@types/semver": "^7.5.0",
     "@types/sinon": "^22.0.0",
@@ -71,7 +71,7 @@
     "sinon": "^22.0.0"
   },
   "peerDependencies": {
-    "appium": "^4.0.0-beta.8"
+    "appium": "^4.0.0"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",

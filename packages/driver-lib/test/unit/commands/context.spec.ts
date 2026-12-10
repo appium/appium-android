@@ -359,6 +359,7 @@ describe('Context', function () {
         await driver.startChromeSession();
 
         assert.strictEqual(driver.bidiProxyUrl, chromedriverForwardBiDi ? webSocketUrl : null);
+        assert.strictEqual(driver.bidiProxyChannelKey, chromedriverForwardBiDi ? 'goog:channel' : null);
         assert.deepStrictEqual(driver._chromedriverCapsCache.get(CHROMIUM_WIN), sessionCaps);
         assert.strictEqual(driver.curContext, CHROMIUM_WIN);
         assert.strictEqual(driver.sessionChromedrivers[CHROMIUM_WIN], driver.chromedriver);

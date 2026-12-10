@@ -3,6 +3,44 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [16.4.0](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.4...appium-android-driver@16.4.0) (2026-12-10)
+
+### Features
+
+* **driver-lib:** declare the BiDi events and the proxy channel key of the driver ([#208](https://github.com/appium/appium-android/issues/208)) ([289eca6](https://github.com/appium/appium-android/commit/289eca6f1caa78748f88ac52bb27e6149fb91997))
+
+
+## [16.3.4](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.3...appium-android-driver@16.3.4) (2026-12-10)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [16.3.3](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.2...appium-android-driver@16.3.3) (2026-12-09)
+
+### Bug Fixes
+
+* **driver-lib:** parse the rows of every network history from dumpsys netstats ([#223](https://github.com/appium/appium-android/issues/223)) ([e6952d7](https://github.com/appium/appium-android/commit/e6952d711de916e4c2028633659ed429a4145547))
+
+
+## [16.3.2](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.1...appium-android-driver@16.3.2) (2026-12-09)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [16.3.1](https://github.com/appium/appium-android/compare/appium-android-driver@16.3.0...appium-android-driver@16.3.1) (2026-12-09)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
 ## [16.3.0](https://github.com/appium/appium-android/compare/appium-android-driver@16.2.5...appium-android-driver@16.3.0) (2026-12-09)
 
 ### Features

@@ -131,7 +131,8 @@ export class Logcat extends EventEmitter {
         continue;
       }
       const [message, timestamp] = value;
-      if ((this.logIndexSinceLastRequest && index > this.logIndexSinceLastRequest) || !this.logIndexSinceLastRequest) {
+      // The first line has the index 0, so compare with null rather than test for a falsy value
+      if (this.logIndexSinceLastRequest === null || index > this.logIndexSinceLastRequest) {
         recentLogIndex = index;
         result.push(toLogEntry(message, timestamp));
       }

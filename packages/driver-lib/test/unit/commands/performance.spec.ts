@@ -256,6 +256,34 @@ describe('performance data', function () {
       ]);
       assert.strictEqual(retryIntervalStub.calledWith(RETRY_COUNT, RETRY_PAUSE), true);
     });
+    it('should parse a history that starts with omitted buckets', async function () {
+      // dumpsys prints the last 32 buckets of a history unless it gets --full
+      (adb.shell as sinon.SinonStub).withArgs(shellArgs).resolves(
+        header +
+          `
+            (omitting 12 buckets)
+            st=start1 rb=rb1 rp=rp1 tb=tb1 tp=tp1 op=op1`,
+      );
+      assert.deepStrictEqual(await getNetworkTrafficInfo.bind(driver)(), [
+        NETWORK_KEYS[1],
+        ['start1', undefined, 'rb1', 'rp1', 'tb1', 'tp1', 'op1', 'dur'],
+      ]);
+    });
+    it('should only return the rows of the histories when there are several networks', async function () {
+      (adb.shell as sinon.SinonStub).withArgs(shellArgs).resolves(
+        header +
+          `
+            st=start1 rb=rb1 rp=rp1 tb=tb1 tp=tp1 op=op1
+        ident=[{type=WIFI, subType=COMBINED, networkId="AndroidWifi"}] uid=-1 set=ALL tag=0x0
+          NetworkStatsHistory: bucketDuration=dur
+            st=start2 rb=rb2 rp=rp2 tb=tb2 tp=tp2 op=op2`,
+      );
+      assert.deepStrictEqual(await getNetworkTrafficInfo.bind(driver)(), [
+        NETWORK_KEYS[1],
+        ['start1', undefined, 'rb1', 'rp1', 'tb1', 'tp1', 'op1', 'dur'],
+        ['start2', undefined, 'rb2', 'rp2', 'tb2', 'tp2', 'op2', 'dur'],
+      ]);
+    });
     it('should be fulfilled if history is empty', async function () {
       (adb.shell as sinon.SinonStub).resolves(header);
       assert.deepStrictEqual(await getNetworkTrafficInfo.bind(driver)(), []);
