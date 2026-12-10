@@ -11,6 +11,8 @@ Test bundles for the `.aab` to universal `.apk` conversion (`lib/aab`).
 - `asset-suffix-stripping` and `asset-default-suffix-only` add texture format and device tier targeted assets
   with the suffix stripping configured. `bundle-metadata` and `bundle-metadata-legacy` add the baseline profile
   (new and legacy location) and a signed code transparency file (made with a throwaway key).
+- `uncompress-dex-q` and `uncompress-dex-t-sdk33` ask for the uncompressed dex files; bundletool still deflates them
+  in the universal apk.
 - `oracle.json` lists the entries of the `universal.apk` that `bundletool build-apks --mode=universal` makes of them.
 
 Regenerate everything (needs Java) with

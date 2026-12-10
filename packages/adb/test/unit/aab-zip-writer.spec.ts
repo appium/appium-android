@@ -112,6 +112,27 @@ describe('aab ZipWriter', function () {
     assert.equal(parsed[3].method, 8);
   });
 
+  it('aligns the data to 64 KiB within the limit of the extra field', async function () {
+    const dst = path.join(tmpRoot, 'aligned-64k.zip');
+    const writer = new ZipWriter(dst);
+    await writer.addBuffer('a', Buffer.alloc(10), {compress: false});
+    await writer.addBuffer('b.so', Buffer.alloc(10), {compress: false, align: 65536});
+    await writer.addBuffer('c', Buffer.alloc(10), {compress: false});
+    await writer.addBuffer('d.so', Buffer.alloc(10), {compress: false, align: 65536});
+    await writer.finish();
+    const parsed = parseZip(await readFile(dst));
+    assert.equal(parsed[1].dataOffset % 65536, 0);
+    assert.equal(parsed[3].dataOffset % 65536, 0);
+  });
+
+  it('fails if the 64 KiB padding does not fit the extra field', async function () {
+    const writer = new ZipWriter(path.join(tmpRoot, 'unaligned-64k.zip'));
+    // The next entry has to be padded by 3 bytes, which is below the minimal extra field
+    await writer.addBuffer('a', Buffer.alloc(65536 - 3 - 62), {compress: false});
+    await assert.rejects(writer.addBuffer('b', Buffer.alloc(1), {compress: false, align: 65536}), /does not fit/);
+    writer.destroy();
+  });
+
   it('is reproducible', async function () {
     const build = async (name: string) => {
       const dst = path.join(tmpRoot, name);

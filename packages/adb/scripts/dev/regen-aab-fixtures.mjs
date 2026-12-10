@@ -20,6 +20,8 @@ import {
   OptimizationsSchema,
   SplitsConfigSchema,
   SplitDimension_Value,
+  UncompressDexFilesSchema,
+  UncompressDexFiles_UncompressedDexTargetSdk,
 } from '../../build/lib/apks/proto/config_pb.js';
 import {AssetsSchema} from '../../build/lib/apks/proto/files_pb.js';
 
@@ -65,6 +67,26 @@ function setBooleanAttribute(node, elementName, attributeName, value) {
   if (!visit(node)) {
     throw new Error(`<${elementName} ${attributeName}> cannot be found`);
   }
+}
+
+/** Sets minSdkVersion of the uses-sdk element in a proto manifest, if there is one. */
+function setMinSdk(node, value) {
+  const visit = (n) => {
+    if (n.node.case !== 'element') {
+      return false;
+    }
+    const el = n.node.value;
+    const attr = el.name === 'uses-sdk' && el.attribute.find((a) => a.name === 'minSdkVersion');
+    if (attr) {
+      attr.value = String(value);
+      attr.compiledItem = create(ItemSchema, {
+        value: {case: 'prim', value: {oneofValue: {case: 'intDecimalValue', value}}},
+      });
+      return true;
+    }
+    return el.child.some(visit);
+  };
+  visit(node);
 }
 
 /** Applies a change to the proto manifest of a module. */
@@ -188,6 +210,26 @@ async function addMetadata(dir, files) {
   }
 }
 
+/** A bundle that asks for the uncompressed dex files and has the given minSdkVersion. */
+function uncompressDexFixture(minSdk, targetSdk) {
+  return {
+    source: 'install-time-permanent-modules',
+    mutate: async (dir) => {
+      for (const entry of await readdir(dir, {withFileTypes: true})) {
+        if (entry.isDirectory() && entry.name !== 'BUNDLE-METADATA' && entry.name !== 'META-INF') {
+          await editManifest(dir, entry.name, (m) => setMinSdk(m, minSdk));
+        }
+      }
+      await editBundleConfig(dir, (config) => {
+        config.optimizations = create(OptimizationsSchema, {
+          ...config.optimizations,
+          uncompressDexFiles: create(UncompressDexFilesSchema, {enabled: true, uncompressedDexTargetSdk: targetSdk}),
+        });
+      });
+    },
+  };
+}
+
 /**
  * The fixtures: `source` is a bundle of the bundletool test data, `mutate` derives a variant from it.
  */
@@ -229,6 +271,9 @@ const FIXTURES = {
       await setSuffixStripping(dir, [[SplitDimension_Value.TEXTURE_COMPRESSION_FORMAT, false, 'etc2']]);
     },
   },
+  // bundletool does not store the dex files of the universal apk, whatever the config and minSdkVersion say
+  'uncompress-dex-q': uncompressDexFixture(29, UncompressDexFiles_UncompressedDexTargetSdk.UNSPECIFIED),
+  'uncompress-dex-t-sdk33': uncompressDexFixture(33, UncompressDexFiles_UncompressedDexTargetSdk.SDK_33),
   // the baseline profile and the code transparency file of the bundle metadata
   'bundle-metadata': {
     source: 'watch-face-from-tool',

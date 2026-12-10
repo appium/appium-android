@@ -14,6 +14,7 @@ const DOS_TIME = 0;
 const DOS_DATE = (1 << 9) | (1 << 5) | 1;
 // zipalign's padding extra field id
 const ALIGN_EXTRA_ID = 0xd935;
+const MAX_EXTRA_LENGTH = 0xffff;
 const UTF8_FLAG = 0x0800;
 
 export interface AddFileOptions {
@@ -132,7 +133,7 @@ export class ZipWriter {
       this.assertZip32(this.position + LOCAL_HEADER_SIZE + nameBuf.length + compressedSize);
 
       const offset = this.position;
-      const extra = method === 0 ? this.alignmentExtra(nameBuf.length, opts.align ?? 0) : Buffer.alloc(0);
+      const extra = method === 0 ? this.alignmentExtra(name, nameBuf.length, opts.align ?? 0) : Buffer.alloc(0);
       const h = Buffer.alloc(LOCAL_HEADER_SIZE);
       h.writeUInt32LE(0x04034b50, 0);
       h.writeUInt16LE(method === 0 ? 10 : 20, 4);
@@ -163,7 +164,7 @@ export class ZipWriter {
     }
   }
 
-  private alignmentExtra(nameLength: number, align: number): Buffer {
+  private alignmentExtra(name: string, nameLength: number, align: number): Buffer {
     if (align <= 1) {
       return Buffer.alloc(0);
     }
@@ -174,6 +175,10 @@ export class ZipWriter {
     // The extra field header is 4 bytes + 2 bytes of the alignment value
     while (pad < 6) {
       pad += align;
+    }
+    // Possible with 64 KiB only: the padding of 1-5 bytes needs one more page
+    if (pad > MAX_EXTRA_LENGTH) {
+      throw new Error(`Cannot align the entry '${name}' to ${align} bytes: the padding does not fit the extra field`);
     }
     const extra = Buffer.alloc(pad);
     extra.writeUInt16LE(ALIGN_EXTRA_ID, 0);
