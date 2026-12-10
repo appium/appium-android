@@ -26,7 +26,7 @@ import org.w3c.dom.Element;
  * (XPath 2.0, B.1 and B.2), whichever side the xs:integer is on.
  */
 public class NumericComparisonPromotionTest {
-    private static final String XML = "<r><a/><a/><a/><b><a/></b></r>";
+    private static final String XML = "<r x=\"2.5\" y=\"2\"><a/><a/><a/><b><a/></b></r>";
 
     private Document doc;
 
@@ -96,6 +96,37 @@ public class NumericComparisonPromotionTest {
         assertTrue("xs:float(0.1) gt 0.1e0");
         assertTrue("0.1e0 lt xs:float(0.1)");
         assertTrue("xs:float(0.5) eq 0.5e0");
+    }
+
+    @Test
+    public void anUntypedAttributeIsComparedOnEitherSide() throws Exception {
+        // A general comparison casts the attribute to xs:double, which is then compared with the integer
+        assertFalse("2 = /r/@x");
+        assertFalse("/r/@x = 2");
+        assertTrue("2 != /r/@x");
+        assertTrue("2 < /r/@x");
+        assertTrue("/r/@x > 2");
+        assertTrue("2 = /r/@y");
+    }
+
+    @Test
+    public void aDoubleOrAFloatIsComparedWithAFraction() throws Exception {
+        assertTrue("2.5e0 eq 2.5");
+        assertTrue("2.5e0 gt 2.25");
+        assertTrue("xs:float(1.5) gt 1.25");
+        assertTrue("1.25 lt xs:float(1.5)");
+        assertTrue("2 != 2.5");
+    }
+
+    @Test
+    public void infinityAndNaNAreKept() throws Exception {
+        assertTrue("1 lt xs:double('INF')");
+        assertTrue("-1 gt xs:double('-INF')");
+        assertTrue("2 lt xs:float('INF')");
+        assertFalse("1 eq xs:double('NaN')");
+        assertTrue("1 ne xs:double('NaN')");
+        assertFalse("1 lt xs:double('NaN')");
+        assertFalse("1 = xs:float('NaN')");
     }
 
     @Test
