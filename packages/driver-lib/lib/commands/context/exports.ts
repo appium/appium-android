@@ -411,7 +411,7 @@ export async function notifyBiDiContextChange(this: AndroidDriver): Promise<void
   const name = await this.getCurrentContext();
   this.eventEmitter.emit(
     BIDI_EVENT_NAME,
-    makeContextUpdatedEvent(String(this.opts.automationName)?.toLowerCase(), name),
+    makeContextUpdatedEvent(name, String(this.opts.automationName).toLowerCase()),
   );
   this.eventEmitter.emit(BIDI_EVENT_NAME, makeObsoleteContextUpdatedEvent(name));
 }
