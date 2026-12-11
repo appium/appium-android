@@ -10,6 +10,10 @@ model {
       description 'The ADB commands (apps, apks/aab, device, emulator, files, network, signing, system calls, ...), written as functions bound to the ADB instance, plus the shared public types.'
       metadata { paths 'lib/tools/**' }
     }
+    aab = component 'aab' {
+      description 'Builds a universal APK from an Android App Bundle using the shared bundle protobuf definitions.'
+      metadata { paths 'lib/aab/**' }
+    }
     apks = component 'apks' {
       description 'TypeScript port of the bundletool logic that matches the splits of an .apks archive to a device spec. Includes the generated protobuf bindings.'
       metadata { paths 'lib/apks/**' }
@@ -40,6 +44,9 @@ model {
     }
   }
 
+  appium-adb.aab -> appium-adb.apks
+  appium-adb.aab -> appium-adb.logger
+  appium-adb.aab -> appium-adb.utils
   appium-adb.adb -> appium-adb.logcat
   appium-adb.adb -> appium-adb.logger
   appium-adb.adb -> appium-adb.tools
@@ -54,6 +61,7 @@ model {
   appium-adb.java-tools -> appium-adb.tools
   appium-adb.java-tools -> appium-adb.utils
   appium-adb.logcat -> appium-adb.tools
+  appium-adb.tools -> appium-adb.aab
   appium-adb.tools -> appium-adb.adb
   appium-adb.tools -> appium-adb.apks
   appium-adb.tools -> appium-adb.java-tools
