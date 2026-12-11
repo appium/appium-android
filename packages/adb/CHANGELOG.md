@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.3.1](https://github.com/appium/appium-android/compare/appium-adb@17.3.0...appium-adb@17.3.1) (2026-12-11)
+
+### Miscellaneous Chores
+
+* check the architecture of the TypeScript packages with @appium/archward ([#225](https://github.com/appium/appium-android/issues/225)) ([965b18c](https://github.com/appium/appium-android/commit/965b18cd42f2aa680a557b0cd956143bf0020e62))
+
+
 ## [17.3.0](https://github.com/appium/appium-android/compare/appium-adb@17.2.1...appium-adb@17.3.0) (2026-12-11)
 
 ### Features

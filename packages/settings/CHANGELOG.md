@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.2.19](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.18...io.appium.settings@9.2.19) (2026-12-11)
+
+### Miscellaneous Chores
+
+* check the architecture of the TypeScript packages with @appium/archward ([#225](https://github.com/appium/appium-android/issues/225)) ([965b18c](https://github.com/appium/appium-android/commit/965b18cd42f2aa680a557b0cd956143bf0020e62))
+
+
 ## [9.2.18](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.17...io.appium.settings@9.2.18) (2026-12-11)
 
 **Note:** Version bump only for package io.appium.settings
