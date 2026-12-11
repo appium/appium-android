@@ -1,0 +1,329 @@
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/commands/app-management.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/app-management.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/app-management.ts", "lib/driver.ts", "lib/commands/context/exports.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/app-management.ts", "lib/driver.ts", "lib/commands/geolocation.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/appearance.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/bidi/helpers.ts", "lib/driver.ts", "lib/commands/log.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/bidi/helpers.ts", "lib/driver.ts", "lib/commands/media-stream/exports.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/bluetooth.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": [
+          "lib/commands/context/cache.ts",
+          "lib/commands/types.ts",
+          "lib/driver.ts",
+          "lib/commands/context/exports.ts",
+          "lib/commands/context/helpers.ts"
+        ],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": [
+          "lib/commands/context/cache.ts",
+          "lib/commands/types.ts",
+          "lib/driver.ts",
+          "lib/commands/context/helpers.ts"
+        ],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/context/exports.ts", "lib/commands/context/helpers.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/context/exports.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/context/exports.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/context/helpers.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/context/helpers.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/context/helpers.ts", "lib/driver.ts", "lib/commands/execute.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": [
+          "lib/commands/device/common.ts",
+          "lib/commands/device/utils.ts",
+          "lib/commands/image-injection.ts",
+          "lib/driver.ts"
+        ],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/common.ts", "lib/commands/device/utils.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/common.ts", "lib/commands/geolocation.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/common.ts", "lib/commands/keyboard.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/common.ts", "lib/commands/time.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/common.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/common.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/emulator-actions.ts", "lib/commands/device/utils.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/emulator-actions.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/emulator-actions.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/device/emulator-console.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/deviceidle.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/element.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/element.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/execute.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/file-actions.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/find.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/find.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/geolocation.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/geolocation.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/gestures.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/image-injection.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/ime.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/intent.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/intent.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/keyboard.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/keyboard.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/legacy.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": [
+          "lib/commands/lock/exports.ts",
+          "lib/commands/lock/helpers.ts",
+          "lib/commands/types.ts",
+          "lib/driver.ts"
+        ],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/lock/exports.ts", "lib/commands/lock/helpers.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/lock/exports.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/lock/exports.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/log.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/media-projection.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/media-projection.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/media-stream/exports.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/memory.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/memory.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/misc.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/misc.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/network.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/network.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/nfc.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/nfc.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/performance.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/performance.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/permissions.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/recordscreen.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/recordscreen.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/resources.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/resources.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/shell.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/streamscreen.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/streamscreen.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/system-bars.ts", "lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/system-bars.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/time.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/commands/types.ts", "lib/driver.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      },
+      {
+        "cycle": ["lib/driver.ts", "lib/method-map.ts"],
+        "reason": "Command functions take AndroidDriver as the type of this"
+      }
+    ]
+  }
+}

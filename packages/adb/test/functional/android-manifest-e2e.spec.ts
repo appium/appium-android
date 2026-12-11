@@ -6,7 +6,8 @@ import {fs, tempDir} from '@appium/support';
 
 import {ADB} from '../../lib/adb.js';
 import {getAndroidPlatformAndPath} from '../../lib/tools/android-manifest.js';
-import {readPackageManifest, requireSdkRoot} from '../../lib/utils/index.js';
+import {readPackageManifest} from '../../lib/tools/package-manifest.js';
+import {requireSdkRoot} from '../../lib/utils/index.js';
 import {APIDEMOS_PKG, APIDEMOS_ACTIVITY_SHORT, getApiDemosPath} from './setup.js';
 
 describe('Android-manifest', function () {

@@ -1,0 +1,6 @@
+views {
+  view components of appium-adb {
+    title 'Components of appium-adb'
+    include appium-adb.*
+  }
+}

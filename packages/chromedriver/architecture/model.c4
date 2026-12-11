@@ -1,0 +1,73 @@
+// Architecture of appium-chromedriver.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-chromedriver = container 'appium-chromedriver' {
+    chromedriver = component 'chromedriver.ts' {
+      description 'The Chromedriver class: owns the process and session lifecycle and delegates the work to the commands.'
+      metadata { paths 'lib/chromedriver.ts' }
+    }
+    commands = component 'commands' {
+      description 'Chromedriver operations (binary discovery, process control, session, version detection) written as functions bound to the Chromedriver instance.'
+      metadata { paths 'lib/commands/**' }
+    }
+    storage-client = component 'storage-client' {
+      description 'Client for the Chrome-for-Testing and googleapis storages: lists, downloads and caches chromedriver builds.'
+      metadata { paths 'lib/storage-client/**' }
+    }
+    archive-installer = component 'archive-installer.ts' {
+      description 'Unpacks a chromedriver archive and registers the binary as trusted.'
+      metadata { paths 'lib/archive-installer.ts' }
+    }
+    driver-installer = component 'driver-installer.ts' {
+      description 'Downloads chromedriver or edgedriver from a CDN and installs it through the archive installer.'
+      metadata { paths 'lib/driver-installer.ts' }
+    }
+    checksums = component 'checksums.ts' {
+      description 'SHA-256 checks and the trust store that decides whether a chromedriver binary is known.'
+      metadata { paths 'lib/checksums.ts' }
+    }
+    utils = component 'utils.ts' {
+      description 'Platform detection, paths, version comparison and download helpers shared by the other components.'
+      metadata { paths 'lib/utils.ts' }
+    }
+    constants = component 'constants.ts' {
+      description 'Events, states, platform names and storage URLs. A leaf with no dependencies.'
+      metadata { paths 'lib/constants.ts' }
+    }
+    types = component 'types.ts' {
+      description 'Public option and data types. A leaf with no dependencies.'
+      metadata { paths 'lib/types.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: re-exports what other packages are allowed to import.'
+      metadata { paths 'lib/index.ts' }
+    }
+  }
+
+  appium-chromedriver.archive-installer -> appium-chromedriver.checksums
+  appium-chromedriver.checksums -> appium-chromedriver.utils
+  appium-chromedriver.chromedriver -> appium-chromedriver.commands
+  appium-chromedriver.chromedriver -> appium-chromedriver.constants
+  appium-chromedriver.chromedriver -> appium-chromedriver.storage-client
+  appium-chromedriver.chromedriver -> appium-chromedriver.types
+  appium-chromedriver.chromedriver -> appium-chromedriver.utils
+  appium-chromedriver.commands -> appium-chromedriver.checksums
+  appium-chromedriver.commands -> appium-chromedriver.constants
+  appium-chromedriver.commands -> appium-chromedriver.storage-client
+  appium-chromedriver.commands -> appium-chromedriver.types
+  appium-chromedriver.commands -> appium-chromedriver.utils
+  appium-chromedriver.driver-installer -> appium-chromedriver.archive-installer
+  appium-chromedriver.driver-installer -> appium-chromedriver.constants
+  appium-chromedriver.driver-installer -> appium-chromedriver.utils
+  appium-chromedriver.index -> appium-chromedriver.archive-installer
+  appium-chromedriver.index -> appium-chromedriver.chromedriver
+  appium-chromedriver.index -> appium-chromedriver.driver-installer
+  appium-chromedriver.index -> appium-chromedriver.storage-client
+  appium-chromedriver.index -> appium-chromedriver.types
+  appium-chromedriver.storage-client -> appium-chromedriver.checksums
+  appium-chromedriver.storage-client -> appium-chromedriver.constants
+  appium-chromedriver.storage-client -> appium-chromedriver.types
+  appium-chromedriver.storage-client -> appium-chromedriver.utils
+  appium-chromedriver.utils -> appium-chromedriver.constants
+  appium-chromedriver.utils -> appium-chromedriver.types
+}

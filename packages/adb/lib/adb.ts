@@ -23,8 +23,8 @@ import * as logcatCommands from './tools/logcat-commands.js';
 import * as networkCommands from './tools/network-commands.js';
 import * as processCommands from './tools/process-commands.js';
 import * as systemCommands from './tools/system-calls.js';
-import type {LogcatOpts, StringRecord} from './tools/types.js';
-import type {ADBOptions, ADBExecutable} from './types.js';
+import type {ADBExecutable, LogcatOpts, StringRecord} from './tools/types.js';
+import type {ADBOptions} from './types.js';
 import {
   DEFAULT_ADB_EXEC_TIMEOUT,
   cloneDeep,

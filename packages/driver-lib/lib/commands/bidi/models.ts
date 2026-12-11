@@ -1,6 +1,6 @@
 import type {LogEntry} from 'appium-adb';
 
-import {NATIVE_WIN} from '../context/helpers.js';
+import {NATIVE_WIN} from '../constants.js';
 import {CONTEXT_UPDATED_EVENT, LOG_ENTRY_ADDED_EVENT, CONTEXT_UPDATED_EVENT_OBSOLETE} from './constants.js';
 import type {BiDiLogLevel, LogEntryAddedEvent, ContextUpdatedEvent} from './types.js';
 

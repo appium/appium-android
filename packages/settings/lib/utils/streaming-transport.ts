@@ -3,8 +3,19 @@ import net from 'node:net';
 import type {ADB} from 'appium-adb';
 import {retryInterval} from 'asyncbox';
 
-import type {LocalPortOpts} from '../commands/types.js';
 import {createParserState, parseFrames, StreamTrack, type StreamFrame} from './streaming-protocol.js';
+
+/**
+ * Options for choosing the local TCP port used to bridge a live stream's
+ * on-device socket to the host via `adb forward`. At most one of these may be
+ * provided; if neither is given, an OS-assigned ephemeral port is used.
+ */
+export interface LocalPortOpts {
+  /** Use this exact local TCP port. Throws if it's already in use. */
+  localPort?: number;
+  /** Pick the first free local TCP port from this inclusive [min, max] range. */
+  localPortRange?: [number, number];
+}
 
 const DEFAULT_QUEUE_CAPACITY = 60;
 const CONNECT_TIMEOUT_MS = 5000;
