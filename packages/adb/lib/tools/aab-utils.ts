@@ -1,13 +1,17 @@
 import crypto from 'node:crypto';
+import {access, constants} from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 import {fs, tempDir, util} from '@appium/support';
 import {AsyncLock} from 'asyncbox';
 import {LRUCache} from 'lru-cache';
 
+import {InvalidBundleError, UnsupportedBundleError} from '../aab/errors.js';
+import {buildUniversalApk} from '../aab/universal.js';
 import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
-import {unzipFile} from '../utils/index.js';
+import {signApkWithKeystore, type SigningKeystore} from './apk-signing.js';
 import type {ApkCreationOptions, StringRecord} from './types.js';
 
 const AAB_CACHE = new LRUCache<string, string>({
@@ -15,7 +19,28 @@ const AAB_CACHE = new LRUCache<string, string>({
   dispose: (extractedFilesRoot) => fs.rimraf(extractedFilesRoot),
 });
 const AAB_CACHE_GUARD = new AsyncLock();
-const UNIVERSAL_APK = 'universal.apk';
+const DEBUG_KEY_ALIAS = 'AndroidDebugKey';
+const DEBUG_KEY_PASSWORD = 'android';
+
+async function isReadable(file: string): Promise<boolean> {
+  try {
+    await access(file, constants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The debug keystore that bundletool signs with by default, searched in the same places. */
+async function findDebugKeystore(): Promise<string | undefined> {
+  for (const dir of [process.env.ANDROID_SDK_HOME, os.homedir(), process.env.HOME]) {
+    const candidate = dir ? path.join(dir, '.android', 'debug.keystore') : undefined;
+    if (candidate && (await isReadable(candidate))) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
 
 process.on('exit', () => {
   if (!AAB_CACHE.size) {
@@ -35,9 +60,10 @@ process.on('exit', () => {
 });
 
 /**
- * Builds a universal .apk from the given .aab package. See
- * https://developer.android.com/studio/command-line/bundletool#generate_apks
- * for more details.
+ * Builds a universal .apk from the given .aab package, the same way
+ * `bundletool build-apks --mode=universal` does it, but without bundletool.jar.
+ * The .apk is signed with apksigner using the given keystore, otherwise the local debug keystore
+ * if it exists (like bundletool does), otherwise the default certificate.
  *
  * @param aabPath Full path to the source .aab package
  * @param opts Options for APK creation
@@ -56,6 +82,7 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
     const aabHash = await fs.hash(aabPath);
     const {keystore, keystorePassword, keyAlias, keyPassword} = opts;
     let cacheHash = aabHash;
+    let signing: SigningKeystore | undefined;
     if (keystore) {
       if (!(await fs.exists(keystore))) {
         throw new Error(`The keystore file at '${keystore}' either does not exist or is not accessible`);
@@ -66,13 +93,24 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
             'and key password if the keystore path is set',
         );
       }
-      // bundletool reads only the first line of a `file:` secret
-      if (/[\r\n]/.test(keystorePassword) || /[\r\n]/.test(keyPassword)) {
-        throw new Error('The keystore and key passwords must not contain line breaks');
+      signing = {keystorePath: keystore, keyAlias, keystorePassword, keyPassword};
+    } else {
+      // Keep the signer of the previously installed builds, like bundletool does
+      const debugKeystore = await findDebugKeystore();
+      if (debugKeystore) {
+        log.debug(`Using the debug keystore at '${debugKeystore}' to sign the universal .apk`);
+        signing = {
+          keystorePath: debugKeystore,
+          keyAlias: DEBUG_KEY_ALIAS,
+          keystorePassword: DEBUG_KEY_PASSWORD,
+          keyPassword: DEBUG_KEY_PASSWORD,
+        };
       }
-      const keystoreHash = await fs.hash(keystore);
+    }
+    if (signing?.keystorePath && signing.keyAlias) {
+      const keystoreHash = await fs.hash(signing.keystorePath);
       const keyAliasHash = crypto.createHash('sha1');
-      keyAliasHash.update(keyAlias);
+      keyAliasHash.update(signing.keyAlias);
       cacheHash = [cacheHash, keystoreHash, keyAliasHash.digest('hex')].join(':');
     }
     log.debug(`Calculated the cache key for '${aabPath}': ${cacheHash}`);
@@ -88,87 +126,27 @@ export async function extractUniversalApk(this: ADB, aabPath: string, opts: ApkC
     }
 
     const tmpRoot = await tempDir.openDir();
-    const tmpApksPath = path.join(tmpRoot, `${aabName}.apks`);
-    // bundletool only supports `pass:` and `file:` secrets; use owner-only files (0600 is a no-op on Windows)
-    // to keep them out of argv
-    const secretFiles: string[] = [];
-    let cleanupFailure: PromiseRejectedResult | undefined;
-    const writeSecretFile = async (name: string, value: string): Promise<string> => {
-      const filePath = path.join(tmpRoot, name);
-      await fs.writeFile(filePath, value, {mode: 0o600});
-      secretFiles.push(filePath);
-      return filePath;
-    };
+    const resultPath = path.join(tmpRoot, apkName);
     try {
       await this.initAapt2();
-      const binaries = this.binaries as StringRecord;
-      try {
-        const ksPassFile = keystore ? await writeSecretFile('.ks-pass', keystorePassword as string) : undefined;
-        const keyPassFile = keystore ? await writeSecretFile('.key-pass', keyPassword as string) : undefined;
-        const args = [
-          'build-apks',
-          '--aapt2',
-          binaries.aapt2,
-          '--bundle',
-          aabPath,
-          '--output',
-          tmpApksPath,
-          ...(keystore
-            ? [
-                '--ks',
-                keystore,
-                '--ks-pass',
-                `file:${ksPassFile}`,
-                '--ks-key-alias',
-                keyAlias,
-                '--key-pass',
-                `file:${keyPassFile}`,
-              ]
-            : []),
-          '--mode=universal',
-        ];
-        log.debug(`Preparing universal .apks bundle from '${aabPath}'`);
-        await this.execBundletool(args, `Cannot build a universal .apks bundle from '${aabPath}'`);
-      } finally {
-        const results = await Promise.allSettled(secretFiles.map((f) => fs.rimraf(f)));
-        cleanupFailure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      log.debug(`Preparing the universal .apk from '${aabPath}'`);
+      await buildUniversalApk(aabPath, resultPath, {aapt2Path: (this.binaries as StringRecord).aapt2});
+      if (signing) {
+        await signApkWithKeystore(this, resultPath, signing, {jarsignerFallback: false});
+      } else {
+        await this.signWithDefaultCert(resultPath);
       }
-      if (cleanupFailure) {
-        // the outer catch removes the whole temp dir instead of caching it
-        throw new Error('Cannot remove the temporary secret files', {cause: cleanupFailure.reason});
-      }
-
-      log.debug(`Unpacking universal application bundle at '${tmpApksPath}' to '${tmpRoot}'`);
-      await unzipFile(tmpApksPath, tmpRoot);
-      let universalApkPath: string | undefined;
-      const fileDeletionPromises: Promise<void>[] = [];
-      const allFileNames = await fs.readdir(tmpRoot);
-      for (const fileName of allFileNames) {
-        const fullPath = path.join(tmpRoot, fileName);
-        if (fileName === UNIVERSAL_APK) {
-          universalApkPath = fullPath;
-        } else {
-          fileDeletionPromises.push(fs.rimraf(fullPath));
-        }
-      }
-      try {
-        await Promise.all(fileDeletionPromises);
-      } catch {}
-      if (!universalApkPath) {
-        log.debug(`The following items were extracted from the .aab bundle: ${allFileNames.join(', ')}`);
-        throw new Error(
-          `${UNIVERSAL_APK} cannot be found in '${aabPath}' bundle. ` +
-            `Does the archive contain a valid application bundle?`,
-        );
-      }
-      const resultPath = path.join(tmpRoot, apkName);
-      log.debug(`Found ${UNIVERSAL_APK} at '${universalApkPath}'. Caching it to '${resultPath}'`);
-      await fs.mv(universalApkPath, resultPath);
       AAB_CACHE.set(cacheHash, tmpRoot);
       return resultPath;
     } catch (e) {
       await fs.rimraf(tmpRoot);
-      throw e;
+      // The typed errors are already descriptive and callers may want to tell them apart
+      if (e instanceof InvalidBundleError || e instanceof UnsupportedBundleError) {
+        throw e;
+      }
+      throw new Error(`Cannot build a universal .apk from '${aabPath}'. Original error: ${(e as Error).message}`, {
+        cause: e,
+      });
     }
   });
 }

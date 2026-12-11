@@ -39,6 +39,7 @@
     "clean": "npm run build -- --clean",
     "dev": "npm run build -- --watch",
     "gen:protos": "node scripts/dev/gen-bundletool-protos.mjs",
+    "regen:aab-fixtures": "node scripts/dev/regen-aab-fixtures.mjs",
     "regen:apks-oracle": "node scripts/dev/regen-apks-oracle.mjs",
     "prepare": "npm run build",
     "rebuild": "npm run clean && npm run build",

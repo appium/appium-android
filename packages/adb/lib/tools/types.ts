@@ -6,7 +6,8 @@ export interface ApkCreationOptions {
   /**
    * Specifies the path to the deployment keystore used
    * to sign the APKs. This flag is optional. If you don't include it,
-   * bundletool attempts to sign your APKs with a debug signing key.
+   * the APKs are signed with the debug keystore (`~/.android/debug.keystore`) if there is one
+   * (only for the .apk made of a .aab), otherwise with the default Appium certificate.
    * If the .apk has been already signed and cached then it is not going to be resigned
    * unless a different keystore or key alias is used.
    */
