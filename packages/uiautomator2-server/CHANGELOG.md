@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.7.7](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.7.6...appium-uiautomator2-server@11.7.7) (2026-12-11)
+
+**Note:** Version bump only for package appium-uiautomator2-server
+
+
+
+
+
 ## [11.7.6](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.7.5...appium-uiautomator2-server@11.7.6) (2026-12-09)
 
 **Note:** Version bump only for package appium-uiautomator2-server

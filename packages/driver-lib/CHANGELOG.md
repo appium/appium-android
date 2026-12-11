@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [16.5.0](https://github.com/appium/appium-android/compare/appium-android-driver@16.4.2...appium-android-driver@16.5.0) (2026-12-11)
+
+### Features
+
+* **adb:** convert .aab to a universal .apk without bundletool.jar ([#222](https://github.com/appium/appium-android/issues/222)) ([390cd9c](https://github.com/appium/appium-android/commit/390cd9c3a1361b7fe001d5ad5ed4e97a7994195d))
+
+
 ## [16.4.2](https://github.com/appium/appium-android/compare/appium-android-driver@16.4.1...appium-android-driver@16.4.2) (2026-12-11)
 
 **Note:** Version bump only for package appium-android-driver

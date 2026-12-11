@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.3.0](https://github.com/appium/appium-android/compare/appium-adb@17.2.1...appium-adb@17.3.0) (2026-12-11)
+
+### Features
+
+* **adb:** convert .aab to a universal .apk without bundletool.jar ([#222](https://github.com/appium/appium-android/issues/222)) ([390cd9c](https://github.com/appium/appium-android/commit/390cd9c3a1361b7fe001d5ad5ed4e97a7994195d))
+
+
 ## [17.2.1](https://github.com/appium/appium-android/compare/appium-adb@17.2.0...appium-adb@17.2.1) (2026-12-09)
 
 ### Bug Fixes
