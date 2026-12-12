@@ -1,6 +1,6 @@
 {
   "name": "appium-adb",
-  "version": "17.3.2",
+  "version": "17.3.3",
   "description": "Android Debug Bridge interface",
   "homepage": "https://appium.io",
   "bugs": {
