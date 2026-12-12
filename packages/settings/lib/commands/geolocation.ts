@@ -218,8 +218,8 @@ function watchGpsCacheRefresh(monitor: SubProcess, timeoutMs: number): GpsCacheR
     resolve(result);
   };
   const onExit = () => finish(new Error(timeoutErrorMsg));
-  const onLines = (lines: string[]) => {
-    if (lines.some((line) => GPS_CACHE_REFRESHED_LOGS.some((x) => line.includes(x)))) {
+  const onLine = (line: string) => {
+    if (GPS_CACHE_REFRESHED_LOGS.some((x) => line.includes(x))) {
       finish(null);
     }
   };
@@ -227,11 +227,9 @@ function watchGpsCacheRefresh(monitor: SubProcess, timeoutMs: number): GpsCacheR
   const dispose = () => {
     clearTimeout(timer);
     monitor.off('exit', onExit);
-    monitor.off('lines-stderr', onLines);
-    monitor.off('lines-stdout', onLines);
+    monitor.off('stream-line', onLine);
   };
   monitor.on('exit', onExit);
-  monitor.on('lines-stderr', onLines);
-  monitor.on('lines-stdout', onLines);
+  monitor.on('stream-line', onLine);
   return {promise, dispose};
 }

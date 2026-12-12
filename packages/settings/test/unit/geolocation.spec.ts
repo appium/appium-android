@@ -195,7 +195,7 @@ describe('geolocation', function () {
       });
 
       function assertCleanedUp() {
-        for (const event of ['exit', 'lines-stdout', 'lines-stderr']) {
+        for (const event of ['exit', 'stream-line']) {
           assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
         }
         assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
@@ -206,6 +206,8 @@ describe('geolocation', function () {
       const logLine = (level: string, message: string) =>
         `12-09 21:54:53.123  4567  4589 ${level} LocationTracker: ${message}`;
       const UNRELATED_LINE = logLine('W', 'Failed to retrieve the current location from Play Services');
+      // teen_process emits each stdout and stderr line as a `stream-line` event with the stream name prefix
+      const emitLogcatLine = (line: string) => monitor().emit('stream-line', `[STDOUT] ${line}`);
 
       /** Starts the command and lets it run until it waits for the logcat confirmation. */
       async function startRefresh(): Promise<{promise: Promise<void>; isSettled: () => boolean}> {
@@ -226,10 +228,8 @@ describe('geolocation', function () {
           assert.ok(monitor().rep.endsWith('logcat -s LocationTracker'), monitor().rep);
           sinon.assert.callOrder(start, broadcast);
 
-          monitor().emit('lines-stdout', [UNRELATED_LINE]);
-          monitor().emit('lines-stdout', [
-            logLine('D', `The current location has been successfully retrieved from ${source}`),
-          ]);
+          emitLogcatLine(UNRELATED_LINE);
+          emitLogcatLine(logLine('D', `The current location has been successfully retrieved from ${source}`));
           await promise;
           assertCleanedUp();
         });
@@ -238,9 +238,7 @@ describe('geolocation', function () {
           const stopError = new Error(`Process didn't end after 10000ms`);
           stop.rejects(stopError);
           const {promise} = await startRefresh();
-          monitor().emit('lines-stdout', [
-            logLine('D', `The current location has been successfully retrieved from ${source}`),
-          ]);
+          emitLogcatLine(logLine('D', `The current location has been successfully retrieved from ${source}`));
           await assert.rejects(promise, (err) => err === stopError);
           assertCleanedUp();
         });
@@ -248,7 +246,7 @@ describe('geolocation', function () {
 
       it('should reject on timeout if logcat reports nothing relevant', async function () {
         const {promise, isSettled} = await startRefresh();
-        monitor().emit('lines-stdout', [UNRELATED_LINE]);
+        emitLogcatLine(UNRELATED_LINE);
         await clock.tickAsync(TIMEOUT_MS - 1);
         assert.strictEqual(isSettled(), false);
         await clock.tickAsync(1);
@@ -291,7 +289,7 @@ describe('geolocation', function () {
         await assert.rejects(promise, (err) => err === startError);
         sinon.assert.notCalled(broadcast);
         sinon.assert.notCalled(stop);
-        for (const event of ['exit', 'lines-stdout', 'lines-stderr']) {
+        for (const event of ['exit', 'stream-line']) {
           assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
         }
         assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
@@ -314,7 +312,7 @@ describe('geolocation', function () {
           await assert.rejects(promise, (err) => err === broadcastError);
           await new Promise((resolve) => setImmediate(resolve));
           assert.deepEqual(unhandled, []);
-          for (const event of ['exit', 'lines-stdout', 'lines-stderr']) {
+          for (const event of ['exit', 'stream-line']) {
             assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
           }
           assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
