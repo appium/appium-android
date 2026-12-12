@@ -1,3 +1,5 @@
+import type {LocalPortOpts} from '../utils/index.js';
+
 /**
  * Location object containing geolocation coordinates and optional metadata.
  */
@@ -35,18 +37,6 @@ export interface StartMediaProjectionRecordingOpts {
    * supports only "mp4" format so your filename must end with ".mp4". An
    * invalid file name will fail to start the recording. */
   filename?: string;
-}
-
-/**
- * Options for choosing the local TCP port used to bridge a live stream's
- * on-device socket to the host via `adb forward`. At most one of these may be
- * provided; if neither is given, an OS-assigned ephemeral port is used.
- */
-export interface LocalPortOpts {
-  /** Use this exact local TCP port. Throws if it's already in use. */
-  localPort?: number;
-  /** Pick the first free local TCP port from this inclusive [min, max] range. */
-  localPortRange?: [number, number];
 }
 
 /**

@@ -1,0 +1,80 @@
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/aab-utils.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/android-manifest.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/android-manifest.ts", "lib/tools/package-manifest.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/apk-signing.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/apk-utils.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/apk-utils.ts", "lib/tools/package-manifest.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/apks-utils.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/app-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/device-settings.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/emulator-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/fs-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/general-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/keyboard-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/lockmgmt.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/logcat-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/network-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/process-commands.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      },
+      {
+        "cycle": ["lib/adb.ts", "lib/tools/system-calls.ts"],
+        "reason": "Command functions take ADB as the type of this"
+      }
+    ]
+  }
+}

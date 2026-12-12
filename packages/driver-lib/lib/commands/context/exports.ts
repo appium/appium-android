@@ -8,11 +8,11 @@ import type {AndroidDriver} from '../../driver.js';
 import {APP_STATE} from '../app-management.js';
 import {BIDI_EVENT_NAME} from '../bidi/constants.js';
 import {makeContextUpdatedEvent, makeObsoleteContextUpdatedEvent} from '../bidi/models.js';
+import {NATIVE_WIN} from '../constants.js';
 import type {WebviewsMapping} from '../types.js';
 import {
   CHROMIUM_WIN,
   KNOWN_CHROME_PACKAGE_NAMES,
-  NATIVE_WIN,
   WEBVIEW_BASE,
   WEBVIEW_WIN,
   bindChromedriverProxy,
@@ -411,7 +411,7 @@ export async function notifyBiDiContextChange(this: AndroidDriver): Promise<void
   const name = await this.getCurrentContext();
   this.eventEmitter.emit(
     BIDI_EVENT_NAME,
-    makeContextUpdatedEvent(String(this.opts.automationName)?.toLowerCase(), name),
+    makeContextUpdatedEvent(name, String(this.opts.automationName).toLowerCase()),
   );
   this.eventEmitter.emit(BIDI_EVENT_NAME, makeObsoleteContextUpdatedEvent(name));
 }

@@ -15,8 +15,8 @@ import {
   buildInstallArgs,
   cloneDeep,
   defaults,
-  readPackageManifest,
 } from '../utils/index.js';
+import {readPackageManifest} from './package-manifest.js';
 import type {
   UninstallOptions,
   ShellExecOptions,

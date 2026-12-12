@@ -2,8 +2,6 @@ import {util} from '@appium/support';
 import type {LogEntry} from 'appium-adb';
 import {errors} from 'appium/driver.js';
 
-import type {AndroidDriver} from './driver.js';
-
 export type {LogEntry};
 
 export const ADB_SHELL_FEATURE = 'adb_shell';
@@ -54,20 +52,6 @@ export function parseArray(cap: string | string[]): string[] {
   }
 
   throw new Error(`must provide a string or JSON Array; received ${String(cap)}`);
-}
-
-/**
- * Removes all session web socket handlers
- */
-export async function removeAllSessionWebSocketHandlers(this: AndroidDriver): Promise<void> {
-  if (!this.sessionId || typeof this.server?.getWebSocketHandlers !== 'function') {
-    return;
-  }
-
-  const activeHandlers = await this.server.getWebSocketHandlers(this.sessionId);
-  for (const pathname of Object.keys(activeHandlers)) {
-    await this.server.removeWebSocketHandler(pathname);
-  }
 }
 
 /**

@@ -11,7 +11,6 @@ const ENVIRONMENT_VARS_TUTORIAL_URL = 'https://github.com/appium/java-client/blo
 const JAVA_HOME_TUTORIAL = 'https://docs.oracle.com/cd/E21454_01/html/821-2531/inst_jdk_javahome_t.html';
 const ANDROID_SDK_LINK1 = 'https://developer.android.com/studio#cmdline-tools';
 const ANDROID_SDK_LINK2 = 'https://developer.android.com/studio/intro/update#sdk-manager';
-const BUNDLETOOL_RELEASES_LINK = 'https://github.com/google/bundletool/releases/';
 const GSTREAMER_INSTALL_LINK = 'https://gstreamer.freedesktop.org/documentation/installing/index.html?gi-language=c';
 const FFMPEG_INSTALL_LINK = 'https://www.ffmpeg.org/download.html';
 
@@ -156,23 +155,21 @@ export class AndroidSdkCheck implements IDoctorCheck {
 }
 export const androidSdkCheck = new AndroidSdkCheck();
 
+/** @deprecated bundletool.jar is not used anymore. The check will be removed in the next major version. */
 export class OptionalBundletoolCheck implements IDoctorCheck {
   log!: AppiumLogger;
 
   async diagnose(): Promise<DoctorCheckResult> {
     const bundletoolPath = await resolveExecutablePath('bundletool.jar');
     return bundletoolPath
-      ? doctor.okOptional(`bundletool.jar is installed at: ${bundletoolPath}`)
-      : doctor.nokOptional('bundletool.jar cannot be found');
+      ? doctor.okOptional(`bundletool.jar is installed at: ${bundletoolPath}, but it is not used anymore`)
+      : doctor.okOptional('bundletool.jar is not needed anymore');
   }
 
   async fix(): Promise<string> {
     return (
-      `${console.styleText('bold', 'bundletool.jar')} is only needed to handle Android App bundles (.aab). ` +
-      `Installing .apks bundles does not require it. ` +
-      `Please download the binary from ${BUNDLETOOL_RELEASES_LINK} and store it ` +
-      `to any folder listed in the PATH environment variable. Folders that ` +
-      `are currently present in PATH: ${process.env.PATH}`
+      `${console.styleText('bold', 'bundletool.jar')} is not needed anymore: ` +
+      `Android App bundles (.aab) and .apks bundles are handled without it.`
     );
   }
 

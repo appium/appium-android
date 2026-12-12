@@ -1,0 +1,42 @@
+// Architecture of io.appium.settings.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  io_appium_settings = container 'io.appium.settings' {
+    client = component 'client.ts' {
+      description 'The SettingsApp class: installs and starts the Settings app on a device and exposes its commands as methods.'
+      metadata { paths 'lib/client.ts' }
+    }
+    commands = component 'commands' {
+      description 'One module per Settings app feature (network, location, clipboard, streaming, ...), written as functions bound to the SettingsApp instance.'
+      metadata { paths 'lib/commands/**' }
+    }
+    utils = component 'utils' {
+      description 'APK lookup and the frame protocol and socket transport for live streams. Knows nothing about the client or the commands.'
+      metadata { paths 'lib/utils/**' }
+    }
+    constants = component 'constants.ts' {
+      description 'Ids, intent actions and receivers of the Settings app. A leaf with no dependencies.'
+      metadata { paths 'lib/constants.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'The package logger and its log prefix. A leaf with no dependencies.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: re-exports what other packages are allowed to import.'
+      metadata { paths 'lib/index.ts' }
+    }
+  }
+
+  io_appium_settings.client -> io_appium_settings.commands
+  io_appium_settings.client -> io_appium_settings.constants
+  io_appium_settings.client -> io_appium_settings.logger
+  io_appium_settings.commands -> io_appium_settings.client
+  io_appium_settings.commands -> io_appium_settings.constants
+  io_appium_settings.commands -> io_appium_settings.logger
+  io_appium_settings.commands -> io_appium_settings.utils
+  io_appium_settings.index -> io_appium_settings.client
+  io_appium_settings.index -> io_appium_settings.commands
+  io_appium_settings.index -> io_appium_settings.constants
+  io_appium_settings.index -> io_appium_settings.utils
+}

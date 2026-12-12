@@ -1,6 +1,6 @@
 {
   "name": "appium-adb",
-  "version": "17.2.1",
+  "version": "17.3.3",
   "description": "Android Debug Bridge interface",
   "homepage": "https://appium.io",
   "bugs": {
@@ -39,6 +39,7 @@
     "clean": "npm run build -- --clean",
     "dev": "npm run build -- --watch",
     "gen:protos": "node scripts/dev/gen-bundletool-protos.mjs",
+    "regen:aab-fixtures": "node scripts/dev/regen-aab-fixtures.mjs",
     "regen:apks-oracle": "node scripts/dev/regen-apks-oracle.mjs",
     "prepare": "npm run build",
     "rebuild": "npm run clean && npm run build",
