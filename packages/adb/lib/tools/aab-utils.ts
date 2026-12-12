@@ -11,7 +11,7 @@ import {InvalidBundleError, UnsupportedBundleError} from '../aab/errors.js';
 import {buildUniversalApk} from '../aab/universal.js';
 import type {ADB} from '../adb.js';
 import {log} from '../logger.js';
-import {signApkWithKeystore, type SigningKeystore} from './apk-signing.js';
+import {signApkWithKeystore, type SigningKeystore} from './apk-keystore-signing.js';
 import type {ApkCreationOptions, StringRecord} from './types.js';
 
 const AAB_CACHE = new LRUCache<string, string>({

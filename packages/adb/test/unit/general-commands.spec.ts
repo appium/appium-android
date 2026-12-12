@@ -65,6 +65,39 @@ describe('general commands', function () {
     sandbox.restore();
   });
 
+  describe('listFeatures', function () {
+    it('retries a failed lookup for the original device and keeps other devices cached', async function () {
+      const device = new ADB({udid: 'first'});
+      const offline = new Error('device offline');
+      const exec = sandbox.stub(device, 'adbExec');
+      exec.onFirstCall().rejects(offline);
+      exec.onSecondCall().resolves('shell_v2');
+      exec.onThirdCall().resolves('cmd\r\nabb_exec\n');
+
+      const failed = device.listFeatures();
+      device.setDeviceId('second');
+      assert.deepStrictEqual(await device.listFeatures(), ['shell_v2']);
+      await assert.rejects(failed, offline);
+
+      device.setDeviceId('first');
+      assert.deepStrictEqual(await device.listFeatures(), ['cmd', 'abb_exec']);
+      device.setDeviceId('second');
+      assert.deepStrictEqual(await device.listFeatures(), ['shell_v2']);
+      sinon.assert.callCount(exec, 3);
+    });
+
+    it('shares concurrent lookups and caches the result for an unsupported command', async function () {
+      const device = new ADB();
+      const exec = sandbox
+        .stub(device, 'adbExec')
+        .rejects(Object.assign(new Error(), {stderr: 'adb: unknown command features'}));
+
+      assert.deepStrictEqual(await Promise.all([device.listFeatures(), device.listFeatures()]), [[], []]);
+      assert.deepStrictEqual(await device.listFeatures(), []);
+      sinon.assert.calledOnceWithExactly(exec, ['features']);
+    });
+  });
+
   describe('shell', function () {
     describe('getApiLevel', function () {
       it('should call shell with correct args', async function () {

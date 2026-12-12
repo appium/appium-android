@@ -14,6 +14,10 @@ model {
       description 'TypeScript port of the bundletool logic that matches the splits of an .apks archive to a device spec. Includes the generated protobuf bindings.'
       metadata { paths 'lib/apks/**' }
     }
+    aab = component 'aab' {
+      description 'TypeScript port of the bundletool pipeline that builds a universal .apk from an .aab (manifest and resource merging, zip writing). Includes the generated protobuf bindings.'
+      metadata { paths 'lib/aab/**' }
+    }
     java-tools = component 'java-tools' {
       description 'Wrappers around the JDK keytool and jarsigner used for signing.'
       metadata { paths 'lib/java-tools/**' }
@@ -40,6 +44,9 @@ model {
     }
   }
 
+  appium-adb.aab -> appium-adb.apks
+  appium-adb.aab -> appium-adb.logger
+  appium-adb.aab -> appium-adb.utils
   appium-adb.adb -> appium-adb.logcat
   appium-adb.adb -> appium-adb.logger
   appium-adb.adb -> appium-adb.tools
@@ -54,6 +61,7 @@ model {
   appium-adb.java-tools -> appium-adb.tools
   appium-adb.java-tools -> appium-adb.utils
   appium-adb.logcat -> appium-adb.tools
+  appium-adb.tools -> appium-adb.aab
   appium-adb.tools -> appium-adb.adb
   appium-adb.tools -> appium-adb.apks
   appium-adb.tools -> appium-adb.java-tools

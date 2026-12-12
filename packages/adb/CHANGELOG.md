@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.3.2](https://github.com/appium/appium-android/compare/appium-adb@17.3.1...appium-adb@17.3.2) (2026-12-12)
+
+### Miscellaneous Chores
+
+* **adb:** add the aab component to the architecture model ([#238](https://github.com/appium/appium-android/issues/238)) ([6ea38b8](https://github.com/appium/appium-android/commit/6ea38b82791fa4a4d7dfef43b6912214627bca95))
+
+
 ## [17.3.1](https://github.com/appium/appium-android/compare/appium-adb@17.3.0...appium-adb@17.3.1) (2026-12-11)
 
 ### Miscellaneous Chores
