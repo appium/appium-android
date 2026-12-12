@@ -8,10 +8,6 @@
         "reason": "Command functions take ADB as the type of this"
       },
       {
-        "cycle": ["lib/adb.ts", "lib/tools/aab-utils.ts", "lib/tools/apk-signing.ts"],
-        "reason": "Command functions take ADB as the type of this"
-      },
-      {
         "cycle": ["lib/adb.ts", "lib/tools/android-manifest.ts"],
         "reason": "Command functions take ADB as the type of this"
       },

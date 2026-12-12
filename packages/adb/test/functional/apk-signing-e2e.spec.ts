@@ -5,7 +5,7 @@ import {describe, it, before, beforeEach, afterEach} from 'node:test';
 import {fs, tempDir} from '@appium/support';
 
 import {ADB} from '../../lib/adb.js';
-import {unsignApk} from '../../lib/tools/apk-signing.js';
+import {unsignApk} from '../../lib/tools/apk-keystore-signing.js';
 import {FIXTURES_ROOT} from '../constants.js';
 import {getApiDemosPath} from './setup.js';
 
