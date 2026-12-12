@@ -7,6 +7,7 @@ import {SubProcess} from 'teen_process';
 
 import {SettingsApp} from '../../lib/client.js';
 import {LOCATION_RECEIVER, LOCATION_RETRIEVAL_ACTION, LOCATION_SERVICE} from '../../lib/constants.js';
+import {LOG_PREFIX} from '../../lib/logger.js';
 
 const serviceArgs = (extras: string) => ['am', 'start-foreground-service', ...extras.split(' '), LOCATION_SERVICE];
 
@@ -178,13 +179,15 @@ describe('geolocation', function () {
       const monitor = (): SubProcess => start.lastCall.thisValue;
       let stop: sinon.SinonStub;
       let broadcast: sinon.SinonStub;
+      let isRunning: boolean;
 
       beforeEach(function () {
         clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
         sandbox.stub(client, 'requireRunning').resolves(client);
         broadcast = sandbox.stub(client, 'checkBroadcast').resolves('result=-1');
         start = sandbox.stub(SubProcess.prototype, 'start').resolves();
-        sandbox.stub(SubProcess.prototype, 'isRunning').get(() => true);
+        isRunning = true;
+        sandbox.stub(SubProcess.prototype, 'isRunning').get(() => isRunning);
         stop = sandbox.stub(SubProcess.prototype, 'stop').resolves();
       });
       afterEach(function () {
@@ -192,7 +195,7 @@ describe('geolocation', function () {
       });
 
       function assertCleanedUp() {
-        for (const event of ['exit', 'lines-stdout', 'lines-stderr']) {
+        for (const event of ['exit', 'stream-line']) {
           assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
         }
         assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
@@ -203,6 +206,8 @@ describe('geolocation', function () {
       const logLine = (level: string, message: string) =>
         `12-09 21:54:53.123  4567  4589 ${level} LocationTracker: ${message}`;
       const UNRELATED_LINE = logLine('W', 'Failed to retrieve the current location from Play Services');
+      // teen_process emits each stdout and stderr line as a `stream-line` event with the stream name prefix
+      const emitLogcatLine = (line: string) => monitor().emit('stream-line', `[STDOUT] ${line}`);
 
       /** Starts the command and lets it run until it waits for the logcat confirmation. */
       async function startRefresh(): Promise<{promise: Promise<void>; isSettled: () => boolean}> {
@@ -223,18 +228,25 @@ describe('geolocation', function () {
           assert.ok(monitor().rep.endsWith('logcat -s LocationTracker'), monitor().rep);
           sinon.assert.callOrder(start, broadcast);
 
-          monitor().emit('lines-stdout', [UNRELATED_LINE]);
-          monitor().emit('lines-stdout', [
-            logLine('D', `The current location has been successfully retrieved from ${source}`),
-          ]);
+          emitLogcatLine(UNRELATED_LINE);
+          emitLogcatLine(logLine('D', `The current location has been successfully retrieved from ${source}`));
           await promise;
+          assertCleanedUp();
+        });
+
+        it(`should reject with the stop error if logcat reports the location from ${source} but cannot be stopped`, async function () {
+          const stopError = new Error(`Process didn't end after 10000ms`);
+          stop.rejects(stopError);
+          const {promise} = await startRefresh();
+          emitLogcatLine(logLine('D', `The current location has been successfully retrieved from ${source}`));
+          await assert.rejects(promise, (err) => err === stopError);
           assertCleanedUp();
         });
       }
 
       it('should reject on timeout if logcat reports nothing relevant', async function () {
         const {promise, isSettled} = await startRefresh();
-        monitor().emit('lines-stdout', [UNRELATED_LINE]);
+        emitLogcatLine(UNRELATED_LINE);
         await clock.tickAsync(TIMEOUT_MS - 1);
         assert.strictEqual(isSettled(), false);
         await clock.tickAsync(1);
@@ -247,6 +259,67 @@ describe('geolocation', function () {
         monitor().emit('exit', 1, null);
         await assert.rejects(promise, TIMEOUT_ERROR);
         assertCleanedUp();
+      });
+
+      it('should stop the logcat monitor without waiting for the timeout if the broadcast fails', async function () {
+        const broadcastError = new Error(`Cannot execute the 'refresh GPS cache' action`);
+        broadcast.rejects(broadcastError);
+        const {promise} = await startRefresh();
+        await assert.rejects(promise, (err) => err === broadcastError);
+        assertCleanedUp();
+      });
+
+      it('should report the broadcast failure if the logcat monitor then cannot be stopped', async function () {
+        const debug = sandbox.stub(client.log, 'debug');
+        const broadcastError = new Error(`Cannot execute the 'refresh GPS cache' action`);
+        broadcast.rejects(broadcastError);
+        stop.rejects(new Error(`Process didn't end after 10000ms`));
+        const {promise} = await startRefresh();
+        await assert.rejects(promise, (err) => err === broadcastError);
+        sinon.assert.calledWith(debug, LOG_PREFIX, sinon.match(`Process didn't end after 10000ms`));
+      });
+
+      it('should not leave the timeout behind if the logcat monitor cannot be started', async function () {
+        isRunning = false;
+        const startError = Object.assign(new Error('spawn /opt/android-sdk/platform-tools/adb EACCES'), {
+          code: 'EACCES',
+        });
+        start.rejects(startError);
+        const {promise} = await startRefresh();
+        await assert.rejects(promise, (err) => err === startError);
+        sinon.assert.notCalled(broadcast);
+        sinon.assert.notCalled(stop);
+        for (const event of ['exit', 'stream-line']) {
+          assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
+        }
+        assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
+      });
+
+      it('should report the broadcast failure if logcat exits while the broadcast is still being sent', async function () {
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown) => unhandled.push(reason);
+        process.on('unhandledRejection', onUnhandled);
+        try {
+          const broadcastError = new Error(`Cannot execute the 'refresh GPS cache' action`);
+          let failBroadcast!: (err: Error) => void;
+          broadcast.returns(new Promise((_resolve, reject) => (failBroadcast = reject)));
+          const {promise} = await startRefresh();
+          monitor().emit('exit', 1, null);
+          // teen_process no longer reports an exited process as running
+          isRunning = false;
+          await new Promise((resolve) => setImmediate(resolve));
+          failBroadcast(broadcastError);
+          await assert.rejects(promise, (err) => err === broadcastError);
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.deepEqual(unhandled, []);
+          for (const event of ['exit', 'stream-line']) {
+            assert.strictEqual(monitor().listenerCount(event), 0, `'${event}' listener left behind`);
+          }
+          assert.strictEqual(clock.countTimers(), 0, 'timer left behind');
+          sinon.assert.notCalled(stop);
+        } finally {
+          process.off('unhandledRejection', onUnhandled);
+        }
       });
     });
   });
