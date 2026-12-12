@@ -34,6 +34,7 @@ import org.eclipse.wst.xml.xpath2.processor.internal.types.QName;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSDecimal;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSDouble;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSFloat;
+import org.eclipse.wst.xml.xpath2.processor.internal.types.XSInteger;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSUntypedAtomic;
 
 /**
@@ -78,6 +79,7 @@ public class FsPlus extends Function {
 		// Keep track of numeric types for promotion
 		boolean has_float = false;
 		boolean has_double = false;
+		boolean has_decimal = false;
 		
 		// atomize arguments
 		for (Iterator i = args.iterator(); i.hasNext();) {
@@ -97,12 +99,14 @@ public class FsPlus extends Function {
 
 			if (arg instanceof XSDouble) has_double = true;
 			if (arg instanceof XSFloat) has_float = true;
+			// XSInteger extends XSDecimal, so only a decimal that is not an integer counts here
+			if (arg instanceof XSDecimal && !(arg instanceof XSInteger)) has_decimal = true;
 			result.add(ResultBuffer.wrap(arg));
 		}
 
 		if (has_double) has_float = false;
 		
-		if (has_double || has_float) {
+		if (has_double || has_float || has_decimal) {
 			Collection result2 = new ArrayList();
 
 			// promote arguments
@@ -117,6 +121,10 @@ public class FsPlus extends Function {
 					arg = new XSDouble(((XSDecimal)arg).getValue().doubleValue());
 				} else if (has_float && (arg instanceof XSDecimal)) {
 					arg = new XSFloat(((XSDecimal)arg).getValue().floatValue());
+				} else if (has_decimal && (arg instanceof XSInteger)) {
+					// The methods of XSInteger cast their operand to xs:integer, which would
+					// drop the fraction of the decimal operand (XPath 2.0, B.1)
+					arg = new XSDecimal(((XSInteger)arg).getValue());
 				}
 				result2.add(arg);
 			}

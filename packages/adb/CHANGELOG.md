@@ -3,6 +3,34 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.3.3](https://github.com/appium/appium-android/compare/appium-adb@17.3.2...appium-adb@17.3.3) (2026-12-12)
+
+### Bug Fixes
+
+* **adb:** allow listFeatures to retry after a device error ([#234](https://github.com/appium/appium-android/issues/234)) ([a0d1b1d](https://github.com/appium/appium-android/commit/a0d1b1d91ad7bffe1a517e243b18816766cd512f))
+
+
+## [17.3.2](https://github.com/appium/appium-android/compare/appium-adb@17.3.1...appium-adb@17.3.2) (2026-12-12)
+
+### Miscellaneous Chores
+
+* **adb:** add the aab component to the architecture model ([#238](https://github.com/appium/appium-android/issues/238)) ([6ea38b8](https://github.com/appium/appium-android/commit/6ea38b82791fa4a4d7dfef43b6912214627bca95))
+
+
+## [17.3.1](https://github.com/appium/appium-android/compare/appium-adb@17.3.0...appium-adb@17.3.1) (2026-12-11)
+
+### Miscellaneous Chores
+
+* check the architecture of the TypeScript packages with @appium/archward ([#225](https://github.com/appium/appium-android/issues/225)) ([965b18c](https://github.com/appium/appium-android/commit/965b18cd42f2aa680a557b0cd956143bf0020e62))
+
+
+## [17.3.0](https://github.com/appium/appium-android/compare/appium-adb@17.2.1...appium-adb@17.3.0) (2026-12-11)
+
+### Features
+
+* **adb:** convert .aab to a universal .apk without bundletool.jar ([#222](https://github.com/appium/appium-android/issues/222)) ([390cd9c](https://github.com/appium/appium-android/commit/390cd9c3a1361b7fe001d5ad5ed4e97a7994195d))
+
+
 ## [17.2.1](https://github.com/appium/appium-android/compare/appium-adb@17.2.0...appium-adb@17.2.1) (2026-12-09)
 
 ### Bug Fixes

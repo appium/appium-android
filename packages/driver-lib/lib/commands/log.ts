@@ -13,7 +13,7 @@ import {GET_SERVER_LOGS_FEATURE, toLogRecord, nativeLogEntryToSeleniumEntry, typ
 import {BIDI_EVENT_NAME, LOG_ENTRY_ADDED_EVENT} from './bidi/constants.js';
 import {hasSubscribers} from './bidi/helpers.js';
 import {makeLogEntryAddedEvent} from './bidi/models.js';
-import {NATIVE_WIN} from './context/helpers.js';
+import {NATIVE_WIN} from './constants.js';
 
 declare module '../driver.js' {
   interface AndroidDriver<C extends AndroidDriverConstraints> {

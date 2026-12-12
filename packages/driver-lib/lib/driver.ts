@@ -13,6 +13,7 @@ import {BaseDriver} from 'appium/driver.js';
 import {SettingsApp} from 'io.appium.settings';
 import {LRUCache} from 'lru-cache';
 
+import {bidiEventMap} from './bidi-event-map.js';
 // oxlint-disable import/no-duplicates -- see the bare imports below
 import {
   getThirdPartyPackages,
@@ -197,7 +198,7 @@ import {ANDROID_DRIVER_CONSTRAINTS} from './constraints.js';
 import type {AndroidDriverConstraints} from './constraints.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
-import {parseArray, removeAllSessionWebSocketHandlers} from './utils.js';
+import {parseArray} from './utils.js';
 // Bare imports make sure `declare module` augmentations in the command modules
 // reach the emitted `driver.d.ts` import graph of downstream drivers.
 import './commands/app-management.js';
@@ -243,12 +244,27 @@ export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints>;
 
 const EMULATOR_PATTERN = /\bemulator\b/i;
 
+/**
+ * Removes all session web socket handlers
+ */
+async function removeAllSessionWebSocketHandlers(this: AndroidDriver): Promise<void> {
+  if (!this.sessionId || typeof this.server?.getWebSocketHandlers !== 'function') {
+    return;
+  }
+
+  const activeHandlers = await this.server.getWebSocketHandlers(this.sessionId);
+  for (const pathname of Object.keys(activeHandlers)) {
+    await this.server.removeWebSocketHandler(pathname);
+  }
+}
+
 type AndroidExternalDriver = ExternalDriver<AndroidDriverConstraints>;
 class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraints>
   extends BaseDriver<C, StringRecord>
   implements ExternalDriver<C, string, StringRecord>
 {
   static newMethodMap = newMethodMap;
+  static newBidiEvents = bidiEventMap;
   static executeMethodMap = executeMethodMap;
 
   jwpProxyAvoid!: RouteMatcher[];
@@ -296,6 +312,10 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
 
   override get bidiProxyUrl(): string | null {
     return this.opts.chromedriverForwardBiDi ? this._bidiProxyUrl : null;
+  }
+
+  override get bidiProxyChannelKey(): string | null {
+    return this.bidiProxyUrl ? 'goog:channel' : null;
   }
 
   get settingsApp(): SettingsApp {

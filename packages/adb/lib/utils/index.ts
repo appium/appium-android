@@ -7,7 +7,6 @@ export const APKS_EXTENSION = helpers.APKS_EXTENSION;
 export const APK_INSTALL_TIMEOUT = helpers.APK_INSTALL_TIMEOUT;
 export const DEFAULT_ADB_EXEC_TIMEOUT = helpers.DEFAULT_ADB_EXEC_TIMEOUT;
 export const buildInstallArgs = helpers.buildInstallArgs;
-export const readPackageManifest = helpers.readPackageManifest;
 export const getResourcePath = helpers.getResourcePath;
 export const unzipFile = helpers.unzipFile;
 export const getSdkRootFromEnv = helpers.getSdkRootFromEnv;

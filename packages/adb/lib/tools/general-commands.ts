@@ -45,7 +45,7 @@ export async function initZipAlign(this: ADB): Promise<void> {
  * Get the full path to bundletool binary and assign it to
  * this.binaries.bundletool property
  *
- * @deprecated Only `extractUniversalApk` (.aab) still needs bundletool.jar.
+ * @deprecated Nothing in appium-adb needs bundletool.jar anymore.
  * Will be removed in the next major version.
  */
 export async function initBundletool(this: ADB): Promise<void> {
@@ -237,28 +237,26 @@ export function screenrecord(this: ADB, destination: string, options: Screenreco
  * @throws {Error} if there was an error while retrieving the list
  */
 export async function listFeatures(this: ADB): Promise<string[]> {
-  this._memoizedFeatures =
-    this._memoizedFeatures ||
-    memoize(
-      async () => await this.adbExec(['features']),
+  if (!this._memoizedFeatures) {
+    const getFeatures = memoize(
+      async (): Promise<string> => {
+        const deviceId = this.curDeviceId;
+        try {
+          return await this.adbExec(['features']);
+        } catch (e) {
+          if (((e as ExecError).stderr ?? '').includes('unknown command')) {
+            return '';
+          }
+          // A failed query should not outlive a temporary device disconnect.
+          getFeatures.cache.delete(deviceId);
+          throw e;
+        }
+      },
       () => this.curDeviceId,
     );
-  try {
-    const memoizedFeatures = this._memoizedFeatures;
-    if (!memoizedFeatures) {
-      throw new Error('Memoized features function is not initialized');
-    }
-    return (await memoizedFeatures())
-      .split(/\s+/)
-      .map((x) => x.trim())
-      .filter(Boolean);
-  } catch (e) {
-    const err = e as ExecError;
-    if ((err.stderr ?? '').includes('unknown command')) {
-      return [];
-    }
-    throw err;
+    this._memoizedFeatures = getFeatures;
   }
+  return (await this._memoizedFeatures()).split(/\s+/).filter(Boolean);
 }
 
 /**

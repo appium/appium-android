@@ -1,25 +1,15 @@
 import _fs from 'node:fs';
 import path from 'node:path';
 
-import {tempDir, fs, util, zip} from '@appium/support';
+import {tempDir, fs, util} from '@appium/support';
 import {LRUCache} from 'lru-cache';
 import {exec, type ExecError} from 'teen_process';
 
 import type {ADB} from '../adb.js';
-import {JarSigner} from '../java-tools/jarsigner.js';
 import {KeyTool} from '../java-tools/keytool.js';
 import {log} from '../logger.js';
-import {
-  APKS_EXTENSION,
-  KEYPASS_ENV,
-  STOREPASS_ENV,
-  assertSecret,
-  getJavaForOs,
-  getResourcePath,
-  redactExecError,
-  redactSecrets,
-  resolveKeystorePath,
-} from '../utils/index.js';
+import {APKS_EXTENSION, getJavaForOs, getResourcePath, redactExecError, redactSecrets} from '../utils/index.js';
+import {signApkWithKeystore} from './apk-keystore-signing.js';
 import type {StringRecord, SignedAppCacheValue, CertCheckOptions, KeystoreHash} from './types.js';
 
 const DEFAULT_PRIVATE_KEY = path.join('keys', 'testkey.pk8');
@@ -120,63 +110,12 @@ export async function signWithDefaultCert(this: ADB, apk: string): Promise<void>
  * @throws If signing fails.
  */
 export async function signWithCustomCert(this: ADB, apk: string): Promise<void> {
-  log.debug(`Signing '${apk}' with custom cert`);
-  const keystorePath = await resolveKeystorePath(this.keystorePath);
-  if (!(await fs.exists(apk))) {
-    throw new Error(`'${apk}' doesn't exist.`);
-  }
-
-  try {
-    assertSecret(this.keystorePassword, 'keystore password');
-    assertSecret(this.keyPassword, 'key password');
-  } catch (e) {
-    throw new Error(`Could not sign with custom certificate. Original error: ${(e as Error).message}`, {cause: e});
-  }
-
-  try {
-    // passwords are passed via env to keep them out of the process list
-    await this.executeApksigner(
-      [
-        'sign',
-        '--ks',
-        keystorePath,
-        '--ks-key-alias',
-        this.keyAlias as string,
-        '--ks-pass',
-        `env:${STOREPASS_ENV}`,
-        '--key-pass',
-        `env:${KEYPASS_ENV}`,
-        apk,
-      ],
-      {[STOREPASS_ENV]: this.keystorePassword, [KEYPASS_ENV]: this.keyPassword},
-    );
-  } catch (err) {
-    const error = err as ExecError;
-    log.warn(
-      `Cannot use apksigner tool for signing. Defaulting to jarsigner. ` +
-        `Original error: ${error.stderr || error.stdout || error.message}`,
-    );
-    try {
-      // validate before the apk is modified
-      const jarsigner = await JarSigner.create({
-        keystorePath,
-        keyAlias: this.keyAlias,
-        keystorePassword: this.keystorePassword,
-        keyPassword: this.keyPassword,
-      });
-      if (await unsignApk(apk)) {
-        log.debug(`'${apk}' has been successfully unsigned`);
-      } else {
-        log.debug(`'${apk}' does not need to be unsigned`);
-      }
-      await jarsigner.sign(apk);
-    } catch (e) {
-      const execErr = e as ExecError;
-      throw new Error(`Could not sign with custom certificate. Original error: ${execErr.stderr || execErr.message}`, {
-        cause: e,
-      });
-    }
-  }
+  await signApkWithKeystore(this, apk, {
+    keystorePath: this.keystorePath,
+    keyAlias: this.keyAlias,
+    keystorePassword: this.keystorePassword,
+    keyPassword: this.keyPassword,
+  });
 }
 
 /**
@@ -376,44 +315,6 @@ export async function getKeystoreHash(this: ADB): Promise<KeystoreHash> {
  */
 export async function getApksignerForOs(this: ADB): Promise<string> {
   return await this.getBinaryFromSdkRoot('apksigner.jar');
-}
-
-/**
- * Unsigns the given apk by removing the
- * META-INF folder recursively from the archive.
- * !!! The function overwrites the given apk after successful unsigning !!!
- *
- * @param apkPath The path to the apk
- * @returns `true` if the apk has been successfully
- * unsigned and overwritten
- * @throws if there was an error during the unsign operation
- */
-export async function unsignApk(apkPath: string): Promise<boolean> {
-  const tmpRoot = await tempDir.openDir();
-  const metaInfFolderName = 'META-INF';
-  try {
-    let hasMetaInf = false;
-    await zip.readEntries(apkPath, ({entry}) => {
-      hasMetaInf = entry.fileName.startsWith(`${metaInfFolderName}/`);
-      // entries iteration stops after `false` is returned
-      return !hasMetaInf;
-    });
-    if (!hasMetaInf) {
-      return false;
-    }
-    const tmpZipRoot = path.resolve(tmpRoot, 'apk');
-    await zip.extractAllTo(apkPath, tmpZipRoot);
-    await fs.rimraf(path.resolve(tmpZipRoot, metaInfFolderName));
-    const tmpResultPath = path.resolve(tmpRoot, path.basename(apkPath));
-    await zip.toArchive(tmpResultPath, {
-      cwd: tmpZipRoot,
-    });
-    await fs.unlink(apkPath);
-    await fs.mv(tmpResultPath, apkPath);
-    return true;
-  } finally {
-    await fs.rimraf(tmpRoot);
-  }
 }
 
 // #endregion

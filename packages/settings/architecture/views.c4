@@ -1,0 +1,6 @@
+views {
+  view components of io_appium_settings {
+    title 'Components of io.appium.settings'
+    include io_appium_settings.*
+  }
+}

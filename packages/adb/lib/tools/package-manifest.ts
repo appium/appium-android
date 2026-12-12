@@ -1,9 +1,9 @@
 import {util} from '@appium/support';
 import {exec, type ExecError} from 'teen_process';
 
-import type {ADB} from '../../adb.js';
-import {log} from '../../logger.js';
-import type {ApkManifest} from '../../tools/types.js';
+import type {ADB} from '../adb.js';
+import {log} from '../logger.js';
+import type {ApkManifest} from './types.js';
 
 /**
  * Reads and parses Android manifest metadata from an APK via `aapt2`.

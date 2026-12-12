@@ -1,0 +1,6 @@
+views {
+  view components of appium-android-driver {
+    title 'Components of appium-android-driver'
+    include appium-android-driver.*
+  }
+}
