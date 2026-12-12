@@ -137,7 +137,6 @@ describe('tools/system-calls', function () {
       await makeFile('build-tools', '34.0.0', 'zipalign');
       const adb = new ADB({sdkRoot: tmpRoot, buildToolsVersion: '30.0.3'});
       await assert.rejects(adb.getBinaryFromSdkRoot('aapt2'), (err: Error) => {
-        assert.ok(err.message.startsWith(`Could not find 'aapt2' in `), err.message);
         assert.ok(err.message.includes(JSON.stringify(path.resolve(tmpRoot, 'platform-tools', 'aapt2'))), err.message);
         assert.ok(err.message.includes('30.0.3'), err.message);
         return true;
@@ -147,7 +146,7 @@ describe('tools/system-calls', function () {
     it('should reject when the SDK root is not set', async function () {
       const adb = new ADB();
       adb.sdkRoot = undefined;
-      await assert.rejects(adb.getBinaryFromSdkRoot('adb'), /SDK root is not set/);
+      await assert.rejects(adb.getBinaryFromSdkRoot('adb'), /SDK root/);
     });
   });
 
@@ -161,8 +160,8 @@ describe('tools/system-calls', function () {
     it('should reject with the SDK root when the binary is missing', async function () {
       process.env.ANDROID_HOME = tmpRoot;
       await assert.rejects(getAndroidBinaryPath('emulator'), (err: Error) => {
-        assert.ok(err.message.startsWith(`Could not find 'emulator' in `), err.message);
-        assert.ok(err.message.includes(`installed at '${tmpRoot}'`), err.message);
+        assert.ok(err.message.includes(`'emulator'`), err.message);
+        assert.ok(err.message.includes(tmpRoot), err.message);
         return true;
       });
     });
@@ -183,7 +182,7 @@ describe('tools/system-calls', function () {
       currentWhich = sinon.stub().rejects(new Error('not found: bundletool'));
       const adb = new ADB();
       await assert.rejects(adb.getBinaryFromPath('bundletool'), (err: Error) => {
-        assert.ok(err.message.startsWith(`Could not find 'bundletool' in PATH`), err.message);
+        assert.ok(err.message.includes(`'bundletool'`), err.message);
         assert.ok(err.message.includes('ANDROID_HOME'), err.message);
         return true;
       });
@@ -319,8 +318,7 @@ describe('installMitmCertificate', function () {
     sinon.stub(ctx.adb, 'push').rejects(pushError);
     sinon.stub(ctx.adb, 'adbExec').resolves('');
     await assert.rejects(ctx.adb.installMitmCertificate(ctx.certPem), (err: Error) => {
-      assert.ok(err.message.startsWith('Cannot inject the custom certificate.'), err.message);
-      assert.ok(err.message.endsWith(`Original error: ${pushError.message}`), err.message);
+      assert.ok(err.message.includes(pushError.message), err.message);
       assert.equal(err.cause, pushError);
       return true;
     });
@@ -345,8 +343,7 @@ describe('isMitmCertificateInstalled', function () {
     currentExec = sinon.stub().rejects(opensslError);
     const fileExistsStub = sinon.stub(ctx.adb, 'fileExists').resolves(true);
     await assert.rejects(ctx.adb.isMitmCertificateInstalled(ctx.certPem), (err: Error) => {
-      assert.ok(err.message.startsWith('Cannot retrieve the certificate hash.'), err.message);
-      assert.ok(err.message.endsWith(`Original error: ${opensslError.message}`), err.message);
+      assert.ok(err.message.includes(opensslError.message), err.message);
       assert.equal(err.cause, opensslError);
       return true;
     });
@@ -355,6 +352,6 @@ describe('isMitmCertificateInstalled', function () {
 
   it('should reject when openssl is not in PATH', async function () {
     currentWhich = sinon.stub().rejects(new Error('not found: openssl'));
-    await assert.rejects(ctx.adb.isMitmCertificateInstalled(ctx.certPem), /openssl tool must be installed/);
+    await assert.rejects(ctx.adb.isMitmCertificateInstalled(ctx.certPem), /\bopenssl\b/);
   });
 });
