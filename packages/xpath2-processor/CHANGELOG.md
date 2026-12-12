@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.0.9](https://github.com/appium/appium-android/compare/@appium/xpath2-processor@2.0.8...@appium/xpath2-processor@2.0.9) (2026-12-12)
+
+### Bug Fixes
+
+* **xpath2-processor:** promote numeric operands before comparing them ([#228](https://github.com/appium/appium-android/issues/228)) ([21bdb66](https://github.com/appium/appium-android/commit/21bdb6679cd02f8792975e35962556832938e2fb))
+
+
 ## [2.0.8](https://github.com/appium/appium-android/compare/@appium/xpath2-processor@2.0.7...@appium/xpath2-processor@2.0.8) (2026-12-12)
 
 ### Bug Fixes

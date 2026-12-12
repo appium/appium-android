@@ -38,7 +38,10 @@ import org.eclipse.wst.xml.xpath2.processor.internal.types.AnyType;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.NumericType;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.QName;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSBoolean;
+import org.eclipse.wst.xml.xpath2.processor.internal.types.XSDecimal;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSDouble;
+import org.eclipse.wst.xml.xpath2.processor.internal.types.XSFloat;
+import org.eclipse.wst.xml.xpath2.processor.internal.types.XSInteger;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSString;
 import org.eclipse.wst.xml.xpath2.processor.internal.types.XSUntypedAtomic;
 
@@ -102,6 +105,47 @@ public class FsEq extends Function {
 			result.add(arg);
 		}
 
+		return promote_numeric(result);
+	}
+
+	/**
+	 * Promotes two numeric operands to the wider of their types (XPath 2.0, B.1): to
+	 * xs:double if one of them is an xs:double, else to xs:float if one of them is an
+	 * xs:float, else to xs:decimal if one of them is an xs:decimal that is not an integer.
+	 * The comparison methods of XSInteger cast their operand to xs:integer, so without
+	 * this, 1 lt 1.5 compared 1 with 1.
+	 */
+	private static Collection promote_numeric(Collection args) {
+		if (args.size() != 2)
+			return args;
+
+		boolean has_double = false;
+		boolean has_float = false;
+		boolean has_decimal = false;
+		for (Iterator i = args.iterator(); i.hasNext();) {
+			Object arg = i.next();
+			if (!(arg instanceof NumericType))
+				return args;
+			if (arg instanceof XSDouble) has_double = true;
+			if (arg instanceof XSFloat) has_float = true;
+			// XSInteger extends XSDecimal, so only a decimal that is not an integer counts here
+			if (arg instanceof XSDecimal && !(arg instanceof XSInteger)) has_decimal = true;
+		}
+
+		Collection result = new ArrayList(2);
+		for (Iterator i = args.iterator(); i.hasNext();) {
+			Item arg = (Item) i.next();
+			if (has_double && arg instanceof XSFloat) {
+				arg = new XSDouble(((XSFloat) arg).float_value());
+			} else if (has_double && arg instanceof XSDecimal) {
+				arg = new XSDouble(((XSDecimal) arg).getValue().doubleValue());
+			} else if (!has_double && has_float && arg instanceof XSDecimal) {
+				arg = new XSFloat(((XSDecimal) arg).getValue().floatValue());
+			} else if (!has_double && !has_float && has_decimal && arg instanceof XSInteger) {
+				arg = new XSDecimal(((XSInteger) arg).getValue());
+			}
+			result.add(arg);
+		}
 		return result;
 	}
 
