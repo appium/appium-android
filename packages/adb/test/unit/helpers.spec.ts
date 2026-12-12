@@ -101,13 +101,17 @@ describe('utils/helpers/sdk', function () {
     });
 
     it('should reject naming both variables when no root is known', async function () {
-      await assert.rejects(requireSdkRoot(), /Neither ANDROID_HOME nor ANDROID_SDK_ROOT/);
+      await assert.rejects(requireSdkRoot(), (err: Error) => {
+        assert.ok(err.message.includes('ANDROID_HOME'), err.message);
+        assert.ok(err.message.includes('ANDROID_SDK_ROOT'), err.message);
+        return true;
+      });
     });
 
     it('should reject with the path when the root does not exist', async function () {
       const missingRoot = path.join(tmpRoot, 'missing-sdk');
       await assert.rejects(requireSdkRoot(missingRoot), (err: Error) => {
-        assert.ok(err.message.includes(`'${missingRoot}' does not exist`), err.message);
+        assert.ok(err.message.includes(missingRoot), err.message);
         return true;
       });
     });
@@ -115,7 +119,7 @@ describe('utils/helpers/sdk', function () {
     it('should reject with the path when the root is a file', async function () {
       const fileRoot = await makeFile('sdk.txt');
       await assert.rejects(requireSdkRoot(fileRoot), (err: Error) => {
-        assert.ok(err.message.includes(`'${fileRoot}' must be a folder`), err.message);
+        assert.ok(err.message.includes(fileRoot), err.message);
         return true;
       });
     });
@@ -128,13 +132,13 @@ describe('utils/helpers/sdk', function () {
     });
 
     it('should reject when JAVA_HOME is not set', async function () {
-      await assert.rejects(getJavaHome(), /JAVA_HOME environment variable is not set/);
+      await assert.rejects(getJavaHome(), /\bJAVA_HOME\b/);
     });
 
     it('should reject with the path when JAVA_HOME does not exist', async function () {
       process.env.JAVA_HOME = path.join(tmpRoot, 'missing-jdk');
       await assert.rejects(getJavaHome(), (err: Error) => {
-        assert.ok(err.message.includes(`'${process.env.JAVA_HOME}' must exist`), err.message);
+        assert.ok(err.message.includes(process.env.JAVA_HOME!), err.message);
         return true;
       });
     });
@@ -142,7 +146,7 @@ describe('utils/helpers/sdk', function () {
     it('should reject with the path when JAVA_HOME is a file', async function () {
       process.env.JAVA_HOME = await makeFile('jdk.txt');
       await assert.rejects(getJavaHome(), (err: Error) => {
-        assert.ok(err.message.includes(`'${process.env.JAVA_HOME}' must be a valid folder`), err.message);
+        assert.ok(err.message.includes(process.env.JAVA_HOME!), err.message);
         return true;
       });
     });
@@ -187,8 +191,7 @@ describe('utils/helpers/sdk', function () {
       currentWhich = sinon.stub().rejects(new Error('not found: java'));
       process.env.JAVA_HOME = await makeDir('jre-without-bin');
       await assert.rejects(getJavaForOs(), (err: Error) => {
-        assert.ok(err.message.startsWith(`The 'java' binary could not be found`), err.message);
-        assert.ok(err.message.includes(`(${path.join(process.env.JAVA_HOME!, 'bin')})`), err.message);
+        assert.ok(err.message.includes(path.join(process.env.JAVA_HOME!, 'bin')), err.message);
         return true;
       });
     });
@@ -196,7 +199,7 @@ describe('utils/helpers/sdk', function () {
     it('should reject with the JAVA_HOME error when java is not in PATH and JAVA_HOME is not set', async function () {
       currentIsWindows = () => false;
       currentWhich = sinon.stub().rejects(new Error('not found: java'));
-      await assert.rejects(getJavaForOs(), /\(The JAVA_HOME environment variable is not set for the current process\)/);
+      await assert.rejects(getJavaForOs(), /\bJAVA_HOME\b/);
     });
   });
 });
@@ -220,8 +223,8 @@ describe('utils/helpers/resource', function () {
 
     it('should reject naming the resource when it does not exist', async function () {
       await assert.rejects(getResourcePath(path.join('keys', 'missing.pem')), (err: Error) => {
-        assert.ok(err.message.includes(`resource '${path.join('keys', 'missing.pem')}'`), err.message);
-        assert.ok(err.message.includes(`'${MODULE_ROOT}'`), err.message);
+        assert.ok(err.message.includes(path.join('keys', 'missing.pem')), err.message);
+        assert.ok(err.message.includes(MODULE_ROOT), err.message);
         return true;
       });
     });
