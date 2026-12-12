@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import path from 'node:path';
 import {describe, beforeEach, afterEach, it, before, mock} from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -366,6 +367,197 @@ describe('chromedriver', function () {
     });
     it('should fail for empty mapping', function () {
       assert.throws(() => utils.getMostRecentChromedriver({}), /empty/);
+    });
+  });
+
+  describe('stop process cleanup', function () {
+    it('should escalate to SIGKILL and clean up listeners when SIGTERM times out', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      sandbox.stub(cd.jwproxy, 'command').resolves({});
+      const stopStub = sandbox.stub();
+      stopStub.onFirstCall().rejects(new Error("Process didn't end after 20000ms (cmd: 'chromedriver')"));
+      stopStub.onSecondCall().resolves();
+      const removeAllListeners = sandbox.spy();
+      cd.proc = {
+        isRunning: true,
+        stop: stopStub,
+        removeAllListeners,
+      } as any;
+
+      await cd.stop();
+
+      assert.strictEqual(stopStub.callCount, 2);
+      assert.deepStrictEqual(stopStub.firstCall.args, ['SIGTERM', 20000]);
+      assert.deepStrictEqual(stopStub.secondCall.args, ['SIGKILL', 5000]);
+      assert.strictEqual(removeAllListeners.calledOnce, true);
+      assert.strictEqual(cd.proc, null);
+      assert.strictEqual(cd.state, Chromedriver.STATE_STOPPED);
+    });
+
+    it('should skip stop without warning when process is already not running', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      sandbox.stub(cd.jwproxy, 'command').resolves({});
+      const warnSpy = sandbox.spy(cd.log, 'warn');
+      const stopStub = sandbox.stub();
+      const removeAllListeners = sandbox.spy();
+      cd.proc = {
+        isRunning: false,
+        stop: stopStub,
+        removeAllListeners,
+      } as any;
+
+      await cd.stop();
+
+      assert.strictEqual(stopStub.callCount, 0);
+      assert.strictEqual(warnSpy.callCount, 0);
+      assert.strictEqual(removeAllListeners.calledOnce, true);
+      assert.strictEqual(cd.proc, null);
+    });
+
+    it('should log at debug and skip SIGKILL if process exits right before stop', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      sandbox.stub(cd.jwproxy, 'command').resolves({});
+      const warnSpy = sandbox.spy(cd.log, 'warn');
+      const debugSpy = sandbox.spy(cd.log, 'debug');
+      const removeAllListeners = sandbox.spy();
+      const proc: any = {
+        isRunning: true,
+        removeAllListeners,
+      };
+      proc.stop = sandbox.stub().callsFake(async () => {
+        proc.isRunning = false;
+        throw new Error("Can't stop process; it's not currently running (cmd: 'chromedriver')");
+      });
+      cd.proc = proc;
+
+      await cd.stop();
+
+      assert.strictEqual(proc.stop.callCount, 1);
+      assert.strictEqual(warnSpy.callCount, 0);
+      assert.strictEqual(
+        debugSpy.calledWithMatch("Can't stop process; it's not currently running (cmd: 'chromedriver')"),
+        true,
+      );
+      assert.strictEqual(removeAllListeners.calledOnce, true);
+      assert.strictEqual(cd.proc, null);
+    });
+
+    it('should log pid and still clean up listeners and proc reference when SIGKILL also fails', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      sandbox.stub(cd.jwproxy, 'command').resolves({});
+      const warnSpy = sandbox.spy(cd.log, 'warn');
+      const stopStub = sandbox.stub();
+      stopStub.onFirstCall().rejects(new Error("Process didn't end after 20000ms (cmd: 'chromedriver')"));
+      stopStub.onSecondCall().rejects(new Error("Process didn't end after 5000ms (cmd: 'chromedriver')"));
+      const removeAllListeners = sandbox.spy();
+      cd.proc = {
+        isRunning: true,
+        pid: 4242,
+        proc: {pid: 4242},
+        stop: stopStub,
+        removeAllListeners,
+      } as any;
+
+      await cd.stop();
+
+      assert.strictEqual(stopStub.callCount, 2);
+      assert.strictEqual(
+        warnSpy.calledWithMatch("Chromedriver pid 4242 survived SIGKILL; leaving it for the next start's killAll"),
+        true,
+      );
+      assert.strictEqual(removeAllListeners.calledOnce, true);
+      assert.strictEqual(cd.proc, null);
+      assert.strictEqual(cd.state, Chromedriver.STATE_STOPPED);
+    });
+
+    it('should use 10s SIGTERM timeout and escalate to SIGKILL during start failure cleanup', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      cd.on(Chromedriver.EVENT_ERROR, () => {});
+      const stopStub = sandbox.stub();
+      stopStub.onFirstCall().rejects(new Error("Process didn't end after 10000ms (cmd: 'chromedriver')"));
+      stopStub.onSecondCall().resolves();
+      const removeAllListeners = sandbox.spy();
+      cd.proc = {
+        isRunning: true,
+        stop: stopStub,
+        removeAllListeners,
+      } as any;
+
+      await assert.rejects((cd as any).handleChromedriverStartFailure(new Error('start failed')), /start failed/);
+
+      assert.strictEqual(stopStub.callCount, 2);
+      assert.deepStrictEqual(stopStub.firstCall.args, ['SIGTERM', 10000]);
+      assert.deepStrictEqual(stopStub.secondCall.args, ['SIGKILL', 5000]);
+      assert.strictEqual(removeAllListeners.calledOnce, true);
+      assert.strictEqual(cd.proc, null);
+    });
+
+    it('should not emit a warning on start failure when process is already not running', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      cd.on(Chromedriver.EVENT_ERROR, () => {});
+      const warnSpy = sandbox.spy(cd.log, 'warn');
+      const stopStub = sandbox.stub();
+      const removeAllListeners = sandbox.spy();
+      cd.proc = {
+        isRunning: false,
+        stop: stopStub,
+        removeAllListeners,
+      } as any;
+
+      await assert.rejects((cd as any).handleChromedriverStartFailure(new Error('spawn ENOENT')), /spawn ENOENT/);
+
+      assert.strictEqual(stopStub.callCount, 0);
+      assert.strictEqual(warnSpy.callCount, 0);
+      assert.strictEqual(removeAllListeners.calledOnce, true);
+      assert.strictEqual(cd.proc, null);
+    });
+
+    it('should clean up cleanly when exit listener nulls proc mid-stop', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      sandbox.stub(cd.jwproxy, 'command').resolves({});
+      const proc = Object.assign(new EventEmitter(), {
+        isRunning: true,
+        stop: sandbox.stub(),
+      });
+      proc.stop.callsFake(async () => {
+        proc.isRunning = false;
+        proc.emit('exit', 0, 'SIGTERM');
+      });
+      const removeAllListenersSpy = sandbox.spy(proc, 'removeAllListeners');
+      cd.proc = proc as any;
+      (cd as any).attachChromedriverProcessListeners({});
+
+      await cd.stop();
+
+      assert.strictEqual(proc.stop.callCount, 1);
+      assert.strictEqual(removeAllListenersSpy.called, true);
+      assert.strictEqual(cd.proc, null);
+      assert.strictEqual(cd.state, Chromedriver.STATE_STOPPED);
+    });
+
+    it('should not clobber a reassigned proc in finally when cd.proc changes mid-stop', async function () {
+      const cd = new Chromedriver({allowUnverifiedExecutable: true});
+      sandbox.stub(cd.jwproxy, 'command').resolves({});
+      const replacementProc = {
+        isRunning: true,
+        stop: sandbox.stub(),
+        removeAllListeners: sandbox.spy(),
+      } as any;
+      const oldRemoveAllListeners = sandbox.spy();
+      const stopStub = sandbox.stub().callsFake(async () => {
+        cd.proc = replacementProc;
+      });
+      cd.proc = {
+        isRunning: true,
+        stop: stopStub,
+        removeAllListeners: oldRemoveAllListeners,
+      } as any;
+
+      await cd.stop();
+
+      assert.strictEqual(oldRemoveAllListeners.calledOnce, true);
+      assert.strictEqual(cd.proc, replacementProc);
+      assert.strictEqual(replacementProc.removeAllListeners.callCount, 0);
     });
   });
 });
