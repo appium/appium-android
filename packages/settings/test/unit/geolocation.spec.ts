@@ -233,6 +233,20 @@ describe('geolocation', function () {
           await promise;
           assertCleanedUp();
         });
+
+        it(`should reject with the stop error if logcat reports the location from ${source} but cannot be stopped`, async function () {
+          stop.callsFake(function (this: SubProcess) {
+            return Promise.reject(new Error(`Process didn't end after 10000ms (cmd: '${this.rep}')`));
+          });
+          const {promise} = await startRefresh();
+          monitor().emit('lines-stdout', [
+            logLine('D', `The current location has been successfully retrieved from ${source}`),
+          ]);
+          await assert.rejects(promise, {
+            message: `Process didn't end after 10000ms (cmd: '${monitor().rep}')`,
+          });
+          assertCleanedUp();
+        });
       }
 
       it('should reject on timeout if logcat reports nothing relevant', async function () {

@@ -154,6 +154,13 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
     watcher = watchGpsCacheRefresh(logcatMonitor, timeoutMs);
   }
 
+  // Neither the timer nor the logcat process may outlive this call
+  const stopWatching = async () => {
+    watcher?.dispose();
+    if (logcatMonitor?.isRunning) {
+      await logcatMonitor.stop();
+    }
+  };
   try {
     await logcatMonitor?.start(0);
     await this.checkBroadcast(
@@ -176,19 +183,16 @@ export async function refreshGeoLocationCache(this: SettingsApp, timeoutMs = 200
     } else {
       this.log.info(LOG_PREFIX, 'The request to refresh the GPS cache has been sent. Skipping waiting for its result.');
     }
-  } finally {
-    // Also needed when starting the monitor or sending the broadcast fails,
-    // so neither the timer nor the logcat process outlives this call
-    watcher?.dispose();
-    if (logcatMonitor?.isRunning) {
-      try {
-        await logcatMonitor.stop();
-      } catch (e) {
-        // Do not hide the actual failure of the command
-        this.log.debug(LOG_PREFIX, `Cannot stop the logcat monitor: ${(e as Error).message}`);
-      }
+  } catch (e) {
+    try {
+      await stopWatching();
+    } catch (stopError) {
+      // Do not hide the actual failure of the command
+      this.log.debug(LOG_PREFIX, `Cannot stop the logcat monitor: ${(stopError as Error).message}`);
     }
+    throw e;
   }
+  await stopWatching();
 }
 
 interface GpsCacheRefreshWatcher {
