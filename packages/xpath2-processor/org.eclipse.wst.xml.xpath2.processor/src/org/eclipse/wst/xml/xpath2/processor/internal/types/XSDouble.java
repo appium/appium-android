@@ -38,6 +38,7 @@ import org.eclipse.wst.xml.xpath2.processor.internal.types.builtin.BuiltinTypeLi
 public class XSDouble extends NumericType {
 
 	private static final String XS_DOUBLE = "xs:double";
+	private static final BigDecimal HALF = new BigDecimal("0.5");
 	private Double _value;
 	private XPathDecimalFormat format = new XPathDecimalFormat(
 			"0.################E0");
@@ -494,9 +495,16 @@ public class XSDouble extends NumericType {
 	 * @return A XSDouble representing the closest long of the number stored.
 	 */
 	public NumericType round() {
-		BigDecimal value = new BigDecimal(_value.doubleValue());
-		BigDecimal round = value.setScale(0, BigDecimal.ROUND_HALF_UP);
-		return new XSDouble(round.doubleValue());
+		double value = double_value();
+		// NaN, the infinities and both zeros are returned as they are
+		if (Double.isNaN(value) || Double.isInfinite(value) || value == 0) {
+			return new XSDouble(value);
+		}
+		// half way between two whole numbers goes to the one nearer to positive infinity
+		double round = new BigDecimal(value).add(HALF)
+				.setScale(0, BigDecimal.ROUND_FLOOR).doubleValue();
+		// a value from -0.5 up to zero rounds to negative zero
+		return new XSDouble(round == 0 && value < 0 ? -0.0d : round);
 	}
 
 	/**
