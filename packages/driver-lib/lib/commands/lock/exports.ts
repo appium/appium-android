@@ -3,22 +3,7 @@ import {sleep} from 'asyncbox';
 import type {AndroidDriverConstraints} from '../../constraints.js';
 import type {AndroidDriver, AndroidDriverCaps} from '../../driver.js';
 import type {UnlockType} from '../types.js';
-import {
-  validateUnlockCapabilities,
-  FINGERPRINT_UNLOCK,
-  fastUnlock,
-  PIN_UNLOCK,
-  pinUnlock,
-  PIN_UNLOCK_KEY_EVENT,
-  pinUnlockWithKeyEvent,
-  PASSWORD_UNLOCK,
-  passwordUnlock,
-  PATTERN_UNLOCK,
-  patternUnlock,
-  fingerprintUnlock,
-  toCredentialType,
-  verifyUnlock,
-} from './helpers.js';
+import {executeUnlockPlan, resolveUnlockPlan, verifyUnlock} from './helpers.js';
 
 declare module '../../driver.js' {
   interface AndroidDriver<C extends AndroidDriverConstraints> {
@@ -109,7 +94,8 @@ export async function unlockWithOptions(this: AndroidDriver, caps: AndroidDriver
 
   const capabilities = caps ?? this.opts;
   this.log.debug('Screen is locked, trying to unlock');
-  if (!capabilities.unlockType && !capabilities.unlockKey) {
+  const plan = await resolveUnlockPlan.bind(this)(capabilities);
+  if (plan.kind === 'none') {
     this.log.info(
       `Neither 'unlockType' nor 'unlockKey' capability is provided. ` +
         `Assuming the device is locked with a simple lock screen.`,
@@ -126,36 +112,7 @@ export async function unlockWithOptions(this: AndroidDriver, caps: AndroidDriver
     return;
   }
 
-  const validated = validateUnlockCapabilities(capabilities);
-  const {unlockType, unlockKey, unlockStrategy, unlockSuccessTimeout} = validated;
-  if (!unlockType) {
-    throw new Error('unlockType is required after validation');
-  }
-  if (
-    unlockKey &&
-    unlockType !== FINGERPRINT_UNLOCK &&
-    (unlockStrategy == null || String(unlockStrategy)?.toLowerCase() === 'locksettings') &&
-    (await this.adb.isLockManagementSupported())
-  ) {
-    await fastUnlock.bind(this)({
-      credential: unlockKey,
-      credentialType: toCredentialType(unlockType as UnlockType),
-    });
-  } else {
-    const unlockMethodMap: Record<string, (this: AndroidDriver, caps: AndroidDriverCaps) => Promise<void>> = {
-      [PIN_UNLOCK]: pinUnlock,
-      [PIN_UNLOCK_KEY_EVENT]: pinUnlockWithKeyEvent,
-      [PASSWORD_UNLOCK]: passwordUnlock,
-      [PATTERN_UNLOCK]: patternUnlock,
-      [FINGERPRINT_UNLOCK]: fingerprintUnlock,
-    };
-    const unlockMethod = unlockMethodMap[unlockType];
-    if (!unlockMethod) {
-      throw new Error(`Unknown unlock type: ${unlockType}`);
-    }
-    await unlockMethod.bind(this)(capabilities);
-  }
-  await verifyUnlock.bind(this)(unlockSuccessTimeout);
+  await executeUnlockPlan.bind(this)(plan);
 }
 
 // #endregion
