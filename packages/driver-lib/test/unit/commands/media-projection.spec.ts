@@ -9,13 +9,9 @@ import sinon from 'sinon';
 
 import type * as MediaProjectionModule from '../../../lib/commands/media-projection.js';
 import {AndroidDriver} from '../../../lib/driver.js';
+import {importFresh, mockModule} from '../mock-module-helper.js';
 
 const MEDIA_PROJECTION_PATH = '../../../lib/commands/media-projection.js';
-
-let importCounter = 0;
-function importFresh(specifier: string) {
-  return import(`${specifier}?mock=${importCounter++}`);
-}
 
 const {default: _supportDefault, ...supportNamedExports} = support;
 
@@ -23,14 +19,12 @@ async function mockMediaProjection(
   t: TestContext,
   overrides: {toInMemoryBase64?: sinon.SinonStub; uploadFile?: sinon.SinonStub} = {},
 ) {
-  t.mock.module('@appium/support', {
-    namedExports: {
-      ...supportNamedExports,
-      util: overrides.toInMemoryBase64 ? {...support.util, toInMemoryBase64: overrides.toInMemoryBase64} : support.util,
-      net: overrides.uploadFile ? {...support.net, uploadFile: overrides.uploadFile} : support.net,
-    },
+  mockModule(t, '@appium/support', {
+    ...supportNamedExports,
+    util: overrides.toInMemoryBase64 ? {...support.util, toInMemoryBase64: overrides.toInMemoryBase64} : support.util,
+    net: overrides.uploadFile ? {...support.net, uploadFile: overrides.uploadFile} : support.net,
   });
-  return (await importFresh(MEDIA_PROJECTION_PATH)) as typeof MediaProjectionModule;
+  return await importFresh<typeof MediaProjectionModule>(MEDIA_PROJECTION_PATH, import.meta.url);
 }
 
 describe('media projection recording', function () {

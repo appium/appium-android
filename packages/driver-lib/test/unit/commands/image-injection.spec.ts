@@ -12,24 +12,18 @@ import sinon from 'sinon';
 import type * as ImageInjectionModule from '../../../lib/commands/image-injection.js';
 import {prepareEmulatorForImageInjection} from '../../../lib/commands/image-injection.js';
 import {AndroidDriver} from '../../../lib/driver.js';
+import {importFresh, mockModule} from '../mock-module-helper.js';
 
 const IMAGE_INJECTION_PATH = '../../../lib/commands/image-injection.js';
-
-let importCounter = 0;
-function importFresh(specifier: string) {
-  return import(`${specifier}?mock=${importCounter++}`);
-}
 
 const {default: _supportDefault, ...supportNamedExports} = support;
 
 async function mockImageInjection(t: TestContext, tempDirPathStub: sinon.SinonStub) {
-  t.mock.module('@appium/support', {
-    namedExports: {
-      ...supportNamedExports,
-      tempDir: {...support.tempDir, path: tempDirPathStub},
-    },
+  mockModule(t, '@appium/support', {
+    ...supportNamedExports,
+    tempDir: {...support.tempDir, path: tempDirPathStub},
   });
-  return (await importFresh(IMAGE_INJECTION_PATH)) as typeof ImageInjectionModule;
+  return await importFresh<typeof ImageInjectionModule>(IMAGE_INJECTION_PATH, import.meta.url);
 }
 
 describe('image injection', function () {
@@ -102,6 +96,7 @@ describe('image injection', function () {
       assert.strictEqual(writeStub.firstCall.args[2], 'utf-8');
     });
 
+    // Tracked in #242: update branch indents size/position/rotation with 4 spaces.
     it('does not rewrite when fed its own updated config', {todo: true}, async function () {
       driver.opts = {
         injectedImageProperties: {

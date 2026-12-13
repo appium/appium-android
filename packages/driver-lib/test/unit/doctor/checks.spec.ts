@@ -17,13 +17,9 @@ import {
   optionalGstreamerCheck,
 } from '../../../lib/doctor/checks.js';
 import {resolveExecutablePath} from '../../../lib/doctor/utils.js';
+import {importFresh, mockModule} from '../mock-module-helper.js';
 
 const DOCTOR_CHECKS_PATH = '../../../lib/doctor/checks.js';
-
-let importCounter = 0;
-function importFresh(specifier: string) {
-  return import(`${specifier}?mock=${importCounter++}`);
-}
 
 const {default: _supportDefault, ...supportNamedExports} = support;
 const {default: _adbDefault, ...adbNamedExports} = adbPkg;
@@ -108,14 +104,15 @@ describe('doctor checks and utils', function () {
 
     it('adds a Windows hint when path does not exist and contains %', async function (t) {
       process.env.JAVA_HOME = '%USERPROFILE%\\jdk';
-      t.mock.module('@appium/support', {
-        namedExports: {
-          ...supportNamedExports,
-          system: {...support.system, isWindows: () => true},
-        },
+      mockModule(t, '@appium/support', {
+        ...supportNamedExports,
+        system: {...support.system, isWindows: () => true},
       });
       sandbox.stub(support.fs, 'exists').withArgs('%USERPROFILE%\\jdk').resolves(false);
-      const {javaHomeCheck: winJavaCheck} = (await importFresh(DOCTOR_CHECKS_PATH)) as typeof DoctorChecksModule;
+      const {javaHomeCheck: winJavaCheck} = await importFresh<typeof DoctorChecksModule>(
+        DOCTOR_CHECKS_PATH,
+        import.meta.url,
+      );
 
       const result = await winJavaCheck.diagnose();
       assert.strictEqual(result.ok, false);
@@ -178,14 +175,12 @@ describe('doctor checks and utils', function () {
       sdkRoot: string | undefined,
       getAndroidBinaryPathStub: sinon.SinonStub,
     ) {
-      t.mock.module('appium-adb', {
-        namedExports: {
-          ...adbNamedExports,
-          getSdkRootFromEnv: () => sdkRoot,
-          getAndroidBinaryPath: getAndroidBinaryPathStub,
-        },
+      mockModule(t, 'appium-adb', {
+        ...adbNamedExports,
+        getSdkRootFromEnv: () => sdkRoot,
+        getAndroidBinaryPath: getAndroidBinaryPathStub,
       });
-      const mod = (await importFresh(DOCTOR_CHECKS_PATH)) as typeof DoctorChecksModule;
+      const mod = await importFresh<typeof DoctorChecksModule>(DOCTOR_CHECKS_PATH, import.meta.url);
       mod.androidSdkCheck.log = makeLog(sandbox);
       return mod.androidSdkCheck;
     }

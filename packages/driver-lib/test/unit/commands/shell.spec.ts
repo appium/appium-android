@@ -9,22 +9,16 @@ import * as teenProcess from 'teen_process';
 
 import type * as ShellModule from '../../../lib/commands/shell.js';
 import {AndroidDriver} from '../../../lib/driver.js';
+import {importFresh, mockModule} from '../mock-module-helper.js';
 
 const SHELL_PATH = '../../../lib/commands/shell.js';
 
-let importCounter = 0;
-function importFresh(specifier: string) {
-  return import(`${specifier}?mock=${importCounter++}`);
-}
-
 async function mockShell(t: TestContext, execStub: sinon.SinonStub) {
-  t.mock.module('teen_process', {
-    namedExports: {
-      ...teenProcess,
-      exec: execStub,
-    },
+  mockModule(t, 'teen_process', {
+    ...teenProcess,
+    exec: execStub,
   });
-  return (await importFresh(SHELL_PATH)) as typeof ShellModule;
+  return await importFresh<typeof ShellModule>(SHELL_PATH, import.meta.url);
 }
 
 describe('mobileShell', function () {
