@@ -54,7 +54,10 @@ describe('takeScreenshot', function () {
     currentExec = async () => {
       throw Object.assign(new Error('failed'), {code: 1, stderr: 'no such display'});
     };
-    await assert.rejects(adb.takeScreenshot(5), /Screenshot of the display #5 failed\. Code: '1', output: 'no such display'/);
+    await assert.rejects(
+      adb.takeScreenshot(5),
+      /Screenshot of the display #5 failed\. Code: '1', output: 'no such display'/,
+    );
   });
 });
 

@@ -5,8 +5,7 @@ import sinon from 'sinon';
 
 import {ADB} from '../../lib/adb.js';
 
-const HEADER =
-  '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';
+const HEADER = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';
 
 describe('network commands', function () {
   afterEach(function () {
@@ -16,14 +15,16 @@ describe('network commands', function () {
   describe('listPorts', function () {
     it('parses the port and the state of every row of the IPv4 table', async function () {
       const adb = new ADB();
-      const shell = sinon.stub(adb, 'shell').resolves(
-        [
-          HEADER,
-          '   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000 10132 0 49104 1 0000 21 4 20 10 -1',
-          '   1: 1002000A:D036 24CE3AD8:01BB 08 00000000:00000000 00:00000000 00000000 10132 0 49105 1 0000 21 4 20 10 -1',
-          '',
-        ].join('\n'),
-      );
+      const shell = sinon
+        .stub(adb, 'shell')
+        .resolves(
+          [
+            HEADER,
+            '   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000 10132 0 49104 1 0000 21 4 20 10 -1',
+            '   1: 1002000A:D036 24CE3AD8:01BB 08 00000000:00000000 00:00000000 00000000 10132 0 49105 1 0000 21 4 20 10 -1',
+            '',
+          ].join('\n'),
+        );
       assert.deepStrictEqual(await adb.listPorts(), [
         {port: 8080, family: '4', state: 10},
         {port: 0xd036, family: '4', state: 8},
@@ -33,12 +34,14 @@ describe('network commands', function () {
 
     it('reads the IPv6 table for the family 6', async function () {
       const adb = new ADB();
-      const shell = sinon.stub(adb, 'shell').resolves(
-        [
-          HEADER,
-          '   0: 00000000000000000000000001000000:1F90 00000000000000000000000000000000:0000 0A 0:0 00:0 0 0 0 0',
-        ].join('\n'),
-      );
+      const shell = sinon
+        .stub(adb, 'shell')
+        .resolves(
+          [
+            HEADER,
+            '   0: 00000000000000000000000001000000:1F90 00000000000000000000000000000000:0000 0A 0:0 00:0 0 0 0 0',
+          ].join('\n'),
+        );
       assert.deepStrictEqual(await adb.listPorts('6'), [{port: 8080, family: '6', state: 10}]);
       sinon.assert.calledOnceWithExactly(shell, ['cat', '/proc/net/tcp6']);
     });

@@ -77,7 +77,6 @@ describe('app commands', {timeout: E2E_TIMEOUT}, function () {
       const {appPackage} = await adb.getFocusedPackageAndActivity();
       assert.strictEqual(appPackage, APIDEMOS_PKG);
     });
-
   });
 
   describe('activity waiting', function () {
