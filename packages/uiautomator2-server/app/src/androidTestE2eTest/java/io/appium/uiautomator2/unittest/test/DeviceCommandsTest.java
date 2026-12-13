@@ -306,9 +306,10 @@ public class DeviceCommandsTest extends BaseTest {
     public void popupMenuItemsCanBeClickedAndTheirResultRead() {
         startActivity(".view.PopupMenu1");
 
+        Response response = waitForElement(By.accessibilityId("Make a Popup!"));
+        click(response.getElementId());
+        // The menu stays open after an item is clicked
         for (String item : new String[]{"Edit", "Share"}) {
-            Response response = waitForElement(By.accessibilityId("Make a Popup!"));
-            click(response.getElementId());
             response = waitForElement(By.xpath(".//*[@text='" + item + "']"));
             click(response.getElementId());
 
