@@ -258,7 +258,8 @@ describe('screen streaming', function () {
 
     it('returns early if the MJPEG port is already open', async function (t) {
       driver.allowInsecure = ['*:adb_screen_streaming'];
-      const checkPortStatus = sandbox.stub().withArgs(8093, {host: '127.0.0.1'}).resolves('open');
+      const checkPortStatus = sandbox.stub();
+      checkPortStatus.withArgs(8093, {host: '127.0.0.1'}).resolves('open');
       const spawnStub = sandbox.stub();
 
       const {mobileStartScreenStreaming} = await stubValidRequirements(t, {checkPortStatus, spawn: spawnStub});
@@ -311,7 +312,13 @@ describe('screen streaming', function () {
         }
         return 'closed';
       });
-      const spawnStub = sandbox.stub().returns(deviceProc);
+      const spawnStub = sandbox.stub().callsFake(() => {
+        queueMicrotask(() => {
+          deviceProc.stdout.emit('data', Buffer.from('h264'));
+          deviceProc.stderr.emit('data', Buffer.from('warning\n'));
+        });
+        return deviceProc;
+      });
       const SubProcessCtor = sandbox.stub().callsFake(function (_bin: string, args: string[]) {
         gstArgs = args;
         const origStart = gstProc.start;
@@ -330,11 +337,13 @@ describe('screen streaming', function () {
         return server;
       });
       const waitForCondition = sandbox.stub().callsFake(async (cond: () => any) => {
-        if (!gstStarted) {
-          deviceProc.stdout.emit('data', Buffer.from('h264'));
-          deviceProc.stderr.emit('data', Buffer.from('warning\n'));
+        for (let i = 0; i < 5; i++) {
+          if (await cond()) {
+            return;
+          }
+          await new Promise<void>((resolve) => setImmediate(resolve));
         }
-        assert.strictEqual(await cond(), true);
+        throw new Error('Condition unmet');
       });
 
       const infoSpy = sandbox.spy(driver.log, 'info');
@@ -364,9 +373,8 @@ describe('screen streaming', function () {
 
       assert.strictEqual(spawnStub.callCount, 1);
       assert.strictEqual(spawnStub.firstCall.args[0], '/usr/bin/adb');
-      const shellCmd = spawnStub.firstCall.args[1][3] as string;
-      assert.ok(shellCmd.includes('--size=720x1280'));
-      assert.ok(shellCmd.includes('--bit-rate=2000000'));
+      const adbArgs = spawnStub.firstCall.args[1] as string[];
+      assert.ok(adbArgs.some((arg) => arg.includes('--size=720x1280') && arg.includes('--bit-rate=2000000')));
       assert.ok(gstArgs.some((arg) => arg.includes('width=1280,height=1280,framerate=60/1')));
       assert.ok(gstArgs.includes('quality=80'));
       assert.ok(gstArgs.includes('port=9001'));
@@ -448,7 +456,12 @@ describe('screen streaming', function () {
         }
         return 'closed';
       });
-      const spawnStub = sandbox.stub().returns(deviceProc);
+      const spawnStub = sandbox.stub().callsFake(() => {
+        queueMicrotask(() => {
+          deviceProc.stdout.emit('data', Buffer.from('h264'));
+        });
+        return deviceProc;
+      });
       const SubProcessCtor = sandbox.stub().callsFake(function () {
         const origStart = gstProc.start;
         gstProc.start = sandbox.stub().callsFake(async () => {
@@ -467,13 +480,13 @@ describe('screen streaming', function () {
         return server;
       });
       const waitForCondition = sandbox.stub().callsFake(async (cond: () => any) => {
-        if (!gstStarted) {
-          deviceProc.stdout.emit('data', Buffer.from('h264'));
-          assert.strictEqual(await cond(), true);
-          return;
+        for (let i = 0; i < 5; i++) {
+          if (await cond()) {
+            return;
+          }
+          await new Promise<void>((resolve) => setImmediate(resolve));
         }
-        assert.strictEqual(await cond(), false);
-        assert.strictEqual(await cond(), true);
+        throw new Error('Condition unmet');
       });
 
       const {mobileStartScreenStreaming} = await stubValidRequirements(t, {

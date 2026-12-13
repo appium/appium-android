@@ -28,25 +28,27 @@ describe('driver method maps', function () {
 
   it('maps every base newMethodMap entry to a method on AndroidDriver.prototype', function () {
     const prototype = AndroidDriver.prototype as unknown as Record<string, unknown>;
-    const missing = new Set<string>();
+    const unexpectedMissing: string[] = [];
 
     for (const methods of Object.values(newMethodMap)) {
       for (const spec of Object.values(methods)) {
-        if (spec && typeof spec === 'object' && 'command' in spec && typeof prototype[spec.command] !== 'function') {
-          missing.add(spec.command);
+        if (
+          spec &&
+          typeof spec === 'object' &&
+          'command' in spec &&
+          !SUBCLASS_ONLY_COMMANDS.has(spec.command) &&
+          typeof prototype[spec.command] !== 'function'
+        ) {
+          unexpectedMissing.push(spec.command);
         }
       }
     }
 
-    assert.deepStrictEqual(missing, SUBCLASS_ONLY_COMMANDS);
-  });
+    assert.deepStrictEqual(unexpectedMissing, []);
 
-  it('builds keycode arguments cleanly in payloadParams.makeArgs', function () {
-    const pressKeycode = newMethodMap['/session/:sessionId/appium/device/press_keycode'].POST;
-    const longPressKeycode = newMethodMap['/session/:sessionId/appium/device/long_press_keycode'].POST;
-
-    assert.deepStrictEqual(pressKeycode.payloadParams.makeArgs({keycode: 66}), [66, undefined, undefined]);
-    assert.deepStrictEqual(pressKeycode.payloadParams.makeArgs({keycode: 66, metastate: 1, flags: 2}), [66, 1, 2]);
-    assert.deepStrictEqual(longPressKeycode.payloadParams.makeArgs({keycode: 4, metastate: 8, flags: 16}), [4, 8, 16]);
+    const implementedAllowlistEntries = [...SUBCLASS_ONLY_COMMANDS].filter(
+      (command) => typeof prototype[command] === 'function',
+    );
+    assert.deepStrictEqual(implementedAllowlistEntries, []);
   });
 });

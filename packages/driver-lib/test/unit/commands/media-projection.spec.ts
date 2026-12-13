@@ -123,7 +123,7 @@ describe('media projection recording', function () {
 
     it('rejects if no recent recording path is returned', async function () {
       recorder.stop.resolves(false);
-      recorder.pullRecent.resolves(undefined);
+      recorder.pullRecent.resolves(null);
 
       await assert.rejects(
         driver.mobileStopMediaProjectionRecording(),
@@ -133,7 +133,8 @@ describe('media projection recording', function () {
 
     it('returns base64 media and cleans up the temp folder when remotePath is omitted', async function (t) {
       const localPath = '/tmp/rec-dir/video.mp4';
-      const toInMemoryBase64 = sandbox.stub().withArgs(localPath).resolves(Buffer.from('bXA0'));
+      const toInMemoryBase64 = sandbox.stub();
+      toInMemoryBase64.withArgs(localPath).resolves(Buffer.from('bXA0'));
       const {mobileStopMediaProjectionRecording} = await mockMediaProjection(t, {toInMemoryBase64});
       sandbox
         .stub(support.fs, 'stat')

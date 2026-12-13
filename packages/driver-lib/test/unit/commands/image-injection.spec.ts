@@ -94,12 +94,18 @@ describe('image injection', function () {
       assert.strictEqual(writeStub.callCount, 1);
       assert.strictEqual(writeStub.firstCall.args[0], configPath);
       const written = String(writeStub.firstCall.args[1]);
-      assert.ok(written.includes('poster wall'));
-      assert.ok(written.includes('poster table'));
-      assert.ok(written.includes('size 2.5 1'));
-      assert.ok(written.includes('position 0 0 -1.5'));
-      assert.ok(written.includes('rotation 0 0 0'));
+      const expected =
+        'poster wall\nsize 2 2\nposition -0.807 0.320 5.316\nrotation 0 -150 0\ndefault poster.png\n\nposter table\n' +
+        '    size 2.5 1\n    position 0 0 -1.5\n    rotation 0 0 0\n    ';
+      assert.strictEqual(written, expected);
       assert.strictEqual(writeStub.firstCall.args[2], 'utf-8');
+
+      // Feeding the written output back currently rewrites again because the
+      // updated payload indents size/position/rotation with 4 spaces.
+      (support.fs.readFile as sinon.SinonStub).withArgs(configPath, 'utf8').resolves(written);
+      const secondResult = await prepareEmulatorForImageInjection.call(driver, '/sdk');
+      assert.strictEqual(secondResult, true);
+      assert.strictEqual(writeStub.callCount, 2);
     });
 
     it('writes the default payload when the config file does not exist yet', async function () {

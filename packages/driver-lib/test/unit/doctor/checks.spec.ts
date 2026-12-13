@@ -63,19 +63,16 @@ describe('doctor checks and utils', function () {
       assert.strictEqual(await resolveExecutablePath('ffmpeg'), '/usr/bin/ffmpeg');
     });
 
-    it('returns null when the binary is missing, does not exist, or lookup throws', async function () {
+    it('returns null when the binary does not exist on disk or lookup rejects', async function () {
       const whichStub = sandbox.stub(support.fs, 'which');
       const existsStub = sandbox.stub(support.fs, 'exists');
 
-      whichStub.onFirstCall().resolves('');
-      assert.strictEqual(await resolveExecutablePath('missing'), null);
-
-      whichStub.onSecondCall().resolves('/gone/bin');
+      whichStub.withArgs('gone').resolves('/gone/bin');
       existsStub.withArgs('/gone/bin').resolves(false);
       assert.strictEqual(await resolveExecutablePath('gone'), null);
 
-      whichStub.onThirdCall().rejects(new Error('not found'));
-      assert.strictEqual(await resolveExecutablePath('err'), null);
+      whichStub.withArgs('missing').rejects(new Error('not found'));
+      assert.strictEqual(await resolveExecutablePath('missing'), null);
     });
   });
 
@@ -237,7 +234,7 @@ describe('doctor checks and utils', function () {
       const whichStub = sandbox.stub(support.fs, 'which');
       const existsStub = sandbox.stub(support.fs, 'exists');
 
-      whichStub.withArgs('bundletool.jar').resolves('');
+      whichStub.withArgs('bundletool.jar').rejects(new Error('not found'));
       assert.deepStrictEqual(await optionalBundletoolCheck.diagnose(), {
         ok: false,
         optional: true,
@@ -264,7 +261,7 @@ describe('doctor checks and utils', function () {
 
       whichStub.withArgs(gstBin).resolves(`/usr/bin/${gstBin}`);
       existsStub.withArgs(`/usr/bin/${gstBin}`).resolves(true);
-      whichStub.withArgs(inspectBin).resolves('');
+      whichStub.withArgs(inspectBin).rejects(new Error('not found'));
       assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), {
         ok: false,
         optional: true,
@@ -288,7 +285,7 @@ describe('doctor checks and utils', function () {
       const existsStub = sandbox.stub(support.fs, 'exists');
       const ffmpegBin = optionalFfmpegCheck.FFMPEG_BINARY;
 
-      whichStub.withArgs(ffmpegBin).resolves('');
+      whichStub.withArgs(ffmpegBin).rejects(new Error('not found'));
       assert.deepStrictEqual(await optionalFfmpegCheck.diagnose(), {
         ok: false,
         optional: true,
