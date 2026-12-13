@@ -198,14 +198,22 @@ describe('media projection recording', function () {
     it('cleans up the temp directory even when reading or uploading fails', async function (t) {
       const localPath = '/tmp/rec-dir/video.mp4';
       const uploadFile = sandbox.stub().rejects(new Error('upload failed'));
-      const {mobileStopMediaProjectionRecording} = await mockMediaProjection(t, {uploadFile});
+      const toInMemoryBase64 = sandbox.stub();
+      toInMemoryBase64.withArgs(localPath).rejects(new Error('read failed'));
+      const {mobileStopMediaProjectionRecording} = await mockMediaProjection(t, {uploadFile, toInMemoryBase64});
+      sandbox
+        .stub(support.fs, 'stat')
+        .withArgs(localPath)
+        .resolves({size: 1024} as any);
       const rimrafStub = sandbox.stub(support.fs, 'rimraf').resolves();
 
       await assert.rejects(
         mobileStopMediaProjectionRecording.call(driver, 'https://example.com/upload'),
         /upload failed/,
       );
-      assert.strictEqual(rimrafStub.calledOnceWithExactly(path.dirname(localPath)), true);
+      await assert.rejects(mobileStopMediaProjectionRecording.call(driver), /read failed/);
+      assert.strictEqual(rimrafStub.callCount, 2);
+      assert.strictEqual(rimrafStub.alwaysCalledWithExactly(path.dirname(localPath)), true);
     });
   });
 });

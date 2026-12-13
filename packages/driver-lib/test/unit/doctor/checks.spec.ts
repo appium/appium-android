@@ -258,15 +258,24 @@ describe('doctor checks and utils', function () {
       const existsStub = sandbox.stub(support.fs, 'exists');
       const gstBin = optionalGstreamerCheck.GSTREAMER_BINARY;
       const inspectBin = optionalGstreamerCheck.GST_INSPECT_BINARY;
+      const missingResult = {
+        ok: false,
+        optional: true,
+        message: `${gstBin} and/or ${inspectBin} cannot be found`,
+      };
+
+      whichStub.withArgs(gstBin).rejects(new Error('not found'));
+      whichStub.withArgs(inspectBin).rejects(new Error('not found'));
+      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), missingResult);
+
+      whichStub.withArgs(inspectBin).resolves(`/usr/bin/${inspectBin}`);
+      existsStub.withArgs(`/usr/bin/${inspectBin}`).resolves(true);
+      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), missingResult);
 
       whichStub.withArgs(gstBin).resolves(`/usr/bin/${gstBin}`);
       existsStub.withArgs(`/usr/bin/${gstBin}`).resolves(true);
       whichStub.withArgs(inspectBin).rejects(new Error('not found'));
-      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), {
-        ok: false,
-        optional: true,
-        message: `${gstBin} and/or ${inspectBin} cannot be found`,
-      });
+      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), missingResult);
 
       whichStub.withArgs(inspectBin).resolves(`/usr/bin/${inspectBin}`);
       existsStub.withArgs(`/usr/bin/${inspectBin}`).resolves(true);

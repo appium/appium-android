@@ -72,6 +72,18 @@ function makeFakeDeviceProc(sandbox: sinon.SinonSandbox): FakeProcess {
   return proc;
 }
 
+function makeLoopingWaitForCondition(sandbox: sinon.SinonSandbox) {
+  return sandbox.stub().callsFake(async (cond: () => any) => {
+    for (let i = 0; i < 5; i++) {
+      if (await cond()) {
+        return;
+      }
+      await Promise.resolve();
+    }
+    throw new Error('Condition unmet');
+  });
+}
+
 function makeFakeGstreamer(sandbox: sinon.SinonSandbox): FakeSubProcess {
   const proc = new EventEmitter() as FakeSubProcess;
   proc.rep = 'gst-launch-1.0 ...';
@@ -336,15 +348,7 @@ describe('screen streaming', function () {
         requestHandler = handler;
         return server;
       });
-      const waitForCondition = sandbox.stub().callsFake(async (cond: () => any) => {
-        for (let i = 0; i < 5; i++) {
-          if (await cond()) {
-            return;
-          }
-          await new Promise<void>((resolve) => setImmediate(resolve));
-        }
-        throw new Error('Condition unmet');
-      });
+      const waitForCondition = makeLoopingWaitForCondition(sandbox);
 
       const infoSpy = sandbox.spy(driver.log, 'info');
 
@@ -479,15 +483,7 @@ describe('screen streaming', function () {
         requestHandler = handler;
         return server;
       });
-      const waitForCondition = sandbox.stub().callsFake(async (cond: () => any) => {
-        for (let i = 0; i < 5; i++) {
-          if (await cond()) {
-            return;
-          }
-          await new Promise<void>((resolve) => setImmediate(resolve));
-        }
-        throw new Error('Condition unmet');
-      });
+      const waitForCondition = makeLoopingWaitForCondition(sandbox);
 
       const {mobileStartScreenStreaming} = await stubValidRequirements(t, {
         checkPortStatus,
@@ -531,15 +527,14 @@ describe('screen streaming', function () {
       const gstProc = makeFakeGstreamer(sandbox);
       gstProc.start = sandbox.stub().rejects(new Error('gst failed'));
       const checkPortStatus = sandbox.stub().resolves('closed');
-      const spawnStub = sandbox.stub().returns(deviceProc);
-      const SubProcessCtor = sandbox.stub().returns(gstProc);
-      let firstWait = true;
-      const waitForCondition = sandbox.stub().callsFake(async () => {
-        if (firstWait) {
-          firstWait = false;
+      const spawnStub = sandbox.stub().callsFake(() => {
+        queueMicrotask(() => {
           deviceProc.stdout.emit('data', Buffer.from('h264'));
-        }
+        });
+        return deviceProc;
       });
+      const SubProcessCtor = sandbox.stub().returns(gstProc);
+      const waitForCondition = makeLoopingWaitForCondition(sandbox);
 
       const {mobileStartScreenStreaming} = await stubValidRequirements(t, {
         checkPortStatus,
@@ -571,7 +566,12 @@ describe('screen streaming', function () {
         }
         return 'closed';
       });
-      const spawnStub = sandbox.stub().returns(deviceProc);
+      const spawnStub = sandbox.stub().callsFake(() => {
+        queueMicrotask(() => {
+          deviceProc.stdout.emit('data', Buffer.from('h264'));
+        });
+        return deviceProc;
+      });
       const SubProcessCtor = sandbox.stub().callsFake(function () {
         const origStart = gstProc.start;
         gstProc.start = sandbox.stub().callsFake(async () => {
@@ -585,12 +585,7 @@ describe('screen streaming', function () {
         return socket;
       });
       const createServer = sandbox.stub().returns(server);
-      const waitForCondition = sandbox.stub().callsFake(async (cond: () => any) => {
-        if (!gstStarted) {
-          deviceProc.stdout.emit('data', Buffer.from('h264'));
-        }
-        await cond();
-      });
+      const waitForCondition = makeLoopingWaitForCondition(sandbox);
 
       const {mobileStartScreenStreaming} = await stubValidRequirements(t, {
         checkPortStatus,
@@ -622,7 +617,12 @@ describe('screen streaming', function () {
         }
         return 'closed';
       });
-      const spawnStub = sandbox.stub().returns(deviceProc);
+      const spawnStub = sandbox.stub().callsFake(() => {
+        queueMicrotask(() => {
+          deviceProc.stdout.emit('data', Buffer.from('h264'));
+        });
+        return deviceProc;
+      });
       const SubProcessCtor = sandbox.stub().callsFake(function () {
         const origStart = gstProc.start;
         gstProc.start = sandbox.stub().callsFake(async () => {
@@ -632,12 +632,7 @@ describe('screen streaming', function () {
         return gstProc;
       });
       const createConnection = sandbox.stub().returns(socket);
-      const waitForCondition = sandbox.stub().callsFake(async (cond: () => any) => {
-        if (!gstStarted) {
-          deviceProc.stdout.emit('data', Buffer.from('h264'));
-        }
-        await cond();
-      });
+      const waitForCondition = makeLoopingWaitForCondition(sandbox);
 
       const {mobileStartScreenStreaming} = await stubValidRequirements(t, {
         checkPortStatus,
@@ -672,7 +667,12 @@ describe('screen streaming', function () {
         }
         return 'closed';
       });
-      const spawnStub = sandbox.stub().returns(deviceProc);
+      const spawnStub = sandbox.stub().callsFake(() => {
+        queueMicrotask(() => {
+          deviceProc.stdout.emit('data', Buffer.from('h264'));
+        });
+        return deviceProc;
+      });
       const SubProcessCtor = sandbox.stub().callsFake(function () {
         const origStart = gstProc.start;
         gstProc.start = sandbox.stub().callsFake(async () => {
@@ -685,12 +685,7 @@ describe('screen streaming', function () {
         queueMicrotask(() => socket.emit('error', new Error('ECONNREFUSED')));
         return socket;
       });
-      const waitForCondition = sandbox.stub().callsFake(async (cond: () => any) => {
-        if (!gstStarted) {
-          deviceProc.stdout.emit('data', Buffer.from('h264'));
-        }
-        await cond();
-      });
+      const waitForCondition = makeLoopingWaitForCondition(sandbox);
 
       const {mobileStartScreenStreaming} = await stubValidRequirements(t, {
         checkPortStatus,
