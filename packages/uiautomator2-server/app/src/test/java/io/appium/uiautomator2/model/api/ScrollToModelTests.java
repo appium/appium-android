@@ -25,6 +25,9 @@ import org.junit.Test;
 import java.util.Locale;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class ScrollToModelTests {
     private Locale defaultLocale;
@@ -45,5 +48,18 @@ public class ScrollToModelTests {
         ScrollToModel.ScrollParams params = new ScrollToModel.ScrollParams();
         params.direction = "right";
         assertEquals(Direction.RIGHT, params.getDirection());
+    }
+
+    @Test
+    public void directionIsOptional() {
+        assertNull(new ScrollToModel.ScrollParams().getDirection());
+    }
+
+    @Test
+    public void unknownDirectionIsRejected() {
+        ScrollToModel.ScrollParams params = new ScrollToModel.ScrollParams();
+        params.direction = "sideways";
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, params::getDirection);
+        assertTrue(e.getMessage().startsWith("Scroll direction must be one of"));
     }
 }

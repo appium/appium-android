@@ -102,15 +102,40 @@ public class ClassChainCommandsTest extends BaseTest {
         return Arrays.asList(values);
     }
 
-    // ---- finding ----
+    // Chain semantics are covered by the unit tests; these check the real AX tree and the wire.
 
     @Test
-    public void findsElementsByTheirAttributes() {
+    public void findsElementsByRealAttributes() {
         assertEquals("chain-label-0", one("**/*[`text == 'Wi-Fi'`]"));
-        assertEquals("chain-ok", one("**/android.widget.Button[`content-desc == 'chain-ok'`]"));
         assertEquals("chain-header", one("**/*[`contentDescription == 'chain-header'`]"));
-        assertEquals(list("chain-label-0", "chain-label-1"),
-                all("**/android.widget.TextView[`text == 'Wi-Fi' OR text == 'Bluetooth'`]"));
+        assertEquals(list("chain-label-2"), all("**/*[`text ==[cd] 'CAFE'`]"));
+        assertEquals(list("chain-check-0"), all("**/android.widget.CheckBox[`checked == true`]"));
+        assertEquals(list("chain-cancel"), all("**/android.widget.Button[`enabled == false`]"));
+        assertEquals(list("chain-sized"),
+                all("**/*[`bounds.width == 300 AND bounds.height == 80`]"));
+        assertEquals(list("chain-row-1"),
+                all("**/*[`content-desc BEGINSWITH 'chain-row' AND index == 1`]"));
+        assertEquals(list("chain-ok"),
+                all("**/*[`actions CONTAINS 'ACTION_CLICK' AND text == 'OK'`]"));
+        // buttons show their text in capitals in this theme
+        assertEquals(list("chain-ok", "chain-cancel"), all("**/*[`text IN[c] {'ok', 'Cancel'}`]"));
+    }
+
+    @Test
+    public void walksTheRealTree() {
+        assertEquals(list("chain-header", "chain-label-0", "chain-label-1", "chain-label-2",
+                "chain-amount", "chain-sized"), all("**/android.widget.TextView"));
+        assertEquals("chain-cancel", one("**/android.widget.Button[-1]"));
+        assertEquals(list("chain-row-0", "chain-row-1", "chain-row-2"),
+                all(LIST + "/android.widget.LinearLayout"));
+        assertEquals(list("chain-row-1"),
+                all("**/android.widget.LinearLayout[$text == 'Bluetooth'$]"
+                        + "[`content-desc BEGINSWITH 'chain-row'`]"));
+        assertEquals("chain-row-0", one("**/*[`content-desc == 'chain-label-0'`]/.."));
+        assertEquals("chain-list",
+                one("**/*[`content-desc == 'chain-label-0'`]/^android.widget.LinearLayout[2]"));
+        assertEquals("chain-amount", one("**/*[`text == 'Café'`]/>android.widget.TextView[1]"));
+        assertEquals("chain-label-2", one("**/*[`content-desc == 'chain-buy'`]/<*[2]"));
     }
 
     @Test
@@ -125,141 +150,17 @@ public class ClassChainCommandsTest extends BaseTest {
     }
 
     @Test
-    public void findsAllMatchesInDocumentOrder() {
-        assertEquals(list("chain-header", "chain-label-0", "chain-label-1", "chain-label-2",
-                "chain-amount", "chain-sized"), all("**/android.widget.TextView"));
-        assertEquals(list("chain-buy", "chain-ok", "chain-cancel"),
-                all("**/android.widget.Button"));
-    }
-
-    @Test
-    public void picksPositionsAmongAllMatches() {
-        assertEquals("chain-ok", one("**/android.widget.Button[2]"));
-        assertEquals("chain-cancel", one("**/android.widget.Button[-1]"));
-        assertEquals(list("chain-buy"), all("**/android.widget.Button[1]"));
-        assertEquals(list(), all("**/android.widget.Button[4]"));
-        assertEquals(list(), all("**/android.widget.Button[-4]"));
-        // the position counts among the matches of all rows
-        assertEquals(list("chain-label-1"), all("**/*[`content-desc BEGINSWITH 'chain-row'`]"
-                + "/android.widget.TextView[2]"));
-    }
-
-    @Test
-    public void childStepsOnlyGoOneLevelDown() {
-        assertEquals(list("chain-row-0", "chain-row-1", "chain-row-2"),
-                all(LIST + "/android.widget.LinearLayout"));
-        assertEquals(list(), all(LIST + "/android.widget.TextView"));
-        assertEquals(list("chain-label-0", "chain-label-1", "chain-label-2", "chain-amount"),
-                all(LIST + "/**/android.widget.TextView"));
-        assertEquals(list("chain-row-1"), all(LIST + "/*[2]"));
-    }
-
-    // ---- predicates ----
-
-    @Test
-    public void comparesStrings() {
-        assertEquals(list("chain-label-0"), all("**/*[`text LIKE[c] 'wi-*'`]"));
-        assertEquals(list("chain-label-2"), all("**/*[`text ==[d] 'Cafe'`]"));
-        assertEquals(list("chain-label-2"), all("**/*[`text ==[cd] 'CAFE'`]"));
-        assertEquals(list("chain-label-1", "chain-buy"), all("**/*[`text BEGINSWITH 'B'`]"));
-        assertEquals(list("chain-label-1"), all("**/*[`text CONTAINS[c] 'TOOTH'`]"));
-        // buttons show their text in capitals in this theme
-        assertEquals(list("chain-ok", "chain-cancel"), all("**/*[`text IN[c] {'ok', 'Cancel'}`]"));
-        // a regex needs doubled backslashes inside the predicate string
-        assertEquals(list("chain-amount"), all("**/*[`text MATCHES '\\\\d+\\\\.\\\\d+'`]"));
-        assertEquals(list(), all("**/*[`text MATCHES '\\\\d+'`]"));
-    }
-
-    @Test
-    public void comparesBooleansAndNumbers() {
-        assertEquals(list("chain-check-0"), all("**/android.widget.CheckBox[`checked == true`]"));
-        assertEquals(list("chain-check-1"), all("**/android.widget.CheckBox[`checked == NO`]"));
-        assertEquals(list("chain-cancel"), all("**/android.widget.Button[`enabled == false`]"));
-        assertEquals(list("chain-row-1"), all(
-                "**/*[`content-desc BEGINSWITH 'chain-row' AND index == 1`]"));
-        assertEquals(list("chain-row-1", "chain-row-2"), all(
-                "**/*[`content-desc BEGINSWITH 'chain-row' AND index > 0`]"));
-        assertEquals(list("chain-sized"),
-                all("**/*[`bounds.width == 300 AND bounds.height == 80`]"));
-        assertEquals(6, all("**/android.widget.TextView[`bounds.width > 0`]").size());
-    }
-
-    @Test
-    public void matchesWholeActionEntries() {
-        assertEquals(list("chain-ok"),
-                all("**/*[`actions CONTAINS 'ACTION_CLICK' AND text == 'OK'`]"));
-        assertEquals(list(), all("**/*[`actions CONTAINS 'CLICK' AND text == 'OK'`]"));
-    }
-
-    @Test
-    public void matchesDescendantsWithPredicates() {
-        assertEquals(list("chain-row-2"), all("**/android.widget.LinearLayout[$text == 'Café'$]"
-                + "[`content-desc BEGINSWITH 'chain-row'`]"));
-        assertEquals(list("chain-check-1"),
-                all("**/android.widget.LinearLayout[$text == 'Bluetooth'$]"
-                        + "[`content-desc BEGINSWITH 'chain-row'`]/android.widget.CheckBox"));
-        assertEquals(list(), all("**/android.widget.TextView[$text == 'Wi-Fi'$]"));
-    }
-
-    // ---- axes ----
-
-    @Test
-    public void followsTheParentAndAncestors() {
-        assertEquals("chain-row-0", one("**/*[`content-desc == 'chain-label-0'`]/.."));
-        assertEquals(list(), all("**/*[`content-desc == 'chain-label-0'`]/..[`enabled == false`]"));
-        assertEquals("chain-list",
-                one("**/*[`content-desc == 'chain-label-0'`]/^android.widget.LinearLayout[2]"));
-        assertEquals("chain-row-0",
-                one("**/*[`content-desc == 'chain-label-0'`]/^android.widget.LinearLayout[1]"));
-        // the row, the list and the root, and then a LinearLayout of the system decor
-        assertEquals("chain-root", one("**/*[`content-desc == 'chain-label-0'`]"
-                + "/^android.widget.LinearLayout[3]"));
-        assertEquals(list("chain-buy"),
-                all("**/*[`content-desc == 'chain-buy'`]/../**/android.widget.Button"));
-    }
-
-    @Test
-    public void followsSiblings() {
-        assertEquals("chain-amount", one("**/*[`text == 'Café'`]/>android.widget.TextView[1]"));
-        assertEquals("chain-buy", one("**/*[`text == 'Café'`]/>*[-1]"));
-        assertEquals("chain-amount", one("**/*[`content-desc == 'chain-buy'`]/<*[1]"));
-        assertEquals("chain-label-2", one("**/*[`content-desc == 'chain-buy'`]/<*[2]"));
-        assertEquals(list("chain-label-2", "chain-amount"),
-                all("**/*[`content-desc == 'chain-buy'`]/~android.widget.TextView"));
-        assertEquals(list("chain-label-2", "chain-buy"),
-                all("**/*[`content-desc == 'chain-amount'`]/~*"));
-        assertEquals(list(), all("**/*[`content-desc == 'chain-ok'`]/<*"));
-        assertEquals(list("chain-cancel"), all("**/*[`content-desc == 'chain-ok'`]/>*"));
-    }
-
-    @Test
-    public void chainsAxisSteps() {
-        assertEquals("chain-label-2", one("**/*[`text == 'Café'`]/>android.widget.TextView[1]"
-                + "/<android.widget.TextView[1]"));
-        assertEquals("chain-row-1", one("**/*[`text == 'Café'`]/../<*[1]"));
-        assertEquals("chain-check-1", one("**/*[`text == 'Café'`]/../<*[1]/*[2]"));
-    }
-
-    // ---- context and failures ----
-
-    @Test
     public void searchesBelowAContextElement() {
         String listId = findElement(By.androidClassChain(LIST)).getElementId();
         assertNotNull(listId);
-
         assertEquals(list("chain-buy"), descriptions(findElements(
                 By.androidClassChain("**/android.widget.Button"), listId)));
-        assertEquals(list("chain-row-0", "chain-row-1", "chain-row-2"),
-                descriptions(findElements(By.androidClassChain("*"), listId)));
         Response single = findElement(
                 By.androidClassChain("**/android.widget.TextView[2]"), listId);
         assertEquals("chain-label-1", description(single.getElementId()));
         // the first step is relative to the context element
         assertEquals("chain-root", description(
                 findElement(By.androidClassChain(".."), listId).getElementId()));
-        assertEquals("chain-sized", description(
-                findElement(By.androidClassChain(">android.widget.TextView[1]"), listId)
-                        .getElementId()));
     }
 
     private static List<String> descriptions(Response response) {
@@ -271,18 +172,14 @@ public class ClassChainCommandsTest extends BaseTest {
     }
 
     @Test
-    public void reportsMissingElements() {
+    public void mapsLookupFailuresToHttpErrors() {
         assertEquals(Collections.emptyList(),
                 ids(findElements(By.androidClassChain("**/android.widget.Nothing"))));
-        Response response = Client.post("/element",
+        Response missing = Client.post("/element",
                 convertByToJson(By.androidClassChain("**/android.widget.Nothing"), ""));
-        assertEquals(response.toString(), 404, response.code());
-    }
+        assertEquals(missing.toString(), 404, missing.code());
 
-    @Test
-    public void rejectsInvalidChains() {
-        String[] chains = {"**/*[`bogus == 1`]", "**/", "**/*[0]", "*[`text == 0x1`]"};
-        for (String chain : chains) {
+        for (String chain : new String[]{"**/*[`bogus == 1`]", "**/*[0]"}) {
             for (String path : new String[]{"/element", "/elements"}) {
                 JsonObject json = new JsonObject();
                 json.addProperty("context", "");

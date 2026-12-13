@@ -77,6 +77,14 @@ public class UiSelectorParserTests {
     }
 
     @Test
+    public void shouldBeAbleToParseLiteralsWithCommas() throws UiSelectorSyntaxException {
+        UiSelector expected = new UiSelector().text("Expressway, Suite 400, Austin");
+        UiSelector actual = new UiSelectorParser(
+                "new UiSelector().text(\"Expressway, Suite 400, Austin\")").parse();
+        assertSame(expected, actual);
+    }
+
+    @Test
     public void shouldBeAbleToParseLiteralsWithBrakes() throws UiSelectorSyntaxException {
         UiSelector expected = new UiSelector().text("te\nst");
         UiSelector actual = new UiSelectorParser("new UiSelector().text(\"te\nst\")").parse();

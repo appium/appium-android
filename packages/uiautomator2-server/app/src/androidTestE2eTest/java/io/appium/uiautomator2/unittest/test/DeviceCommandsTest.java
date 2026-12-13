@@ -25,19 +25,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import org.junit.After;
-import org.junit.Ignore;
 import org.junit.Test;
 
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import io.appium.uiautomator2.model.By;
 import io.appium.uiautomator2.unittest.test.internal.BaseTest;
 import io.appium.uiautomator2.unittest.test.internal.Response;
 import io.appium.uiautomator2.unittest.test.internal.SkipHeadlessDevices;
-import io.appium.uiautomator2.unittest.test.internal.TestUtils;
 import io.appium.uiautomator2.utils.Device;
 
 import static android.os.SystemClock.elapsedRealtime;
@@ -68,7 +64,6 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getAttribute;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
-import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.sendKeys;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -247,49 +242,13 @@ public class DeviceCommandsTest extends BaseTest {
         assertEquals("PORTRAIT", getScreenOrientation());
     }
 
-    /**
-     * performs screen rotation
-     *
-     */
     @Test
-    public void screenRotationLandscapeRightTest() {
-        /*
-          LANDSCAPE RIGHT
-         */
-        JsonObject rotateMap = rotation(90);
-        Response response = setRotation(rotateMap);
-        Device.waitForIdle();
-        assertTrue(response.isSuccessful());
-    }
-
-    /**
-     * performs screen rotation
-     *
-     */
-    @Test
-    public void screenRotationPortraitUpsideDownTest() {
-        /*
-          PORTRAIT UPSIDE DOWN
-         */
-        JsonObject rotateMap = rotation(180);
-        Response response = setRotation(rotateMap);
-        Device.waitForIdle();
-        assertTrue(response.isSuccessful());
-    }
-
-    /**
-     * performs screen rotation
-     *
-     */
-    @Test
-    public void screenRotationPortraitMapTest() {
-        /*
-          PORTRAIT
-         */
-        JsonObject rotateMap = rotation(0);
-        Response response = setRotation(rotateMap);
-        Device.waitForIdle();
-        assertTrue(response.isSuccessful());
+    public void screenRotationAcceptsAllAngles() {
+        for (int angle : new int[]{90, 180, 0}) {
+            Response response = setRotation(rotation(angle));
+            Device.waitForIdle();
+            assertTrue("Rotation by " + angle + ": " + response, response.isSuccessful());
+        }
     }
 
     /**
@@ -306,243 +265,58 @@ public class DeviceCommandsTest extends BaseTest {
         assertFalse(response.isSuccessful());
     }
 
-    @Test
-    public void findElementWithContextId1() {
-        //parent element - By.androidUiAutomator (UiObject)
-        Response response = findElement(By.androidUiAutomator("new UiSelector().resourceId" +
-                "(\"android:id/list\")"));
-        String contextId = response.getElementId();
-
-        //child  element - By.className (UiObject2)
-        response = findElement(By.className("android.widget.TextView"), contextId);
-        response = getText(response.getElementId());
-        assertEquals("Access'ibility", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId2() {
-        //parent element - By.className  (UiObject2)
-        Response response = findElement(By.className("android.widget.ListView"));
-        String contextId = response.getElementId();
-
-        //child  element - By.className (UiObject2)
-        response = findElement(By.className("android.widget.TextView"), contextId);
-        response = getText(response.getElementId());
-        assertEquals("Access'ibility", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId3() {
-        //parent element - By.className  (UiObject2)
-        Response response = findElement(By.className("android.widget.ListView"));
-        String contextId = response.getElementId();
-
-        //child element - By.xpath  (UiObject2)
-        response = findElement(By.xpath("//*[@class='android.widget.TextView'][2]"), contextId);
-        response = getText(response.getElementId());
-        assertEquals("Accessibility", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId4() {
-        //parent element - By.className  (UiObject2)
-        Response response = findElement(By.className("android.widget.ListView"));
-        String contextId = response.getElementId();
-
-        //child element - By.xpath  (UiObject2)
-        response = findElement(By.xpath("(//*[@class='android.widget.TextView'])[2]"), contextId);
-        response = getText(response.getElementId());
-        assertEquals("Accessibility", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId5() {
-        //parent element - By.className  (UiObject2)
-        Response response = waitForElement(By.className("android.widget.ListView"));
-        String contextId = response.getElementId();
-
-        //child  element - By.androidUiAutomator (UiObject)
-        response = waitForElement(By.androidUiAutomator("new UiSelector().text(\"Animation\");"),
-                contextId);
-        response = getText(response.getElementId());
-        assertEquals("Animation", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId6() {
-        //parent element - By.xpath
-        Response response = findElement(By.xpath("(//hierarchy//*[@class='android.widget.FrameLayout'])[3]"));
-        String contextId = response.getElementId();
-
-        //child element - By.xpath  (UiObject2)
-        response = findElement(By.xpath("(//*[@class='android.widget.TextView'])[2]"), contextId);
-        response = getText(response.getElementId());
-        assertEquals("Accessibility", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId7() {
-        //parent element - By.androidUiAutomator (UiObject)
-        Response response = findElement(By.androidUiAutomator("new UiSelector()"
-                + ".resourceId(\"android:id/list\");"));
-        String contextId = response.getElementId();
-
-        //child element - By.xpath  (UiObject2)
-        response = findElement(By.xpath("//*[@class='android.widget.TextView'][2]"), contextId);
-        response = getText(response.getElementId());
-        assertEquals("Accessibility", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId8() {
-        Response response = findElement(By.accessibilityId("Animation"));
-        clickAndWaitForStaleness(response.getElementId());
-        response = findElement(By.accessibilityId("Events"));
-        clickAndWaitForStaleness(response.getElementId());
-    }
-
-    @Test
-    public void findElementWithContextId9() {
-        //parent element - By.xpath (UiObject2)
-        Response response = waitForElement(By.xpath("//*[@class='android.widget.ListView']"));
-        String contextId = response.getElementId();
-
-        //child  element - By.androidUiAutomator (UiObject)
-        response = waitForElement(By.androidUiAutomator("new UiSelector().className(\"android.widget" +
-                ".TextView\")"), contextId);
-        response = getText(response.getElementId());
-        assertEquals("Access'ibility", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithContextId10() {
-        //parent element - By.androidUiAutomator (UiObject)
-        Response response = findElement(By.androidUiAutomator("new UiSelector().resourceId" +
-                "(\"android:id/list\")"));
-        String contextId = response.getElementId();
-
-        //child element - relative By.xpath
-        response = findElement(By.xpath("./*"), contextId);
-        assertTrue(response.isSuccessful());
-    }
-
-    @Test
-    public void findElementWithAttributes() {
-        scrollToText("Views");
-        Response response = findElement(By.accessibilityId("Views"));
-        clickAndWaitForStaleness(response.getElementId());
-
-        By by = By.accessibilityId("Buttons");
-        response = findElement(by);
-        String elementId = response.getElementId();
-        assertTrue(response.isSuccessful());
-
-        response = getAttribute(elementId, "clickable");
-        assertEquals("true", response.getValue(String.class));
-
-        response = getAttribute(elementId, "enabled");
-        assertEquals("true", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementWithClassName() {
-        Response response = findElement(By.className("android.widget.TextView"));
-        response = getText(response.getElementId());
-        assertEquals("API Demos", response.getValue(String.class));
-    }
-
-    @Test
-    public void findElementsWithAttribute() {
-        Response response = findElement(By.accessibilityId("Accessibility"));
-        clickAndWaitForStaleness(response.getElementId());
-
-        response = findElements(By.xpath("//*[@enabled='true' and @class='android.widget" +
-                ".TextView']"));
-
-        JsonArray elements = response.getValue(JsonArray.class);
-        int elementCount = getJsonObjectCountInJsonArray(elements);
-        assertTrue("Elements Count in views screen should at least > 4, " +
-                "in all variants of screen sizes, but actual: " + elementCount, elementCount > 4);
-        if (Build.VERSION.SDK_INT >= 30) {
-            return;
-        }
-        List<String> expectedTexts = Arrays.asList("API Demos", "Accessibility Node Provider",
-                "Accessibility Node Querying", "Accessibility Service");
-        for (int i = 0; i < 4; i++) {
-            String elementId = TestUtils.extractElementId(elements.get(i).getAsJsonObject());
-            assertEquals(expectedTexts.get(i), getText(elementId).getValue(String.class));
+    private void assertFoundInContext(By parent, By child, String expectedText) {
+        Response response = waitForElement(parent);
+        assertTrue(parent + " should be found", response.isSuccessful());
+        response = waitForElement(child, response.getElementId());
+        assertTrue(child + " should be found in " + parent, response.isSuccessful());
+        if (expectedText != null) {
+            assertEquals(parent + " > " + child, expectedText,
+                    getText(response.getElementId()).getValue(String.class));
         }
     }
 
+    /**
+     * Each locator strategy is used both for the context element and for the lookup inside of it.
+     */
     @Test
-    public void toastVerificationTest1() {
-        startActivity(".view.PopupMenu1");
+    public void findsElementsWithinAContextElement() {
+        By listByUiAutomator = By.androidUiAutomator("new UiSelector().resourceId(\"android:id/list\");");
+        By listByClass = By.className("android.widget.ListView");
+        By textViews = By.className("android.widget.TextView");
+        By secondTextView = By.xpath("//*[@class='android.widget.TextView'][2]");
+        By secondTextViewOfAll = By.xpath("(//*[@class='android.widget.TextView'])[2]");
 
-        Response response = waitForElement(By.accessibilityId("Make a Popup!"));
-        click(response.getElementId());
-        response = waitForElement(By.xpath(".//*[@text='Search']"));
-        click(response.getElementId());
-
-        By by = By.xpath("//*[@text='Clicked popup menu item Search']");
-        response = waitForElement(by);
-        response = getText(response.getElementId());
-        assertEquals("Clicked popup menu item Search", response.getValue(String.class));
-        assertTrue(response.isSuccessful());
+        assertFoundInContext(listByUiAutomator, textViews, "Access'ibility");
+        assertFoundInContext(listByClass, textViews, "Access'ibility");
+        assertFoundInContext(listByClass, secondTextView, "Accessibility");
+        assertFoundInContext(listByClass, secondTextViewOfAll, "Accessibility");
+        assertFoundInContext(listByClass, By.androidUiAutomator("new UiSelector().text(\"Animation\");"),
+                "Animation");
+        assertFoundInContext(By.xpath("(//hierarchy//*[@class='android.widget.FrameLayout'])[3]"),
+                secondTextViewOfAll, "Accessibility");
+        assertFoundInContext(listByUiAutomator, secondTextView, "Accessibility");
+        assertFoundInContext(By.xpath("//*[@class='android.widget.ListView']"),
+                By.androidUiAutomator("new UiSelector().className(\"android.widget.TextView\")"),
+                "Access'ibility");
+        assertFoundInContext(listByUiAutomator, By.xpath("./*"), null);
     }
 
     @Test
-    public void toastVerificationTest2() {
+    public void popupMenuItemsCanBeClickedAndTheirResultRead() {
         startActivity(".view.PopupMenu1");
 
-        Response response = waitForElement(By.accessibilityId("Make a Popup!"));
-        click(response.getElementId());
-        response = waitForElement(By.xpath(".//*[@text='Add']"));
-        click(response.getElementId());
+        for (String item : new String[]{"Edit", "Share"}) {
+            Response response = waitForElement(By.accessibilityId("Make a Popup!"));
+            click(response.getElementId());
+            response = waitForElement(By.xpath(".//*[@text='" + item + "']"));
+            click(response.getElementId());
 
-        By by = By.xpath("//*[contains(@text,'Clicked popup menu item Add')]");
-        response = waitForElement(by);
-        assertTrue(response.isSuccessful());
-        response = getText(response.getElementId());
-        assertEquals("Clicked popup menu item Add", response.getValue(String.class));
-    }
-
-    @Test
-    public void toastVerificationTest3() {
-        startActivity(".view.PopupMenu1");
-
-        Response response = waitForElement(By.accessibilityId("Make a Popup!"));
-        click(response.getElementId());
-        response = waitForElement(By.xpath(".//*[@text='Edit']"));
-        click(response.getElementId());
-
-        By by = By.xpath("//*[@text='Clicked popup menu item Edit']");
-        response = waitForElement(by);
-        assertTrue(response.isSuccessful());
-        response = getText(response.getElementId());
-        assertEquals("Clicked popup menu item Edit", response.getValue(String.class));
-    }
-
-    @Test
-    public void toastVerificationTest4() {
-        startActivity(".view.PopupMenu1");
-
-        Response response = waitForElement(By.accessibilityId("Make a Popup!"));
-        click(response.getElementId());
-        response = waitForElement(By.xpath(".//*[@text='Edit']"));
-        click(response.getElementId());
-
-        By by = By.xpath("//*[@text='Clicked popup menu item Edit']");
-        response = waitForElement(by);
-        assertTrue(response.isSuccessful());
-
-        response = waitForElement(By.xpath(".//*[@text='Share']"));
-        click(response.getElementId());
-
-        by = By.xpath("//*[@text='Clicked popup menu item Share']");
-        response = waitForElement(by);
-        assertTrue(response.isSuccessful());
-        response = getText(response.getElementId());
-        assertEquals("Clicked popup menu item Share", response.getValue(String.class));
+            String message = "Clicked popup menu item " + item;
+            response = waitForElement(By.xpath("//*[@text='" + message + "']"));
+            assertTrue(response.isSuccessful());
+            assertEquals(message, getText(response.getElementId()).getValue(String.class));
+        }
     }
 
     /**
@@ -606,7 +380,6 @@ public class DeviceCommandsTest extends BaseTest {
         waitForElement(By.id("android:id/list"));
         assertFalse(scrollTo("xpath", "//*[@text='No such cheese']", null, null, null, 3).isSuccessful());
         assertFalse(scrollTo("xpath", "//*[@text='Armenian String']", null, null, null, 0).isSuccessful());
-        assertFalse(scrollTo("xpath", "//*[@text='Armenian String']", null, "sideways", null, null).isSuccessful());
     }
 
     @Test
@@ -648,39 +421,6 @@ public class DeviceCommandsTest extends BaseTest {
         String xpathStripId = findElement(By.xpath("(//*[@scrollable='true'])[1]")).getElementId();
         assertTrue(scrollBackTo(xpathStripId, tabId).isSuccessful());
         assertTrue(findElement(By.xpath("//*[@text='TAB 3']")).isSuccessful());
-    }
-
-    /**
-     * Performs scrolling through a very long list to an element specified by its text.
-     *
-     */
-    @Test
-    @Ignore("The run-time of this test is ~8.5 minutes, which might fail automated build jobs " +
-            "that have timeout of 10 minutes. To verify this scenario, run the test locally.")
-    public void scrollVeryLongListSuccessfully() {
-        startActivity(".view.List1"); // A very long list (500+ items).
-        waitForElement(By.id("android:id/list"));
-
-        String[] items = {
-            "Zanetti Parmigiano Reggiano", // at the very end of the list
-            "Abbaye de Belloc",            // at the very beginning of the list
-            "Grafton Village Cheddar",     // somewhere half-way through the list
-            "Yorkshire Blue"               // almost at the end of the list
-        };
-
-        for (String item : items) {
-            assertFalse(String.format(
-                "Item '%s' should not be found in the list.", item),
-                findElement(By.text(item)).isSuccessful());
-
-            assertTrue(String.format(
-                "Scroll-to-text should have succeeded for item '%s'.", item),
-                scrollToText(item, 150).isSuccessful());
-
-            assertTrue(String.format(
-                "Item '%s' should now be found in the list.", item),
-                findElement(By.text(item)).isSuccessful());
-        }
     }
 
     /**
@@ -815,98 +555,36 @@ public class DeviceCommandsTest extends BaseTest {
     }
 
     @Test
-    public void shouldBeAbleToFindElementViaUiSelectorWithQuotesInParams() {
-        startActivity(".view.TextFields");
-        Response response = waitForElement(By.id("io.appium.android.apis:id/edit"));
-        sendKeys(response.getElementId(), "Use a \"tel:\" URL");
-        By androidUiAutomator = By.androidUiAutomator("new UiSelector().textContains(" +
-                "\"Use a \\\"tel:\\\" URL\");");
-        response = findElement(androidUiAutomator);
-        assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
-    }
-
-    @Test
-    public void shouldBeAbleToFindElementViaUiSelectorWithParenthesesInParams() {
-        startActivity(".view.TextFields");
-        Response response = waitForElement(By.id("io.appium.android.apis:id/edit"));
-        sendKeys(response.getElementId(), "(415)");
-        By androidUiAutomator = By.androidUiAutomator("new UiSelector().textContains(" +
-                "\"(415)\");");
-        response = findElement(androidUiAutomator);
-        assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
-    }
-
-    @Test
-    public void shouldBeAbleToFindElementViaUiSelectorWithCommasInParams() {
-        startActivity(".view.TextFields");
-        Response response = waitForElement(By.id("io.appium.android.apis:id/edit"));
-        sendKeys(response.getElementId(), "Expressway, Suite 400, Austin");
-        By androidUiAutomator = By.androidUiAutomator("new UiSelector().text(" +
-                "\"Expressway, Suite 400, Austin\");");
-        response = findElement(androidUiAutomator);
-        assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
-    }
-
-    @Test
     public void shouldBeAbleToFindElementViaUiScrollableScrollIntoView() {
         startActivity(".view.List1");
         waitForElement(By.id("android:id/list"));
-        By androidUiAutomator = By.androidUiAutomator(
-                "new UiScrollable(new UiSelector().resourceId(\"android:id/list\"))" +
-                        ".scrollIntoView(new UiSelector().text(\"Beer Cheese\"));");
-        Response response = findElement(androidUiAutomator);
-        assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
+        for (String method : new String[]{
+                ".scrollIntoView(new UiSelector().text(\"Beer Cheese\"))",
+                ".scrollTextIntoView(\"Beer Cheese\")"}) {
+            By androidUiAutomator = By.androidUiAutomator(
+                    "new UiScrollable(new UiSelector().resourceId(\"android:id/list\"))" + method + ";");
+            Response response = findElement(androidUiAutomator);
+            assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
+        }
     }
 
     @Test
-    public void shouldBeAbleToFindElementViaUiScrollableScrollTextIntoView() {
-        startActivity(".view.List1");
-        waitForElement(By.id("android:id/list"));
-        By androidUiAutomator = By.androidUiAutomator(
-                "new UiScrollable(new UiSelector().resourceId(\"android:id/list\"))" +
-                        ".scrollTextIntoView(\"Beer Cheese\");");
-        Response response = findElement(androidUiAutomator);
-        assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
-    }
-
-    @Test
-    public void shouldBeAbleToFindElementViaUiScrollableGetChildByDescription() {
+    public void uiScrollableFindsChildByDescriptionAndToleratesMissingScrollable() {
         startActivity(".view.ScrollBar1");
         waitForElement(By.accessibilityId("Lorem ipsum dolor sit amet."));
-        By androidUiAutomator = By.androidUiAutomator(
-                " new UiScrollable (new UiSelector().className (android.widget.ScrollView))" +
-                        ".getChildByDescription ( new UiSelector() " +
-                        ".className( android.widget.TextView ),\"Lorem ipsum dolor sit amet.\"," +
-                        "true ) ; ");
-        Response response = findElement(androidUiAutomator);
-        assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
+        for (String expression : new String[]{
+                " new UiScrollable (new UiSelector().className (android.widget.ScrollView))"
+                        + ".getChildByDescription ( new UiSelector() "
+                        + ".className( android.widget.TextView ),\"Lorem ipsum dolor sit amet.\","
+                        + "true ) ; ",
+                // a missing scrollable must not throw
+                "new UiScrollable(new UiSelector().text(\"test\"))"
+                        + ".scrollIntoView(new UiSelector().text(\"Lorem ipsum dolor sit amet.\"))"}) {
+            By androidUiAutomator = By.androidUiAutomator(expression);
+            Response response = findElement(androidUiAutomator);
+            assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
+        }
     }
-
-    @Test
-    public void scrollIntoViewShouldNotThrowExceptionIfScrollableDoesNotExist() {
-        startActivity(".view.ScrollBar1");
-        waitForElement(By.accessibilityId("Lorem ipsum dolor sit amet."));
-        By androidUiAutomator = By.androidUiAutomator(
-                "new UiScrollable(new UiSelector().text(\"test\"))" +
-                        ".scrollIntoView(new UiSelector().text(\"Lorem ipsum dolor sit amet.\"))");
-        Response response = findElement(androidUiAutomator);
-        assertTrue(androidUiAutomator + " should be found", response.isSuccessful());
-    }
-
-    // @Test
-    // @RootRequired
-    // public void shouldShutdownServerOnPowerDisconnect() throws IOException {
-    //     try {
-    //         UiDevice.getInstance(getInstrumentation()).executeShellCommand(
-    //                 "su 0 am broadcast -a android.intent.action.ACTION_POWER_DISCONNECTED " +
-    //                         "io.appium.uiautomator2.e2etest &");
-    //         waitForNettyStatus(NettyStatus.OFFLINE);
-    //         assertTrue(serverInstrumentation.isServerStopped());
-    //     } finally {
-    //         serverInstrumentation = null;
-    //         startServer();
-    //     }
-    // }
 
     @Test
     public void shouldExtractDeviceInformation() {

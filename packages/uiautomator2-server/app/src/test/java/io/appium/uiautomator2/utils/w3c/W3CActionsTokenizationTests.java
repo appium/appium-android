@@ -981,6 +981,30 @@ public class W3CActionsTokenizationTests {
     }
 
     @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollFailsWithElementOriginWithoutOffsets() {
+        tokenizeWheelItems("{\"type\": \"scroll\", \"origin\": "
+                + "{\"element-6066-11e4-a52e-4f735466cecf\": \"el1\"}, \"deltaX\": 0, \"deltaY\": 100}");
+    }
+
+    @Test
+    public void verifyWheelScrollWithMinIntegerDeltaKeepsDirection() {
+        for (String duration : new String[]{"", ", \"duration\": 200"}) {
+            final ActionTokens eventsChain = tokenizeWheelItems(
+                    "{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": -2147483648"
+                            + duration + "}");
+            long total = 0;
+            for (int i = 0; i < eventsChain.size(); i++) {
+                for (InputEventParams params : eventsChain.eventsAtIndex(i)) {
+                    final int deltaY = ((WheelInputEventParams) params).deltaY;
+                    assertThat(deltaY <= 0, is(true));
+                    total += deltaY;
+                }
+            }
+            assertThat(total, equalTo((long) Integer.MIN_VALUE));
+        }
+    }
+
+    @Test(expected = ActionsParseException.class)
     public void verifyWheelScrollFailsWithPointerOrigin() {
         tokenizeWheelItems(
                 "{\"type\": \"scroll\", \"origin\": \"pointer\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 10}");

@@ -590,7 +590,7 @@ public class ActionsExecutor {
         }
     }
 
-    private static float toAxisValue(int pixels, float scrollFactor) {
+    static float toAxisValue(int pixels, float scrollFactor) {
         // Views truncate the scrolled distance to an integer, so compensate float rounding errors
         return pixels == 0 ? 0 : (pixels + Math.copySign(0.01f, pixels)) / scrollFactor;
     }

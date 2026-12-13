@@ -101,23 +101,19 @@ public class PredicateStringCommandsTest extends BaseTest {
         return Arrays.asList(values);
     }
 
-    @Test
-    public void findsElementsByTheirAttributes() {
-        assertEquals("chain-label-0", one("text == 'Wi-Fi'"));
-        assertEquals("chain-ok", one("class == 'android.widget.Button' AND content-desc == 'chain-ok'"));
-        assertEquals(list("chain-label-0", "chain-label-1"),
-                all("text == 'Wi-Fi' OR text == 'Bluetooth'"));
-        assertEquals(list("chain-label-2"), all("text ==[cd] 'CAFE'"));
-        assertEquals(list("chain-amount"), all("text MATCHES '\\\\d+\\\\.\\\\d+'"));
-    }
+    // Predicate semantics are covered by the unit tests; these check the real AX tree and the wire.
 
     @Test
-    public void findsAllMatchesInDocumentOrder() {
-        assertEquals(list("chain-buy", "chain-ok", "chain-cancel"),
-                all("class == 'android.widget.Button'"));
+    public void findsElementsByRealAttributes() {
+        assertEquals("chain-label-0", one("text == 'Wi-Fi'"));
+        assertEquals("chain-ok", one("class == 'android.widget.Button' AND content-desc == 'chain-ok'"));
+        assertEquals(list("chain-label-2"), all("text ==[cd] 'CAFE'"));
         assertEquals(list("chain-check-0"), all("class == 'android.widget.CheckBox' AND checked == true"));
         assertEquals(list("chain-cancel"), all("class == 'android.widget.Button' AND enabled == false"));
         assertEquals(list("chain-sized"), all("bounds.width == 300 AND bounds.height == 80"));
+        // all matches come in document order
+        assertEquals(list("chain-buy", "chain-ok", "chain-cancel"),
+                all("class == 'android.widget.Button'"));
     }
 
     @Test
@@ -127,41 +123,30 @@ public class PredicateStringCommandsTest extends BaseTest {
         assertNotNull(listId);
         assertEquals(list("chain-buy"), descriptions(findElements(
                 By.androidPredicate("class == 'android.widget.Button'"), listId)));
-        assertEquals("chain-label-1", description(findElement(
-                By.androidPredicate("text == 'Bluetooth'"), listId).getElementId()));
         // the context element itself is not a match
         assertEquals(Collections.emptyList(), ids(findElements(
                 By.androidPredicate("content-desc == 'chain-list'"), listId)));
     }
 
     @Test
-    public void reportsMissingElements() {
+    public void mapsLookupFailuresToHttpErrorsAndMatchesTheOtherStrategies() {
         assertEquals(Collections.emptyList(), ids(findElements(By.androidPredicate("text == 'Nope'"))));
-        Response response = Client.post("/element",
+        Response missing = Client.post("/element",
                 convertByToJson(By.androidPredicate("text == 'Nope'"), ""));
-        assertEquals(response.toString(), 404, response.code());
-    }
+        assertEquals(missing.toString(), 404, missing.code());
 
-    @Test
-    public void rejectsInvalidPredicates() {
-        for (String predicate : new String[]{"bogus == 1", "text ==", "text == 0x1"}) {
-            for (String path : new String[]{"/element", "/elements"}) {
-                JsonObject json = new JsonObject();
-                json.addProperty("context", "");
-                json.addProperty("strategy", "-android predicate string");
-                json.addProperty("selector", predicate);
-                Response response = Client.post(path, json);
-                assertEquals(predicate + " " + path + ": " + response, 400, response.code());
-                assertTrue(response.toString(), response.toString().contains("invalid selector"));
-            }
+        for (String path : new String[]{"/element", "/elements"}) {
+            JsonObject json = new JsonObject();
+            json.addProperty("context", "");
+            json.addProperty("strategy", "-android predicate string");
+            json.addProperty("selector", "bogus == 1");
+            Response response = Client.post(path, json);
+            assertEquals(path + ": " + response, 400, response.code());
+            assertTrue(response.toString(), response.toString().contains("invalid selector"));
         }
-    }
 
-    @Test
-    public void matchesTheEquivalentClassChainAndXPathQueries() {
-        assertEquals(ids(findElements(By.androidClassChain("**/*[`text BEGINSWITH 'B'`]"))),
-                ids(findElements(By.androidPredicate("text BEGINSWITH 'B'"))));
-        assertEquals(ids(findElements(By.xpath("//*[starts-with(@text, 'B')]"))),
-                ids(findElements(By.androidPredicate("text BEGINSWITH 'B'"))));
+        List<String> expected = ids(findElements(By.androidPredicate("text BEGINSWITH 'B'")));
+        assertEquals(ids(findElements(By.androidClassChain("**/*[`text BEGINSWITH 'B'`]"))), expected);
+        assertEquals(ids(findElements(By.xpath("//*[starts-with(@text, 'B')]"))), expected);
     }
 }

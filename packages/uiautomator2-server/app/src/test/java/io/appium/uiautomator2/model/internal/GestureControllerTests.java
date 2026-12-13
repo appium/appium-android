@@ -19,6 +19,8 @@ package io.appium.uiautomator2.model.internal;
 import android.graphics.Point;
 import android.graphics.Rect;
 
+import androidx.test.uiautomator.Direction;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -83,5 +85,53 @@ public class GestureControllerTests {
     public void areaStartingAtTheRightEdgeIsRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> GestureController.clampToDisplay(new Rect(1080, 10, 1200, 50), DISPLAY));
+    }
+
+    // The validation runs before anything is sent to the device, so a stub is enough
+    @SuppressWarnings("unused")
+    private static class StubUiObject {
+        void performGesture(Object... gestures) {
+            throw new AssertionError("The gesture must not be performed");
+        }
+    }
+
+    private static GestureController controller() {
+        return new GestureController(new StubUiObject(), 0);
+    }
+
+    private static final Rect AREA = new Rect(200, 200, 300, 300);
+
+    @Test
+    public void negativeLongClickDurationIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> controller().longClick(new Point(1, 1), -1L));
+    }
+
+    @Test
+    public void negativeSpeedIsRejected() {
+        GestureController controller = controller();
+        assertThrows(IllegalArgumentException.class,
+                () -> controller.drag(new Point(1, 1), new Point(2, 2), -1));
+        assertThrows(IllegalArgumentException.class, () -> controller.pinchClose(AREA, 0.5f, -1));
+        assertThrows(IllegalArgumentException.class, () -> controller.pinchOpen(AREA, 0.5f, -1));
+        assertThrows(IllegalArgumentException.class, () -> controller.swipe(AREA, Direction.LEFT, 0.5f, -1));
+        assertThrows(IllegalArgumentException.class, () -> controller.scroll(AREA, Direction.LEFT, 0.5f, -1));
+    }
+
+    @Test
+    public void percentOutOfRangeIsRejected() {
+        GestureController controller = controller();
+        for (float percent : new float[]{-1f, 1.1f}) {
+            assertThrows(IllegalArgumentException.class, () -> controller.pinchClose(AREA, percent, 100));
+            assertThrows(IllegalArgumentException.class, () -> controller.pinchOpen(AREA, percent, 100));
+            assertThrows(IllegalArgumentException.class,
+                    () -> controller.swipe(AREA, Direction.LEFT, percent, 100));
+        }
+    }
+
+    @Test
+    public void scrollPercentMustBePositive() {
+        GestureController controller = controller();
+        assertThrows(IllegalArgumentException.class, () -> controller.scroll(AREA, Direction.UP, 0f, 100));
+        assertThrows(IllegalArgumentException.class, () -> controller.scroll(AREA, Direction.UP, -1f, 100));
     }
 }
