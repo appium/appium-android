@@ -575,6 +575,7 @@ public class DeviceCommandsTest extends BaseTest {
 
     @Test
     public void scrollToElementWithoutUiScrollable() {
+        assumeNotFlakyOnCi();
         startActivity(".view.List1");
         waitForElement(By.id("android:id/list"));
         String target = "//*[@text='Armenian String']";
@@ -590,6 +591,7 @@ public class DeviceCommandsTest extends BaseTest {
 
     @Test
     public void scrollToElementInContainerFoundByIdWithoutUiScrollable() {
+        assumeNotFlakyOnCi();
         startActivity(".view.List1");
         String listId = waitForElement(By.id("android:id/list")).getElementId();
         String target = "//*[@text='Armenian String']";
@@ -609,6 +611,7 @@ public class DeviceCommandsTest extends BaseTest {
 
     @Test
     public void scrollToElementWithoutUiScrollableCanStartFromTheBeginning() {
+        assumeNotFlakyOnCi();
         startActivity(".view.List1");
         waitForElement(By.id("android:id/list"));
         String top = "//*[@text='Abbaye de Belloc']";

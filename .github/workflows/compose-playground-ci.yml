@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-gradle
       - name: Build debug and release APKs
         run: ./gradlew assembleDebug assembleRelease
       - name: Upload debug APK
@@ -58,7 +58,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-gradle
       - uses: android-actions/setup-android@v4
       - name: Enable KVM group perms
         run: |

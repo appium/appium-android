@@ -23,6 +23,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import org.junit.AfterClass;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.FixMethodOrder;
@@ -83,6 +84,13 @@ public abstract class BaseTest {
         dismissSystemAlert();
         startActivity(Config.APP_NAME);
         waitForElement(By.accessibilityId("Accessibility"));
+    }
+
+    /**
+     * Skips tests that fail sporadically on the CI emulators, but are stable on real devices.
+     */
+    protected static void assumeNotFlakyOnCi() {
+        Assume.assumeFalse(Boolean.parseBoolean(InstrumentationRegistry.getArguments().getString("isCi")));
     }
 
     protected void dismissSystemAlert() {

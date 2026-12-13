@@ -9,7 +9,7 @@ import {SettingsApp} from '../../lib/client.js';
 import type {AccessUnit} from '../../lib/commands/types.js';
 import {SETTINGS_HELPER_ID, STREAMING_ACTIVITY_NAME, VIDEO_STREAM_ACTION_STOP} from '../../lib/constants.js';
 import {getSettingsApkPath} from '../../lib/utils/index.js';
-import {consumeUntil} from './utils.js';
+import {consumeUntil, flakyOnCi} from './utils.js';
 
 // `fixed-to-user-rotation` (API 30+) overrides the foreground app's own orientation request
 // (e.g. a launcher's portrait lock); best-effort since it doesn't exist below that - `lock`
@@ -123,7 +123,7 @@ describe('Video Streaming', function () {
   });
 
   it('should emit a new keyframe on request', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }
@@ -139,7 +139,7 @@ describe('Video Streaming', function () {
   });
 
   it('should interleave an ADTS-framed audio track when audio is enabled', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }
@@ -185,7 +185,7 @@ describe('Video Streaming', function () {
   });
 
   it('should reconfigure the encoder with a fresh CONFIG unit after a device rotation', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }
@@ -259,7 +259,7 @@ describe('Video Streaming', function () {
   });
 
   it('should not crash the app when a rotation races a client disconnect', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }

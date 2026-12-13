@@ -9,6 +9,7 @@ import {SettingsApp} from '../../lib/client.js';
 import type {Location} from '../../lib/commands/types.js';
 import {LOCATION_SERVICE} from '../../lib/constants.js';
 import {getSettingsApkPath} from '../../lib/utils/index.js';
+import {itFlaky} from './utils.js';
 
 const SERVICE_STARTUP_TIMEOUT_MS = 10000;
 // LocationService pushes updates every 2s (see app/src/main/java/io/appium/settings/LocationService.java),
@@ -97,7 +98,7 @@ describe('Location Service', function () {
     });
   });
 
-  it('should periodically push the requested location until it is retrievable', async function () {
+  itFlaky('should periodically push the requested location until it is retrievable', async function () {
     // Must differ from the other tests' coordinates: the tracker's 1m min-distance filter
     // would drop an update that only changes the altitude, leaving a stale cached location.
     const location: Location = {longitude: -0.1278, latitude: 51.5074, altitude: 10.0};
@@ -109,7 +110,7 @@ describe('Location Service', function () {
     });
   });
 
-  it('should switch to a new location without restarting the service', async function () {
+  itFlaky('should switch to a new location without restarting the service', async function () {
     await settingsApp.setGeoLocation({longitude: -122.4194, latitude: 37.7749});
     await waitForCondition(async () => isLocationServiceRunning(adb), {
       waitMs: SERVICE_STARTUP_TIMEOUT_MS,

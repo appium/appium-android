@@ -40,7 +40,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-gradle
       - name: Setup, install and build
         uses: ./.github/actions/setup-build
         with:

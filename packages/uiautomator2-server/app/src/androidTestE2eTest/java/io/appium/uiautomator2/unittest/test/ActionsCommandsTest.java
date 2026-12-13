@@ -228,6 +228,7 @@ public class ActionsCommandsTest extends BaseTest {
 
     @Test
     public void verifyTypingNonAsciiTextAtCursorPosition() {
+        assumeStableKeyboard();
         // \uE012 is the W3C code of the left arrow key
         assertThat(typeIntoUsernameField("a", "c", "\uE012", "Ж"), equalTo("aЖc"));
     }

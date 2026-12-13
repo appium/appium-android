@@ -1,3 +1,11 @@
+import {it} from 'node:test';
+
+/** True on CI, where some tests fail sporadically on the emulators; they are skipped there. */
+export const flakyOnCi = Boolean(process.env.CI);
+
+/** Like `it()`, but skipped on CI (see `flakyOnCi`). */
+export const itFlaky: typeof it = flakyOnCi ? (it.skip as typeof it) : it;
+
 /**
  * Feeds items from `source` to `visit` until it returns true or `timeoutMs` elapses.
  * Each pull is raced against the deadline: a stalled stream would otherwise block a

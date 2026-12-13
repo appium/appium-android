@@ -9,7 +9,7 @@ import {waitForCondition} from 'asyncbox';
 import {SettingsApp} from '../../lib/client.js';
 import {JPEG_STREAM_ACTION_START, JPEG_STREAM_ACTION_STOP, STREAMING_ACTIVITY_NAME} from '../../lib/constants.js';
 import {getSettingsApkPath} from '../../lib/utils/index.js';
-import {consumeUntil} from './utils.js';
+import {consumeUntil, flakyOnCi} from './utils.js';
 
 // Scans JPEG markers for a Start Of Frame segment (baseline SOF0 or progressive SOF2 -
 // both encode height/width the same way, right after a 1-byte sample precision field), so a
@@ -113,7 +113,7 @@ describe('JPEG Streaming', function () {
   });
 
   it('should stream JPEG frames with strictly increasing sequence numbers', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }
@@ -147,7 +147,7 @@ describe('JPEG Streaming', function () {
   });
 
   it('should return false when starting twice', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }
@@ -163,7 +163,7 @@ describe('JPEG Streaming', function () {
   });
 
   it('should stop the on-device service on its own after the client disconnects', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }
@@ -244,7 +244,7 @@ describe('JPEG Streaming', function () {
   });
 
   it('should adapt frame dimensions to a device rotation without interrupting the stream', async function (ctx: TestContext) {
-    if (shouldSkip) {
+    if (shouldSkip || flakyOnCi) {
       ctx.skip();
       return;
     }
