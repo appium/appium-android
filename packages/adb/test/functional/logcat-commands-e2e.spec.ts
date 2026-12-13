@@ -37,15 +37,10 @@ describe('logcat commands', {timeout: E2E_TIMEOUT}, function () {
         debugTrace: false,
       });
     });
-    it('getLogs should return logs', async function () {
+    it('getLogs and getAllLogs should return logs', async function () {
       await logcat.startCapture();
-      const logs = logcat.getLogs();
-      assert.ok(logs.length > 0);
-    });
-    it('getAllLogs should return all logs', async function () {
-      await logcat.startCapture();
-      const logs = logcat.getAllLogs();
-      assert.ok(logs.length > 0);
+      assert.ok(logcat.getLogs().length > 0);
+      assert.ok(logcat.getAllLogs().length > 0);
     });
     it('should not affect device logs', async function (ctx: TestContext) {
       if (process.env.CI) {

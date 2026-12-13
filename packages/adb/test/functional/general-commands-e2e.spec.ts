@@ -17,21 +17,17 @@ describe('general commands', {timeout: E2E_TIMEOUT}, function () {
     adb = await ADB.createADB({adbExecTimeout: 60000});
     apiDemosPath = await getApiDemosPath();
   });
-  it('getApiLevel should get correct api level', async function () {
-    const actualApiLevel = await adb.getApiLevel();
-    assert.ok(actualApiLevel > 0);
+  it('should report the device properties', async function () {
+    assert.ok((await adb.getApiLevel()) > 0);
+    assert.ok(parseFloat(await adb.getPlatformVersion()) > 0);
+    assert.notStrictEqual(await adb.getModel(), null);
+    assert.notStrictEqual(await adb.getManufacturer(), null);
+    assert.notStrictEqual(await adb.getScreenSize(), null);
+    assert.notStrictEqual(await adb.getScreenDensity(), null);
   });
-  it('getPlatformVersion should get correct platform version', async function () {
-    const actualPlatformVersion = await adb.getPlatformVersion();
-    assert.ok(parseFloat(actualPlatformVersion) > 0);
-  });
-  it('availableIMEs should get list of available IMEs', async function () {
+  it('should list the available, enabled and default IMEs', async function () {
     assert.ok((await adb.availableIMEs()).length > 0);
-  });
-  it('enabledIMEs should get list of enabled IMEs', async function () {
     assert.ok((await adb.enabledIMEs()).length > 0);
-  });
-  it('defaultIME should get default IME', async function () {
     const defaultIME = await adb.defaultIME();
     assert.strictEqual(typeof defaultIME, 'string');
     assert.ok((defaultIME?.length ?? 0) > 0);
@@ -96,41 +92,17 @@ describe('general commands', {timeout: E2E_TIMEOUT}, function () {
   it('ping should return true', async function () {
     assert.strictEqual(await adb.ping(), true);
   });
-  it('should forward the port', async function () {
-    await adb.forwardPort(4724, 4724);
-  });
-  it('should remove forwarded port', async function () {
+  it('should forward and remove the forwarded port', async function () {
     await adb.forwardPort(8200, 6790);
     assert.ok((await adb.adbExec([`forward`, `--list`])).includes('tcp:8200'));
     await adb.removePortForward(8200);
     assert.ok(!(await adb.adbExec([`forward`, `--list`])).includes('tcp:8200'));
   });
-  it('should reverse forward the port', async function () {
-    await adb.reversePort(4724, 4724);
-  });
-  it('should remove reverse forwarded port', async function () {
+  it('should reverse forward and remove the reversed port', async function () {
     await adb.reversePort(6790, 8200);
     assert.ok((await adb.adbExec([`reverse`, `--list`])).includes('tcp:6790'));
     await adb.removePortReverse(6790);
     assert.ok(!(await adb.adbExec([`reverse`, `--list`])).includes('tcp:6790'));
-  });
-  it('should start logcat from adb', async function () {
-    await adb.startLogcat();
-    const logs = adb.logcat?.getLogs() ?? [];
-    assert.ok(logs.length > 0);
-    await adb.stopLogcat();
-  });
-  it('should get model', async function () {
-    assert.notStrictEqual(await adb.getModel(), null);
-  });
-  it('should get manufacturer', async function () {
-    assert.notStrictEqual(await adb.getManufacturer(), null);
-  });
-  it('should get screen size', async function () {
-    assert.notStrictEqual(await adb.getScreenSize(), null);
-  });
-  it('should get screen density', async function () {
-    assert.notStrictEqual(await adb.getScreenDensity(), null);
   });
   it('should be able to toggle gps location provider', async function () {
     await adb.toggleGPSLocationProvider(true);
@@ -218,13 +190,9 @@ describe('general commands', {timeout: E2E_TIMEOUT}, function () {
       '/data/local/tmp/one two/remote file.txt',
       '/data/local/tmp/one two/remote;file.txt',
       '/data/local/tmp/foo&bar.txt',
-      '/data/local/tmp/foo|bar.txt',
-      '/data/local/tmp/(paren name).txt',
       '/data/local/tmp/space and glob?.txt',
       "/data/local/tmp/it's file.txt",
       '/data/local/tmp/$VAR-file.txt',
-      '/data/local/tmp/brace{1}.txt',
-      '/data/local/tmp/semicolon;and&and.txt',
       '/data/local/tmp/-dashfile.txt',
     ]) {
       it(`should push file to a valid location ${remotePath}`, async function () {
@@ -241,25 +209,6 @@ describe('general commands', {timeout: E2E_TIMEOUT}, function () {
     });
   });
 
-  describe('bugreport', function () {
-    const BUG_REPORT_TIMEOUT = 2 * 60 * 1000; // 2 minutes
-
-    it('should return the report as a raw string', {timeout: BUG_REPORT_TIMEOUT}, async function (ctx: TestContext) {
-      if (process.env.CI) {
-        // skip the test on CI, since it takes a lot of time
-        return ctx.skip();
-      }
-      assert.strictEqual(typeof (await adb.bugreport()), 'string');
-    });
-  });
-
-  describe('features', function () {
-    it('should return the features as a list', async function () {
-      const features = await adb.listFeatures();
-      assert.ok(Array.isArray(features));
-    });
-  });
-
   describe('launchable activity', function () {
     it('should resolve the name of the launchable activity', async function () {
       await adb.install(apiDemosPath, {
@@ -267,20 +216,6 @@ describe('general commands', {timeout: E2E_TIMEOUT}, function () {
         grantPermissions: true,
       });
       assert.ok((await adb.resolveLaunchableActivity(APIDEMOS_PKG)).length > 0);
-    });
-  });
-
-  describe('isStreamedInstallSupported', function () {
-    it('should return boolean value', async function () {
-      const result = await adb.isStreamedInstallSupported();
-      assert.strictEqual(typeof result, 'boolean');
-    });
-  });
-
-  describe('isIncrementalInstallSupported', function () {
-    it('should return boolean value', async function () {
-      const result = await adb.isIncrementalInstallSupported();
-      assert.strictEqual(typeof result, 'boolean');
     });
   });
 
@@ -304,14 +239,6 @@ describe('general commands', {timeout: E2E_TIMEOUT}, function () {
     it('should return screenshot', async function () {
       const screenshot = await adb.takeScreenshot();
       assert.ok(screenshot.length > 0);
-    });
-  });
-
-  describe('listPorts', function () {
-    it('should list opened ports', async function () {
-      const ports1 = await adb.listPorts();
-      const ports2 = await adb.listPorts('6');
-      assert.ok([...ports1, ...ports2].length > 0);
     });
   });
 

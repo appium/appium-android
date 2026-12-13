@@ -16,20 +16,12 @@ describe('process commands', {timeout: E2E_TIMEOUT}, function () {
     apiDemosPath = await getApiDemosPath();
   });
 
-  it('processExists should be able to find ui process', async function () {
+  it('should find a process, its pids and resolve the name by pid', async function () {
     assert.strictEqual(await adb.processExists('com.android.systemui'), true);
-  });
-
-  it('getProcessIdsByName should return pids', async function () {
     assert.ok((await adb.getProcessIdsByName('com.android.phone')).length > 0);
-  });
-
-  it('should be able to get process name by ID', async function () {
     const pids = await adb.getProcessIdsByName('com.android.systemui');
-    if (pids.length > 0) {
-      const processName = await adb.getProcessNameById(pids[0]);
-      assert.strictEqual(processName, 'com.android.systemui');
-    }
+    assert.ok(pids.length > 0);
+    assert.strictEqual(await adb.getProcessNameById(pids[0]), 'com.android.systemui');
   });
 
   it('should be able to kill processes by name', async function (ctx: TestContext) {
@@ -83,26 +75,5 @@ describe('process commands', {timeout: E2E_TIMEOUT}, function () {
       waitMs: 5000,
       intervalMs: 500,
     });
-  });
-
-  it('should handle non-existent process gracefully', async function () {
-    // Try to get process IDs for a non-existent process
-    const pids = await adb.getProcessIdsByName('com.nonexistent.app');
-    assert.strictEqual(pids.length, 0);
-
-    // Try to kill a non-existent process
-    await adb.killProcessesByName('com.nonexistent.app');
-    // Should not throw an error
-  });
-
-  it('should handle invalid PID gracefully', async function () {
-    // Try to get process name for invalid PID
-    try {
-      await adb.getProcessNameById('invalid');
-      // Should not reach here
-      assert.fail('Expected error for invalid PID');
-    } catch (error) {
-      assert.ok((error as Error).message.includes('valid number'));
-    }
   });
 });

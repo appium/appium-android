@@ -376,6 +376,24 @@ describe('System calls 2', function () {
     });
   });
 
+  // getVersion is memoized, so only one scenario can run per process
+  describe('getVersion', function () {
+    it('parses the binary and the bridge versions from the adb output', async function () {
+      currentExec = sandbox.stub().resolves({
+        stdout: [
+          'Android Debug Bridge version 1.0.41',
+          'Version 36.0.0-13206524',
+          'Installed as /sdk/platform-tools/adb',
+          'Running on Darwin 24.0.0 (arm64)',
+        ].join('\n'),
+      });
+      assert.deepStrictEqual(await adb.getVersion(), {
+        binary: {version: '36.0.0', build: 13206524},
+        bridge: {version: '1.0.41'},
+      });
+    });
+  });
+
   describe('root', function () {
     it('should restart adb if root throws err and stderr contains "closed" in message', async function () {
       mocks.adb.expects('isRoot').once().returns(false);

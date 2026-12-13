@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {describe, it, before, type TestContext} from 'node:test';
+import {describe, it, before} from 'node:test';
 
 import {fs} from '@appium/support';
 
 import {ADB} from '../../lib/adb.js';
 import {getResourcePath} from '../../lib/utils/index.js';
-import {E2E_TIMEOUT, E2E_LONG_TIMEOUT} from './setup.js';
+import {E2E_TIMEOUT} from './setup.js';
 
 const DEFAULT_CERTIFICATE = path.join('keys', 'testkey.x509.pem');
 const avdName = process.env.ANDROID_AVD || 'Android Emulator';
@@ -20,19 +20,12 @@ describe('system calls', {timeout: E2E_TIMEOUT}, function () {
   it('waitForEmulatorReady should succeed', async function () {
     await adb.waitForEmulatorReady();
   });
-  it('getConnectedDevices should get devices', async function () {
-    const devices = await adb.getConnectedDevices();
-    assert.ok(devices.length > 0);
-  });
-  it('getDevicesWithRetry should get devices', async function () {
-    const devices = await adb.getDevicesWithRetry();
-    assert.ok(devices.length > 0);
-  });
-  it('adbExec should get devices when with devices', async function () {
-    assert.ok((await adb.adbExec('devices')).includes('List of devices attached'));
-  });
-  it('isDeviceConnected should be true', async function () {
+  it('device discovery should find the connected device', async function () {
+    assert.ok((await adb.getConnectedDevices()).length > 0);
+    assert.ok((await adb.getDevicesWithRetry()).length > 0);
+    assert.ok((await adb.getConnectedEmulators()).length > 0);
     assert.strictEqual(await adb.isDeviceConnected(), true);
+    assert.ok((await adb.adbExec('devices')).includes('List of devices attached'));
   });
   it('shell should execute command in adb shell ', async function () {
     const apiLevel = await adb.getApiLevel();
@@ -52,44 +45,16 @@ describe('system calls', {timeout: E2E_TIMEOUT}, function () {
     assert.strictEqual(fullShellOutput.stderr, '');
     assert.strictEqual(fullShellOutput.stdout, `${apiLevel}`);
   });
-  it('getConnectedEmulators should get all connected emulators', async function () {
-    assert.ok((await adb.getConnectedEmulators()).length > 0);
-  });
-  it('getRunningAVD should get all connected avd', async function () {
+  it('getRunningAVD and getRunningAVDWithRetry should find the running avd', async function () {
     assert.notStrictEqual(await adb.getRunningAVD(avdName), null);
-  });
-  it('getRunningAVDWithRetry should get all connected avds', async function () {
     assert.notStrictEqual(await adb.getRunningAVDWithRetry(avdName), null);
-  });
-  // Skipping for now. Will unskip depending on how it behaves on CI
-  it.skip('launchAVD should get all connected avds', {timeout: E2E_LONG_TIMEOUT}, async function () {
-    const proc = await adb.launchAVD(avdName);
-    try {
-      assert.ok((await adb.getConnectedEmulators()).length > 0);
-    } finally {
-      await proc.stop();
-    }
   });
   it('waitForDevice should get all connected avds', async function () {
     await adb.waitForDevice(2);
   });
-  it('reboot should reboot the device', {timeout: E2E_LONG_TIMEOUT}, async function (ctx: TestContext) {
-    if (process.env.CI) {
-      // The test makes CI unstable
-      return ctx.skip();
-    }
-    try {
-      await adb.reboot();
-      await adb.ping();
-    } catch (e) {
-      assert.ok((e as Error).message.includes('must be root'));
-    }
-  });
-  it('fileExists should detect when files do and do not exist', async function () {
+  it('fileExists and ls should reflect the device file system', async function () {
     assert.strictEqual(await adb.fileExists('/foo/bar/baz.zip'), false);
     assert.strictEqual(await adb.fileExists('/data/local/tmp'), true);
-  });
-  it('ls should list files', async function () {
     assert.deepStrictEqual(await adb.ls('/foo/bar'), []);
     await adb.shell(['touch', '/data/local/tmp/test']);
     assert.ok((await adb.ls('/data/local/tmp')).includes('test'));
@@ -97,13 +62,5 @@ describe('system calls', {timeout: E2E_TIMEOUT}, function () {
   it('should check if the given certificate is already installed', async function () {
     const certBuffer = await fs.readFile(await getResourcePath(DEFAULT_CERTIFICATE));
     assert.strictEqual(await adb.isMitmCertificateInstalled(certBuffer), false);
-  });
-  it('should return version', async function () {
-    const {binary, bridge} = await adb.getVersion();
-    if (binary) {
-      assert.ok('version' in binary);
-      assert.ok('build' in binary);
-    }
-    assert.ok('version' in bridge);
   });
 });

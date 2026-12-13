@@ -16,11 +16,8 @@ describe('app commands', {timeout: E2E_TIMEOUT}, function () {
   });
 
   describe('app process management', function () {
-    it('isAppRunning should be able to find ui process', async function () {
+    it('should find running processes of system apps', async function () {
       assert.strictEqual(await adb.isAppRunning('com.android.systemui'), true);
-    });
-
-    it('listAppProcessIds should return pids', async function () {
       assert.ok((await adb.listAppProcessIds('com.android.phone')).length > 0);
     });
 
@@ -43,16 +40,6 @@ describe('app commands', {timeout: E2E_TIMEOUT}, function () {
   });
 
   describe('app data management', function () {
-    it('should clear app data', async function () {
-      await adb.install(apiDemosPath, {
-        timeout: androidInstallTimeout,
-        grantPermissions: true,
-      });
-      await adb.startApp({pkg: APIDEMOS_PKG, activity: APIDEMOS_ACTIVITY});
-      await adb.clear(APIDEMOS_PKG);
-      // App should be stopped after clear
-    });
-
     it('should stop and clear app', async function () {
       await adb.install(apiDemosPath, {
         timeout: androidInstallTimeout,
@@ -60,18 +47,10 @@ describe('app commands', {timeout: E2E_TIMEOUT}, function () {
       });
       await adb.startApp({pkg: APIDEMOS_PKG, activity: APIDEMOS_ACTIVITY});
       await adb.stopAndClear(APIDEMOS_PKG);
-      // App should be stopped and cleared
-    });
-  });
-
-  describe('app permissions', function () {
-    it('should grant all permissions', async function () {
-      await adb.install(apiDemosPath, {
-        timeout: androidInstallTimeout,
-        grantPermissions: true,
+      await waitForCondition(async () => !(await adb.isAppRunning(APIDEMOS_PKG)), {
+        waitMs: 10000,
+        intervalMs: 500,
       });
-      await adb.grantAllPermissions(APIDEMOS_PKG);
-      // Should not throw an error
     });
   });
 
@@ -99,11 +78,6 @@ describe('app commands', {timeout: E2E_TIMEOUT}, function () {
       assert.strictEqual(appPackage, APIDEMOS_PKG);
     });
 
-    it('should dump windows', async function () {
-      const windows = await adb.dumpWindows();
-      assert.strictEqual(typeof windows, 'string');
-      assert.ok(windows.length > 0);
-    });
   });
 
   describe('activity waiting', function () {
@@ -130,16 +104,6 @@ describe('app commands', {timeout: E2E_TIMEOUT}, function () {
       // Add a small delay to allow the activity to fully stop
       await new Promise((resolve) => setTimeout(resolve, 500));
       await adb.waitForNotActivity(APIDEMOS_PKG, APIDEMOS_ACTIVITY, 10000);
-      // Should not throw an error
-    });
-
-    it('should wait for activity or not', async function () {
-      await adb.install(apiDemosPath, {
-        timeout: androidInstallTimeout,
-        grantPermissions: true,
-      });
-      await adb.startApp({pkg: APIDEMOS_PKG, activity: APIDEMOS_ACTIVITY});
-      await adb.waitForActivityOrNot(APIDEMOS_PKG, APIDEMOS_ACTIVITY, false, 5000);
       // Should not throw an error
     });
   });

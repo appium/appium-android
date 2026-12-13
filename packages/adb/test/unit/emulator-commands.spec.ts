@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
+import {fs, tempDir} from '@appium/support';
 import sinon from 'sinon';
 
 import {ADB} from '../../lib/adb.js';
@@ -583,6 +585,65 @@ describe('emulator commands', function () {
           await assert.rejects(adb.shake(opts), TypeError);
         });
       }
+    });
+  });
+});
+
+describe('emulator files', function () {
+  let root: string;
+  const savedEnv = {...process.env};
+
+  beforeEach(async function () {
+    root = await tempDir.openDir();
+  });
+
+  afterEach(async function () {
+    process.env.ANDROID_AVD_HOME = savedEnv.ANDROID_AVD_HOME;
+    if (savedEnv.ANDROID_AVD_HOME === undefined) {
+      delete process.env.ANDROID_AVD_HOME;
+    }
+    await fs.rimraf(root);
+  });
+
+  describe('getEmuVersionInfo', function () {
+    it('reads the revision and the build id from the emulator package properties', async function () {
+      await fs.mkdir(path.join(root, 'emulator'));
+      await fs.writeFile(
+        path.join(root, 'emulator', 'source.properties'),
+        'Pkg.Desc=Android Emulator\nPkg.Revision=35.4.9\nPkg.BuildId=13025442\n',
+      );
+      const adb = new ADB({sdkRoot: root});
+      assert.deepStrictEqual(await adb.getEmuVersionInfo(), {revision: '35.4.9', buildId: 13025442});
+    });
+
+    it('returns an empty object if the emulator package is not installed', async function () {
+      const adb = new ADB({sdkRoot: root});
+      assert.deepStrictEqual(await adb.getEmuVersionInfo(), {});
+    });
+
+    it('skips the properties that cannot be parsed', async function () {
+      await fs.mkdir(path.join(root, 'emulator'));
+      await fs.writeFile(path.join(root, 'emulator', 'source.properties'), 'Pkg.Revision=abc\n');
+      const adb = new ADB({sdkRoot: root});
+      assert.deepStrictEqual(await adb.getEmuVersionInfo(), {});
+    });
+  });
+
+  describe('getEmuImageProperties', function () {
+    it('parses the ini file of the given avd', async function () {
+      await fs.writeFile(path.join(root, 'Pixel_9.ini'), 'avd.ini.encoding=UTF-8\ntarget=android-36\n');
+      process.env.ANDROID_AVD_HOME = root;
+      const props = await new ADB().getEmuImageProperties('Pixel_9');
+      assert.strictEqual(props.target, 'android-36');
+    });
+
+    it('lists the available avds if the requested one is unknown', async function () {
+      await fs.writeFile(path.join(root, 'Pixel_9.ini'), 'target=android-36\n');
+      process.env.ANDROID_AVD_HOME = root;
+      await assert.rejects(
+        new ADB().getEmuImageProperties('nope'),
+        /Cannot find 'nope' emulator\. Available avd names are: Pixel_9/,
+      );
     });
   });
 });
