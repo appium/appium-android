@@ -88,11 +88,21 @@ describe('image injection', function () {
       assert.strictEqual(writeStub.callCount, 1);
       assert.strictEqual(writeStub.firstCall.args[0], configPath);
       const written = String(writeStub.firstCall.args[1]);
-      assert.ok(written.includes('poster wall\n'));
-      assert.ok(written.includes('poster table\n'));
-      assert.ok(written.includes('size 2.5 1'));
-      assert.ok(written.includes('position 0 0 -1.5'));
-      assert.ok(written.includes('rotation 0 0 0'));
+      // Current update branch indents size/position/rotation with 4 spaces (see #242).
+      const expected = [
+        'poster wall',
+        'size 2 2',
+        'position -0.807 0.320 5.316',
+        'rotation 0 -150 0',
+        'default poster.png',
+        '',
+        'poster table',
+        '    size 2.5 1',
+        '    position 0 0 -1.5',
+        '    rotation 0 0 0',
+        '    ',
+      ].join('\n');
+      assert.strictEqual(written, expected);
       assert.strictEqual(writeStub.firstCall.args[2], 'utf-8');
     });
 
@@ -133,9 +143,21 @@ describe('image injection', function () {
       assert.strictEqual(writeStub.callCount, 1);
       assert.strictEqual(writeStub.firstCall.args[0], configPath);
       const written = String(writeStub.firstCall.args[1]);
-      assert.ok(written.includes('size 1 1'));
-      assert.ok(written.includes('position 0 0 -1.5'));
-      assert.ok(written.includes('rotation 0 0 0'));
+      const expectedDefault = [
+        'poster wall',
+        'size 2 2',
+        'position -0.807 0.320 5.316',
+        'rotation 0 -150 0',
+        'default poster.png',
+        '',
+        'poster table',
+        'size 1 1',
+        'position 0 0 -1.5',
+        'rotation 0 0 0',
+        '',
+      ].join('\n');
+      assert.strictEqual(written, expectedDefault);
+      assert.strictEqual(writeStub.firstCall.args[2], 'utf-8');
     });
   });
 

@@ -8,6 +8,9 @@ export function importFresh<T>(specifier: string, baseUrl: string): Promise<T> {
   return import(url.href) as Promise<T>;
 }
 
+const USE_EXPORTS_OPTION = Number(process.versions.node.split('.')[0]) >= 24;
+
 export function mockModule(t: TestContext, specifier: string, namedExports: Record<string, unknown>) {
-  t.mock.module(specifier, {namedExports});
+  // Node 24+ deprecated `namedExports` in favor of `exports`, while Node 22 only reads `namedExports`.
+  t.mock.module(specifier, (USE_EXPORTS_OPTION ? {exports: namedExports} : {namedExports}) as any);
 }
