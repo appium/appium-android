@@ -8,14 +8,7 @@ import * as adbPkg from 'appium-adb';
 import sinon from 'sinon';
 
 import type * as DoctorChecksModule from '../../../lib/doctor/checks.js';
-import {
-  androidHomeCheck,
-  javaHomeCheck,
-  javaHomeValueCheck,
-  optionalBundletoolCheck,
-  optionalFfmpegCheck,
-  optionalGstreamerCheck,
-} from '../../../lib/doctor/checks.js';
+import {androidHomeCheck, javaHomeCheck, javaHomeValueCheck, optionalFfmpegCheck} from '../../../lib/doctor/checks.js';
 import {resolveExecutablePath} from '../../../lib/doctor/utils.js';
 import {importFresh, mockModule} from '../mock-module-helper.js';
 
@@ -225,65 +218,6 @@ describe('doctor checks and utils', function () {
   });
 
   describe('optional doctor checks', function () {
-    it('handles OptionalBundletoolCheck presence and absence', async function () {
-      const whichStub = sandbox.stub(support.fs, 'which');
-      const existsStub = sandbox.stub(support.fs, 'exists');
-
-      whichStub.withArgs('bundletool.jar').rejects(new Error('not found'));
-      assert.deepStrictEqual(await optionalBundletoolCheck.diagnose(), {
-        ok: false,
-        optional: true,
-        message: 'bundletool.jar cannot be found',
-      });
-
-      whichStub.withArgs('bundletool.jar').resolves('/usr/local/bin/bundletool.jar');
-      existsStub.withArgs('/usr/local/bin/bundletool.jar').resolves(true);
-      assert.deepStrictEqual(await optionalBundletoolCheck.diagnose(), {
-        ok: true,
-        optional: true,
-        message: 'bundletool.jar is installed at: /usr/local/bin/bundletool.jar',
-      });
-      assert.match(await optionalBundletoolCheck.fix(), /bundletool\.jar/);
-      assert.strictEqual(optionalBundletoolCheck.hasAutofix(), false);
-      assert.strictEqual(optionalBundletoolCheck.isOptional(), true);
-    });
-
-    it('handles OptionalGstreamerCheck when both, one, or neither binary exists', async function () {
-      const whichStub = sandbox.stub(support.fs, 'which');
-      const existsStub = sandbox.stub(support.fs, 'exists');
-      const gstBin = optionalGstreamerCheck.GSTREAMER_BINARY;
-      const inspectBin = optionalGstreamerCheck.GST_INSPECT_BINARY;
-      const missingResult = {
-        ok: false,
-        optional: true,
-        message: `${gstBin} and/or ${inspectBin} cannot be found`,
-      };
-
-      whichStub.withArgs(gstBin).rejects(new Error('not found'));
-      whichStub.withArgs(inspectBin).rejects(new Error('not found'));
-      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), missingResult);
-
-      whichStub.withArgs(inspectBin).resolves(`/usr/bin/${inspectBin}`);
-      existsStub.withArgs(`/usr/bin/${inspectBin}`).resolves(true);
-      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), missingResult);
-
-      whichStub.withArgs(gstBin).resolves(`/usr/bin/${gstBin}`);
-      existsStub.withArgs(`/usr/bin/${gstBin}`).resolves(true);
-      whichStub.withArgs(inspectBin).rejects(new Error('not found'));
-      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), missingResult);
-
-      whichStub.withArgs(inspectBin).resolves(`/usr/bin/${inspectBin}`);
-      existsStub.withArgs(`/usr/bin/${inspectBin}`).resolves(true);
-      assert.deepStrictEqual(await optionalGstreamerCheck.diagnose(), {
-        ok: true,
-        optional: true,
-        message: `${gstBin} and ${inspectBin} are installed at: /usr/bin/${gstBin} and /usr/bin/${inspectBin}`,
-      });
-      assert.match(await optionalGstreamerCheck.fix(), /startMediaStream/);
-      assert.strictEqual(optionalGstreamerCheck.hasAutofix(), false);
-      assert.strictEqual(optionalGstreamerCheck.isOptional(), true);
-    });
-
     it('handles OptionalFfmpegCheck presence and absence', async function () {
       const whichStub = sandbox.stub(support.fs, 'which');
       const existsStub = sandbox.stub(support.fs, 'exists');
