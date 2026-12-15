@@ -1,0 +1,32 @@
+model {
+  appium-apksim = container 'appium-apksim' {
+    apksim = component 'apksim.ts' {
+      description 'The ApkSim class resolves the Android CLI and binds commands to one instance.'
+      metadata { paths 'lib/apksim.ts' }
+    }
+    tools = component 'tools' {
+      description 'Commands for the Android CLI, package management and instrumentation processes.'
+      metadata { paths 'lib/tools/**' }
+    }
+    types = component 'types.ts' {
+      description 'Public options and the instrumentation lifecycle contract.'
+      metadata { paths 'lib/types.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'The shared Appium logger for this package.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point.'
+      metadata { paths 'lib/index.ts' }
+    }
+  }
+
+  appium-apksim.index -> appium-apksim.apksim
+  appium-apksim.index -> appium-apksim.types
+  appium-apksim.apksim -> appium-apksim.tools
+  appium-apksim.apksim -> appium-apksim.types
+  appium-apksim.tools -> appium-apksim.apksim
+  appium-apksim.tools -> appium-apksim.types
+  appium-apksim.tools -> appium-apksim.logger
+}

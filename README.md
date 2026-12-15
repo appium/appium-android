@@ -5,6 +5,7 @@
 ## Packages
 
 - [`appium-adb`][]: Node.js wrapper over Android Debug Bridge (adb)
+- [`appium-apksim`][]: Node.js wrapper for the experimental Android CLI APK simulator
 - [`android-apidemos`][]: Fork of Google's ApiDemos Android app, used for testing Appium
 - [`appium-chromedriver`][]: Node.js wrapper around Chromedriver
 - [`appium-android-driver`][]: Base Android driver (UiAutomator and Chrome support) for Appium
@@ -18,6 +19,7 @@ See the main [Appium site](https://appium.io) or [Appium GitHub repository](http
 
 [`android-apidemos`]: https://github.com/appium/appium-android/tree/main/packages/android-apidemos
 [`appium-adb`]: https://github.com/appium/appium-android/tree/main/packages/adb
+[`appium-apksim`]: https://github.com/appium/appium-android/tree/main/packages/apksim
 [`appium-chromedriver`]: https://github.com/appium/appium-android/tree/main/packages/chromedriver
 [`appium-android-driver`]: https://github.com/appium/appium-android/tree/main/packages/driver-lib
 [`compose-playground`]: https://github.com/appium/appium-android/tree/main/packages/compose-playground

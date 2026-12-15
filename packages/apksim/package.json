@@ -1,0 +1,55 @@
+{
+  "name": "appium-apksim",
+  "version": "0.1.0",
+  "description": "Node.js interface to the experimental Android CLI APK simulator",
+  "homepage": "https://appium.io",
+  "bugs": {
+    "url": "https://github.com/appium/appium-android/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Appium Contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/appium/appium-android.git",
+    "directory": "packages/apksim"
+  },
+  "directories": {
+    "lib": "lib"
+  },
+  "files": [
+    "lib",
+    "build/lib",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "main": "./build/lib/index.js",
+  "types": "./build/lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./build/lib/index.d.ts",
+      "import": "./build/lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "npm run build -- --clean",
+    "dev": "npm run build -- --watch",
+    "prepare": "npm run build",
+    "rebuild": "npm run clean && npm run build",
+    "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
+    "test:e2e": "node --enable-source-maps --test --test-force-exit --test-concurrency=1 --test-timeout=300000 \"./build/test/functional/**/*.spec.js\""
+  },
+  "dependencies": {
+    "@appium/support": "^8.0.0-beta.7",
+    "teen_process": "^5.0.0"
+  },
+  "devDependencies": {
+    "@appium/tsconfig": "^2.0.0-beta.2",
+    "@types/node": "^26.6.5"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
+    "npm": ">=10"
+  }
+}
