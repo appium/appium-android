@@ -1,9 +1,7 @@
-import {exec} from 'teen_process';
-import type {ExecError} from 'teen_process';
-
 import type {ApkSim} from '../apksim.js';
 import {ApkSimArgumentError, ApkSimCommandError} from '../errors.js';
 import {log} from '../logger.js';
+import {exec} from './process.js';
 
 export const APKSIM_ARGS = ['--no-metrics', 'apksim', '--'] as const;
 
@@ -13,20 +11,31 @@ export function getApkSimEnv(): NodeJS.ProcessEnv {
 
 async function runCli(sim: ApkSim, command: string, args: string[]): Promise<string> {
   log.debug(`Running '${command}' for instance '${sim.instance}'`);
+  let result: Awaited<ReturnType<typeof exec>>;
   try {
-    const {stdout} = await exec(sim.androidCli, args, {
+    result = await exec(sim.androidCli, args, {
+      command,
       env: getApkSimEnv(),
       timeout: sim.execTimeout,
     });
-    return stdout.trim();
   } catch (cause) {
-    const err = cause as ExecError;
-    const detail = err.stderr?.trim() || err.stdout?.trim() || err.message;
-    throw new ApkSimCommandError(command, `'${command}' failed for instance '${sim.instance}': ${detail}`, {
+    if (cause instanceof ApkSimCommandError) {
+      throw cause;
+    }
+    throw new ApkSimCommandError(command, `Cannot run '${command}' for instance '${sim.instance}': ${String(cause)}`, {
       cause,
-      exitCode: typeof err.code === 'number' || err.code === null ? err.code : undefined,
     });
   }
+  const {code, stdout, stderr, signal, failure} = result;
+  if (code !== 0) {
+    const reason = command === 'install' && stdout.match(/^Failure\b.*$/m)?.[0];
+    const detail = failure || reason || stderr.trim() || stdout.trim() || `Exited with ${signal ?? code}`;
+    throw new ApkSimCommandError(command, `'${command}' failed for instance '${sim.instance}': ${detail}`, {
+      cause: result,
+      exitCode: code,
+    });
+  }
+  return stdout.trim();
 }
 
 /** Run a short-lived apksim command. The caller supplies any instance flag. */

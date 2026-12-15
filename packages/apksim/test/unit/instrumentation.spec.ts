@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
-import {once} from 'node:events';
 import {chmod, copyFile, mkdtemp, rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 
-import {ApkSim} from '../../lib/index.js';
+import {ApkSim, ApkSimCommandError} from '../../lib/index.js';
+
+async function assertStopped(pid: number) {
+  assert.ok(Number.isSafeInteger(pid) && pid > 0);
+  for (let i = 0; i < 40; i++) {
+    try {
+      process.kill(pid, 0);
+    } catch (err) {
+      assert.equal((err as NodeJS.ErrnoException).code, 'ESRCH');
+      return;
+    }
+    await delay(25);
+  }
+  assert.fail(`Child ${pid} is still running`);
+}
 
 describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
   let dir: string;
@@ -30,10 +44,16 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     const other = await sim.startInstrumentation({component});
     t.after(() => other.stop());
     const value = 'a b; $HOME & "quoted"';
-    const run = await sim.startInstrumentation({component, extras: {key: value}, window: true, timeoutSeconds: 42});
+    const output = Promise.withResolvers<string>();
+    const run = await sim.startInstrumentation({
+      component,
+      extras: {key: value},
+      window: true,
+      timeoutSeconds: 42,
+      onStdoutLine: output.resolve,
+    });
     t.after(() => run.stop());
-    const [line] = await once(run.process, 'line-stdout', {signal: AbortSignal.timeout(10_000)});
-    assert.deepEqual(JSON.parse(line), [
+    assert.deepEqual(JSON.parse(await output.promise), [
       '--no-metrics',
       'apksim',
       '--',
@@ -60,5 +80,42 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     const run = await sim.startInstrumentation({component: 'org.example/.Fail'});
     assert.deepEqual(await run.exited, {code: 3, signal: null});
     await run.stop();
+  });
+
+  it('delivers the first and final lines of both streams before exited resolves', async function () {
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const run = await sim.startInstrumentation({
+      component: 'org.example/.Fast',
+      onStdoutLine: (line) => stdout.push(line),
+      onStderrLine: (line) => stderr.push(line),
+    });
+    assert.deepEqual(await run.exited, {code: 0, signal: null});
+    assert.deepEqual(stdout, ['INSTRUMENTATION_STATUS_CODE: 1', 'last line']);
+    assert.deepEqual(stderr, ['diagnostic']);
+  });
+
+  it('stops a child that ignores SIGTERM after its launcher exits', async function (t) {
+    const output = Promise.withResolvers<string>();
+    const run = await sim.startInstrumentation({component: 'org.example/.Child', onStdoutLine: output.resolve});
+    t.after(() => run.stop());
+    const child = Number(await output.promise);
+    await Promise.all([run.stop(), run.stop()]);
+    assert.deepEqual(await run.exited, {code: null, signal: 'SIGTERM'});
+    await assertStopped(child);
+  });
+
+  it('also stops a timed-out short command and its children', async function () {
+    const short = await ApkSim.create({instance: sim.instance, androidCli: sim.androidCli, execTimeout: 1000});
+    let child = 0;
+    await assert.rejects(short.listPackages(), (err) => {
+      assert.ok(err instanceof ApkSimCommandError);
+      assert.equal(err.command, 'list');
+      assert.equal(err.exitCode, null);
+      assert.match(err.message, /Timed out after 1000 ms/);
+      child = Number((err.cause as {stdout: string}).stdout);
+      return true;
+    });
+    await assertStopped(child);
   });
 });

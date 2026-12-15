@@ -18,12 +18,16 @@ export interface InstrumentationOptions {
   window?: boolean;
   /** Maximum runtime in seconds, enforced by apksim. */
   timeoutSeconds?: number;
+  /** Receive stdout lines from launch, including output before startInstrumentation resolves. */
+  onStdoutLine?: (line: string) => void;
+  /** Receive stderr lines from launch. */
+  onStderrLine?: (line: string) => void;
 }
 
 export interface InstrumentationRun {
-  /** Subscribe to line-stdout and line-stderr events for runner output. */
+  /** Live process handle. Use the start options to capture output from the first line. */
   readonly process: SubProcess;
-  /** Resolves even if the runner exits before the caller attaches listeners. */
+  /** Resolves after the CLI exits and its output streams close. */
   readonly exited: Promise<{code: number | null; signal: NodeJS.Signals | null}>;
   /** Stop this invocation. Calling stop again is safe. */
   stop(): Promise<void>;

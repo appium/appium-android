@@ -40,10 +40,10 @@ const run = await sim.startInstrumentation({
   component: 'org.example.test/androidx.test.runner.AndroidJUnitRunner',
   extras: {disableAnalytics: 'true'},
   timeoutSeconds: 120,
+  onStdoutLine: (line) => console.log(line),
+  onStderrLine: (line) => console.error(line),
 });
 try {
-  run.process.on('line-stdout', (line) => console.log(line));
-  run.process.on('line-stderr', (line) => console.error(line));
   const {code, signal} = await run.exited;
   console.log('Instrumentation exited', code ?? signal);
 } finally {
@@ -54,7 +54,8 @@ try {
 Use `ApkSim.isSupportedPlatform()` for a synchronous host check.
 `create()` resolves the CLI and checks its instrumentation help. Set
 `execTimeout` in milliseconds to override the 120,000 ms timeout for each
-short-lived command. The low-level `apksimExec(args)` takes literal arguments
+short-lived command. A timeout stops the CLI and its process group before the
+command rejects. The low-level `apksimExec(args)` takes literal arguments
 after `apksim --`, including any required instance flags.
 
 Instrumentation starts headless unless `window: true` is set. The start
@@ -62,6 +63,9 @@ promise signals process launch. For a server, check its own readiness endpoint
 before sending requests. For a test suite, inspect runner output for test
 failures separately from the CLI exit code. `stop()` may be called repeatedly.
 It targets the launched process group and preserves installed packages and data.
+If the launcher exits first, the wrapper also stops remaining group members.
+Pass `onStdoutLine` and `onStderrLine` at startup to receive the first lines.
+Listeners added to `run.process` later receive only subsequent events.
 
 ## Errors
 
@@ -75,10 +79,11 @@ Import `ApkSimError` from `appium-apksim` to catch wrapper failures with
 | `ApkSimCommandError` | Failed CLI command, installation or instrumentation process control |
 | `ApkSimOutputError` | Malformed JSON or unexpected package list structure |
 
-Wrapped errors retain the original exception in `cause`. An
+Wrapped errors retain the original exception in `cause`. For a nonzero
+exit or timeout, `cause` contains the command result with stdout and stderr. An
 `ApkSimCommandError` exposes `command` and, when available, `exitCode`.
 An install can report failure even with exit code zero. Once instrumentation
-has started, `run.exited` resolves with the exit code and signal, including
+has started, `run.exited` resolves after the output streams close with the exit code and signal, including
 when the runner exits unsuccessfully.
 
 ## Tests
