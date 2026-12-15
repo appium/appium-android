@@ -22,18 +22,20 @@ async function terminateGroup(pid: number, command: string): Promise<void> {
     }
   }
 
-  if (!signalGroup('SIGTERM')) {
-    return;
-  }
   // The launcher can exit while the VM ignores SIGTERM. Check the whole group.
-  const deadline = performance.now() + STOP_GRACE_MS;
-  while (signalGroup(0)) {
-    if (performance.now() >= deadline) {
-      signalGroup('SIGKILL');
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!signalGroup(signal)) {
       return;
     }
-    await delay(25);
+    const deadline = performance.now() + STOP_GRACE_MS;
+    do {
+      await delay(25);
+      if (!signalGroup(0)) {
+        return;
+      }
+    } while (performance.now() < deadline);
   }
+  throw new ApkSimCommandError(command, `Could not confirm exit of apksim process group ${pid}`);
 }
 
 /** Start a detached CLI and own its POSIX process group until the invocation ends. */
@@ -41,13 +43,25 @@ export async function startProcess(proc: SubProcess, command: string): Promise<I
   const started = proc.start(0);
   // SubProcess clears proc on exit, which can happen before start() resolves.
   const child = proc.proc;
-  if (!child?.pid) {
+  if (!child?.pid || child.pid <= 1) {
     await started;
     throw new ApkSimCommandError(command, 'Could not start the Android CLI');
   }
   const pid = child.pid;
   const exited: InstrumentationRun['exited'] = new Promise((resolve) => {
-    child.once('close', (code, signal) => resolve({code, signal}));
+    // A process outside this group may have inherited the pipes. Allow pending
+    // output to drain after launcher exit without waiting forever for its EOF.
+    let drainTimer: NodeJS.Timeout;
+    child.once('exit', () => {
+      drainTimer = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }, STOP_GRACE_MS);
+    });
+    child.once('close', (code, signal) => {
+      clearTimeout(drainTimer);
+      resolve({code, signal});
+    });
   });
   let stopping: Promise<void> | undefined;
   async function stop(): Promise<void> {

@@ -217,5 +217,21 @@ describe('ApkSim', function () {
         ApkSimArgumentError,
       );
     });
+
+    it('reports invalid JavaScript arguments as ApkSimArgumentError before launch', async function () {
+      await assert.rejects(ApkSim.create(undefined as never), ApkSimArgumentError);
+      await assert.rejects(ApkSim.create({...opts, androidCli: ''}), ApkSimArgumentError);
+      const sim = await ApkSim.create(opts);
+      await assert.rejects(sim.install(undefined as never), ApkSimArgumentError);
+      await assert.rejects(sim.apksimExec(['install', 'a\0b']), ApkSimArgumentError);
+      await assert.rejects(sim.startInstrumentation(undefined as never), ApkSimArgumentError);
+      for (const invalid of [{window: 'false'}, {extras: null}, {extras: {x: 1}}, {onStdoutLine: 'log'}]) {
+        await assert.rejects(
+          sim.startInstrumentation({component: 'org.demo/.Test', ...invalid} as never),
+          ApkSimArgumentError,
+        );
+      }
+      assert.equal(exec.mock.callCount(), 1);
+    });
   });
 });

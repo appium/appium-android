@@ -11,9 +11,22 @@ if (args.includes('help')) {
   process.on('SIGTERM', () => {});
   process.stdout.write(String(process.pid) + '\n');
   setTimeout(() => {}, 15_000);
-} else if (args.includes('list') || args.at(-1) === 'org.example/.Child') {
+} else if (args.at(-1) === 'org.example/.Pipes') {
+  // This independent process keeps the pipes open even after the launcher exits.
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 8000)'], {detached: true, stdio: 'inherit'});
+  process.stdout.write(String(child.pid) + '\n');
+  child.unref();
+} else if (args.includes('list') || args.at(-1) === 'org.example/.Child' || args.at(-1) === 'org.example/.Orphan') {
   const vm = spawn(process.execPath, [__filename, 'vm'], {stdio: ['ignore', 'pipe', 'ignore']});
-  vm.stdout.pipe(process.stdout);
+  if (args.at(-1) === 'org.example/.Orphan') {
+    vm.stdout.once('data', (pid) => {
+      process.stdout.write(pid);
+      vm.stdout.destroy();
+      vm.unref();
+    });
+  } else {
+    vm.stdout.pipe(process.stdout);
+  }
 } else if (args.at(-1) === 'org.example/.Fast') {
   process.stdout.write('INSTRUMENTATION_STATUS_CODE: 1\nlast line');
   process.stderr.write('diagnostic');

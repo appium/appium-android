@@ -7,6 +7,9 @@ import {ApkSimArgumentError, ApkSimCommandError, ApkSimOutputError} from '../err
 
 /** Install or update a trusted local APK without clearing existing app data. */
 export async function install(this: ApkSim, apkPath: string): Promise<void> {
+  if (typeof apkPath !== 'string' || !apkPath || apkPath.includes('\0')) {
+    throw new ApkSimArgumentError('Expected a nonempty local APK path');
+  }
   const file = path.resolve(apkPath);
   const stat = await fs.stat(file).catch((cause) => {
     throw new ApkSimArgumentError(`Cannot access local APK file '${file}'`, {cause});

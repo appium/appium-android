@@ -3,22 +3,12 @@ import {chmod, copyFile, mkdtemp, rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
-import {setTimeout as delay} from 'node:timers/promises';
 
 import {ApkSim, ApkSimCommandError} from '../../lib/index.js';
 
-async function assertStopped(pid: number) {
+function assertStopped(pid: number) {
   assert.ok(Number.isSafeInteger(pid) && pid > 0);
-  for (let i = 0; i < 40; i++) {
-    try {
-      process.kill(pid, 0);
-    } catch (err) {
-      assert.equal((err as NodeJS.ErrnoException).code, 'ESRCH');
-      return;
-    }
-    await delay(25);
-  }
-  assert.fail(`Child ${pid} is still running`);
+  assert.throws(() => process.kill(pid, 0), {code: 'ESRCH'});
 }
 
 describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
@@ -102,7 +92,29 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     const child = Number(await output.promise);
     await Promise.all([run.stop(), run.stop()]);
     assert.deepEqual(await run.exited, {code: null, signal: 'SIGTERM'});
-    await assertStopped(child);
+    assertStopped(child);
+  });
+
+  it('cleans up a surviving VM even if the launcher already exited normally', async function () {
+    const output = Promise.withResolvers<string>();
+    const run = await sim.startInstrumentation({component: 'org.example/.Orphan', onStdoutLine: output.resolve});
+    assert.deepEqual(await run.exited, {code: 0, signal: null});
+    await run.stop();
+    assertStopped(Number(await output.promise));
+  });
+
+  it('bounds pipe draining without signaling a different group', {timeout: 5000}, async function () {
+    const output = Promise.withResolvers<string>();
+    const run = await sim.startInstrumentation({component: 'org.example/.Pipes', onStdoutLine: output.resolve});
+    const pid = Number(await output.promise);
+    assert.ok(Number.isSafeInteger(pid) && pid > 1);
+    try {
+      assert.deepEqual(await run.exited, {code: 0, signal: null});
+      await run.stop();
+      assert.ok(process.kill(pid, 0));
+    } finally {
+      process.kill(pid, 'SIGTERM');
+    }
   });
 
   it('also stops a timed-out short command and its children', async function () {
@@ -116,6 +128,6 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
       child = Number((err.cause as {stdout: string}).stdout);
       return true;
     });
-    await assertStopped(child);
+    assertStopped(child);
   });
 });

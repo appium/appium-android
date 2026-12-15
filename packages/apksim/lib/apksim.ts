@@ -35,9 +35,12 @@ export class ApkSim implements ApkSimOptions {
 
   /** Resolve the local Android CLI and verify that this build supports instrumentation. */
   static async create(opts: ApkSimOptions): Promise<ApkSim> {
-    const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts;
+    const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts ?? {};
     if (typeof instance !== 'string' || !/^\w[\w.-]*$/.test(instance)) {
-      throw new ApkSimArgumentError(`Invalid apksim instance name '${instance}'`);
+      throw new ApkSimArgumentError(`Invalid apksim instance name '${String(instance)}'`);
+    }
+    if (typeof androidCli !== 'string' || !androidCli || androidCli.includes('\0')) {
+      throw new ApkSimArgumentError('androidCli must be a nonempty executable name or path');
     }
     if (!Number.isInteger(execTimeout) || execTimeout <= 0 || execTimeout > 2_147_483_647) {
       throw new ApkSimArgumentError('execTimeout must be a positive 32-bit integer in milliseconds');

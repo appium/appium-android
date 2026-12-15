@@ -40,8 +40,8 @@ async function runCli(sim: ApkSim, command: string, args: string[]): Promise<str
 
 /** Run a short-lived apksim command. The caller supplies any instance flag. */
 export async function apksimExec(this: ApkSim, args: string[]): Promise<string> {
-  if (!args[0]) {
-    throw new ApkSimArgumentError('An apksim command is required');
+  if (!Array.isArray(args) || !args[0] || args.some((arg) => typeof arg !== 'string' || arg.includes('\0'))) {
+    throw new ApkSimArgumentError('Expected an apksim command and string arguments without null bytes');
   }
   return await runCli(this, args[0], [...APKSIM_ARGS, ...args]);
 }

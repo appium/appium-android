@@ -54,8 +54,11 @@ try {
 Use `ApkSim.isSupportedPlatform()` for a synchronous host check.
 `create()` resolves the CLI and checks its instrumentation help. Set
 `execTimeout` in milliseconds to override the 120,000 ms timeout for each
-short-lived command. A timeout stops the CLI and its process group before the
-command rejects. The low-level `apksimExec(args)` takes literal arguments
+short-lived command. A timeout starts cleanup, so rejection can occur later
+than the configured deadline. The wrapper gives the process group one second
+to stop after SIGTERM, then sends SIGKILL and checks for up to one more second.
+If a separate group inherited the output pipes, the wrapper closes its end
+one second after the CLI exits. The low-level `apksimExec(args)` takes literal arguments
 after `apksim --`, including any required instance flags.
 
 Instrumentation starts headless unless `window: true` is set. The start
@@ -83,8 +86,8 @@ Wrapped errors retain the original exception in `cause`. For a nonzero
 exit or timeout, `cause` contains the command result with stdout and stderr. An
 `ApkSimCommandError` exposes `command` and, when available, `exitCode`.
 An install can report failure even with exit code zero. Once instrumentation
-has started, `run.exited` resolves after the output streams close with the exit code and signal, including
-when the runner exits unsuccessfully.
+has started, `run.exited` resolves with the exit code and signal after the
+output streams close, including when the runner exits unsuccessfully.
 
 ## Tests
 
