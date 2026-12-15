@@ -32,7 +32,6 @@ model {
   appium_apksim.apksim -> appium_apksim.errors
   appium_apksim.apksim -> appium_apksim.tools
   appium_apksim.apksim -> appium_apksim.types
-  appium_apksim.tools -> appium_apksim.apksim
   appium_apksim.tools -> appium_apksim.errors
   appium_apksim.tools -> appium_apksim.types
   appium_apksim.tools -> appium_apksim.logger

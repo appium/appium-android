@@ -15,12 +15,22 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
   let dir: string;
   let sim: ApkSim;
 
+  async function startWithChild(component: string) {
+    const output = Promise.withResolvers<string>();
+    const run = await sim.startInstrumentation({component, onStdoutLine: output.resolve});
+    const pid = Number(await output.promise);
+    assert.ok(Number.isSafeInteger(pid) && pid > 1);
+    return {run, pid};
+  }
+
   before(async function () {
     dir = await tempDir.openDir();
     const androidCli = path.join(dir, 'android cli.mjs');
     await fs.copyFile(path.resolve(import.meta.dirname, '../../../test/fixtures/android.mjs'), androidCli);
     await fs.chmod(androidCli, 0o755);
+    const original = process.env.ANDROID_CLI_APKSIM;
     sim = await ApkSim.create({androidCli, instance: 'demo'});
+    assert.equal(process.env.ANDROID_CLI_APKSIM, original);
   });
 
   after(async function () {
@@ -86,28 +96,22 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
   });
 
   it('stops a child that ignores SIGTERM after its launcher exits', async function (t) {
-    const output = Promise.withResolvers<string>();
-    const run = await sim.startInstrumentation({component: 'org.example/.Child', onStdoutLine: output.resolve});
+    const {run, pid} = await startWithChild('org.example/.Child');
     t.after(() => run.stop());
-    const child = Number(await output.promise);
     await Promise.all([run.stop(), run.stop()]);
     assert.deepEqual(await run.exited, {code: null, signal: 'SIGTERM'});
-    assertStopped(child);
+    assertStopped(pid);
   });
 
   it('cleans up a surviving VM even if the launcher already exited normally', async function () {
-    const output = Promise.withResolvers<string>();
-    const run = await sim.startInstrumentation({component: 'org.example/.Orphan', onStdoutLine: output.resolve});
+    const {run, pid} = await startWithChild('org.example/.Orphan');
     assert.deepEqual(await run.exited, {code: 0, signal: null});
     await run.stop();
-    assertStopped(Number(await output.promise));
+    assertStopped(pid);
   });
 
   it('bounds pipe draining without signaling a different group', {timeout: 5000}, async function () {
-    const output = Promise.withResolvers<string>();
-    const run = await sim.startInstrumentation({component: 'org.example/.Pipes', onStdoutLine: output.resolve});
-    const pid = Number(await output.promise);
-    assert.ok(Number.isSafeInteger(pid) && pid > 1);
+    const {run, pid} = await startWithChild('org.example/.Pipes');
     try {
       assert.deepEqual(await run.exited, {code: 0, signal: null});
       await run.stop();
@@ -115,6 +119,15 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     } finally {
       process.kill(pid, 'SIGTERM');
     }
+  });
+
+  it('stops a short command that exceeds the output limit', async function () {
+    await assert.rejects(sim.apksimExec(['overflow']), {
+      name: 'ApkSimCommandError',
+      command: 'overflow',
+      message: /Output exceeded/,
+      exitCode: null,
+    });
   });
 
   it('also stops a timed-out short command and its children', async function () {

@@ -4,12 +4,14 @@ import path from 'node:path';
 import {fs, system, util} from '@appium/support';
 
 import {ApkSimArgumentError, ApkSimEnvironmentError} from './errors.js';
-import * as appCommands from './tools/app-commands.js';
-import * as instrumentation from './tools/instrumentation.js';
-import * as systemCalls from './tools/system-calls.js';
+import {parsePackageList, resolveApkPath, runCli} from './tools/app-commands.js';
+import {instrumentationArgs} from './tools/instrumentation.js';
+import {startProcess} from './tools/process.js';
 import type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
 
+/** Default timeout for a short-lived CLI command, in milliseconds. */
 export const DEFAULT_EXEC_TIMEOUT = 120_000;
+const APKSIM_ARGS = ['--no-metrics', 'apksim', '--'];
 
 /** Manage packages and instrumentation for one named Android CLI simulator instance. */
 export class ApkSim implements ApkSimOptions {
@@ -50,8 +52,13 @@ export class ApkSim implements ApkSimOptions {
       throw new ApkSimEnvironmentError(`Could not find the Android CLI executable '${androidCli}'`, {cause});
     }
     const sim = new this({instance, androidCli: executable, execTimeout}) as T;
-    const help = await sim.apksimExec(['help', 'am']);
-    if (!/\binstrument\b/.test(help)) {
+    let help: string;
+    try {
+      help = await sim.apksimExec(['help', 'am']);
+    } catch (cause) {
+      throw new ApkSimEnvironmentError(`Cannot check instrumentation support in '${executable}'`, {cause});
+    }
+    if (!/^\s*am\s+(?:\[--instance \S+\]\s+)?instrument\b/m.test(help)) {
       throw new ApkSimEnvironmentError(`Android CLI '${executable}' does not advertise apksim instrumentation support`);
     }
     return sim;
@@ -59,32 +66,43 @@ export class ApkSim implements ApkSimOptions {
 
   /** Return the simulator version, including the Android framework version. */
   getVersion(): Promise<string> {
-    return systemCalls.getVersion.call(this);
+    return this.apksimExec(['version']);
   }
 
   /** Return the version of the Android CLI that launches the simulator. */
   getCliVersion(): Promise<string> {
-    return systemCalls.getCliVersion.call(this);
+    return runCli(this, '--version', ['--no-metrics', '--version']);
   }
 
   /** Run a short-lived apksim command with literal arguments, including any required instance flag. */
-  apksimExec(args: string[]): Promise<string> {
-    return systemCalls.apksimExec.call(this, args);
+  async apksimExec(args: string[]): Promise<string> {
+    if (
+      !Array.isArray(args) ||
+      !util.hasContent(args[0]) ||
+      args.some((arg) => typeof arg !== 'string' || arg.includes('\0'))
+    ) {
+      throw new ApkSimArgumentError('Expected an apksim command and string arguments without null bytes');
+    }
+    const command = args[0] === '--instance' && args[2] ? args[2] : args[0];
+    return await runCli(this, command, [...APKSIM_ARGS, ...args]);
   }
 
   /** Install or update a trusted local APK without clearing existing app data. */
-  install(apkPath: string): Promise<void> {
-    return appCommands.install.call(this, apkPath);
+  async install(apkPath: string): Promise<void> {
+    const file = await resolveApkPath(apkPath);
+    await this.apksimExec(['install', '--instance', this.instance, file]);
   }
 
   /** List installed package names for this instance. */
-  listPackages(): Promise<string[]> {
-    return appCommands.listPackages.call(this);
+  async listPackages(): Promise<string[]> {
+    const output = await this.apksimExec(['list', '--instance', this.instance, '--json']);
+    return parsePackageList(output, this.instance);
   }
 
   /** Start instrumentation. Check the runner's service separately for readiness. */
-  startInstrumentation(opts: InstrumentationOptions): Promise<InstrumentationRun> {
-    return instrumentation.startInstrumentation.call(this, opts);
+  async startInstrumentation(opts: InstrumentationOptions): Promise<InstrumentationRun> {
+    const args = instrumentationArgs(this.instance, opts);
+    return await startProcess(this.androidCli, 'instrument', [...APKSIM_ARGS, ...args], opts);
   }
 
   /** Initialize an instance with options resolved by {@link ApkSim.create}. */

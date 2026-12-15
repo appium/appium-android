@@ -1,14 +1,16 @@
 import type {SubProcess} from 'teen_process';
 
+/** Settings for one named simulator instance. */
 export interface ApkSimOptions {
   /** Each instance has its own installed packages and app data. */
   instance: string;
   /** Trusted Android CLI executable. Defaults to android on PATH. */
   androidCli?: string;
-  /** Timeout in milliseconds for each short-lived CLI command. */
+  /** Timeout for each short-lived CLI command. Defaults to 120,000 ms. */
   execTimeout?: number;
 }
 
+/** Runner arguments and line handlers registered before launch. */
 export interface InstrumentationOptions {
   /** Android instrumentation component in package/runner form. */
   component: string;
@@ -24,6 +26,7 @@ export interface InstrumentationOptions {
   onStderrLine?: (line: string) => void;
 }
 
+/** Lifecycle of a single instrumentation invocation. */
 export interface InstrumentationRun {
   /** Live process handle. Use the start options to capture output from the first line. */
   readonly process: SubProcess;

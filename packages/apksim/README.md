@@ -11,8 +11,8 @@ any protocol spoken by the running instrumentation.
   `ApkSimEnvironmentError` before looking up the CLI. Run both Node.js and
   Android CLI inside x64 Linux under WSL 2 and keep the simulator's home
   directory on the Linux filesystem.
-- A trusted Android CLI with `apksim am instrument` support. The integration
-  test used CLI 1.1.17205650 on Linux x64 under WSL 2.
+- A trusted Android CLI with `apksim am instrument` support. The only version
+  tested so far is 1.1.17205650 on Linux x64 under WSL 2.
 - Trusted APKs. App code runs on the host. Keep executable and file paths
   under host control.
 
@@ -51,24 +51,26 @@ try {
 }
 ```
 
-Use `ApkSim.isSupportedPlatform()` for a synchronous host check.
-`create()` resolves the CLI and checks its instrumentation help. Set
-`execTimeout` in milliseconds to override the 120,000 ms timeout for each
-short-lived command. A timeout starts cleanup, so rejection can occur later
-than the configured deadline. The wrapper gives the process group one second
-to stop after SIGTERM, then sends SIGKILL and checks for up to one more second.
-If a separate group inherited the output pipes, the wrapper closes its end
-one second after the CLI exits. The low-level `apksimExec(args)` takes literal arguments
-after `apksim --`, including any required instance flags.
+Use `ApkSim.isSupportedPlatform()` for a synchronous host check. Each `create()`
+resolves the CLI and checks whether `help am` advertises instrumentation.
+Reuse the instance to avoid repeating this check. The low-level `apksimExec(args)`
+passes the arguments after `apksim --` literally, including any instance flags.
 
-Instrumentation starts headless unless `window: true` is set. The start
-promise signals process launch. For a server, check its own readiness endpoint
-before sending requests. For a test suite, inspect runner output for test
-failures separately from the CLI exit code. `stop()` may be called repeatedly.
-It targets the launched process group and preserves installed packages and data.
-If the launcher exits first, the wrapper also stops remaining group members.
-Pass `onStdoutLine` and `onStderrLine` at startup to receive the first lines.
-Listeners added to `run.process` later receive only subsequent events.
+Short commands, including the initial check, default to a 120,000 ms timeout
+and an 8 MiB limit across both output streams. Increase `execTimeout` for a
+slow first download. Cleanup can extend the time before the command rejects.
+
+### Instrumentation
+
+- Runs start headless unless `window: true` is set. Check the server's
+  readiness endpoint before sending requests. Inspect test output separately
+  from the CLI exit code.
+- Supply `onStdoutLine` and `onStderrLine` at startup to receive the first lines.
+  Handle errors inside these callbacks. Instrumentation streams output without
+  a size limit, so runners should emit newline-terminated lines.
+- Use `run.process` for observation and `run.stop()` for cleanup. Repeated stops
+  are safe. The wrapper stops the entire group even if the launcher exits
+  first. If Node itself crashes or is killed, the group can survive.
 
 ## Errors
 
@@ -82,8 +84,8 @@ Import `ApkSimError` from `@appium/apksim` to catch wrapper failures with
 | `ApkSimCommandError` | Failed CLI command, installation or instrumentation process control |
 | `ApkSimOutputError` | Malformed JSON or unexpected package list structure |
 
-Wrapped errors retain the original exception in `cause`. For a nonzero
-exit or timeout, `cause` contains the command result with stdout and stderr. An
+Wrapped errors retain the original exception in `cause`. For failed commands,
+`cause` includes up to 4,096 characters from each output stream.
 `ApkSimCommandError` exposes `command` and, when available, `exitCode`.
 An install can report failure even with exit code zero. Once instrumentation
 has started, `run.exited` resolves with the exit code and signal after the

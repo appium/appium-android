@@ -1,14 +1,10 @@
 import {util} from '@appium/support';
-import {SubProcess} from 'teen_process';
 
-import type {ApkSim} from '../apksim.js';
-import {ApkSimArgumentError, ApkSimCommandError} from '../errors.js';
-import {log} from '../logger.js';
-import type {InstrumentationOptions, InstrumentationRun} from '../types.js';
-import {APKSIM_ARGS, getApkSimEnv, startProcess} from './process.js';
+import {ApkSimArgumentError} from '../errors.js';
+import type {InstrumentationOptions} from '../types.js';
 
-/** Start an instrumented VM. The caller checks readiness of services hosted by the runner. */
-export async function startInstrumentation(this: ApkSim, opts: InstrumentationOptions): Promise<InstrumentationRun> {
+/** Validate the runner options and build literal arguments for am instrument. */
+export function instrumentationArgs(instance: string, opts: InstrumentationOptions): string[] {
   const {component, extras = {}, window, timeoutSeconds, onStdoutLine, onStderrLine} = opts ?? {};
   if (!util.hasContent(component) || !/^[\w.]+\/[\w.$]+$/.test(component)) {
     throw new ApkSimArgumentError(
@@ -24,7 +20,7 @@ export async function startInstrumentation(this: ApkSim, opts: InstrumentationOp
   if (!util.isPlainObject(extras)) {
     throw new ApkSimArgumentError('extras must be an object containing string values');
   }
-  const args = [...APKSIM_ARGS, 'am', '--instance', this.instance, 'instrument', '-w', '-r'];
+  const args = ['am', '--instance', instance, 'instrument', '-w', '-r'];
   if (window) {
     args.push('--window');
   }
@@ -40,19 +36,5 @@ export async function startInstrumentation(this: ApkSim, opts: InstrumentationOp
     }
     args.push('-e', key, value);
   }
-  args.push(component);
-
-  log.debug(`Starting '${component}' in apksim instance '${this.instance}'`);
-  const proc = new SubProcess(this.androidCli, args, {env: getApkSimEnv(), detached: true});
-  if (onStdoutLine) {
-    proc.on('line-stdout', onStdoutLine);
-  }
-  if (onStderrLine) {
-    proc.on('line-stderr', onStderrLine);
-  }
-  try {
-    return await startProcess(proc, 'instrument');
-  } catch (cause) {
-    throw new ApkSimCommandError('instrument', `Cannot start '${component}' in '${this.instance}'`, {cause});
-  }
+  return [...args, component];
 }

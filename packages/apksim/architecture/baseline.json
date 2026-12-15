@@ -2,19 +2,6 @@
   "boundaries": [],
   "cycles": {
     "runtime": [],
-    "typeOnly": [
-      {
-        "cycle": ["lib/apksim.ts", "lib/tools/app-commands.ts"],
-        "reason": "Command functions take ApkSim as the type of this"
-      },
-      {
-        "cycle": ["lib/apksim.ts", "lib/tools/instrumentation.ts"],
-        "reason": "Command functions take ApkSim as the type of this"
-      },
-      {
-        "cycle": ["lib/apksim.ts", "lib/tools/system-calls.ts"],
-        "reason": "Command functions take ApkSim as the type of this"
-      }
-    ]
+    "typeOnly": []
   }
 }

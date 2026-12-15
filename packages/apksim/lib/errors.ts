@@ -15,7 +15,9 @@ export class ApkSimEnvironmentError extends ApkSimError {}
 
 /** A CLI operation failed. The cause can be a process error or a command result. */
 export class ApkSimCommandError extends ApkSimError {
+  /** CLI operation that failed. */
   readonly command: string;
+  /** Numeric exit status, null on interruption, or undefined when unavailable. */
   readonly exitCode?: number | null;
 
   /** Record the failed command and its exit code when available. */
