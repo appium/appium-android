@@ -52,6 +52,8 @@ const SDK_BINARY_ROOTS: (string | string[])[] = [
 const MIN_DELAY_ADB_API_LEVEL = 28;
 const REQUIRED_SERVICES = ['activity', 'package', 'window'] as const;
 const MAX_SHELL_BUFFER_LENGTH = 1000;
+// A string command with these is likely a shell expression, not an executable name
+const SHELL_SYNTAX_PATTERN = /[\s|&;<>$*?`()]/;
 
 /**
  * Retrieve full path to the given binary.
@@ -611,9 +613,9 @@ export async function shell(this: ADB, cmd: string | string[], opts?: ShellExecO
   const quoteArgs = explicitQuoteArgs ?? true;
   const {privileged} = execOpts;
   const args = Array.isArray(cmd) ? cmd : [cmd];
-  if (explicitQuoteArgs === undefined && typeof cmd === 'string' && /\s/.test(cmd)) {
+  if (explicitQuoteArgs === undefined && typeof cmd === 'string' && SHELL_SYNTAX_PATTERN.test(cmd)) {
     log.warn(
-      `The shell command string '${redactSecrets([cmd])[0]}' contains whitespace and is sent as ONE literal argument, ` +
+      `The shell command string '${redactSecrets([cmd])[0]}' contains whitespace or shell syntax and is sent as ONE literal argument, ` +
         `because arguments are quoted by default. Pass the executable and its arguments as an array, ` +
         `or set 'quoteArgs: false' explicitly if the string is a shell expression`,
     );
@@ -621,7 +623,7 @@ export async function shell(this: ADB, cmd: string | string[], opts?: ShellExecO
   const cmdArr = quoteArgs ? args.map((arg) => util.quote(arg)) : args;
   const fullCmd: string[] = ['shell'];
   if (privileged) {
-    log.info(`'adb shell ${util.quote(redactSecrets(cmdArr))}' requires root access`);
+    log.info(`'adb shell ${util.quote(redactSecrets(args))}' requires root access`);
     if (await this.isRoot()) {
       log.info('The device already had root access');
       fullCmd.push(...cmdArr);

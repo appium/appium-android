@@ -75,6 +75,13 @@ describe('shell quoteArgs option', () => {
       assert.deepEqual(adbExec.firstCall.args[0], ['shell', `'ls /sdcard'`]);
     });
 
+    it('warns for shell syntax without whitespace', async () => {
+      for (const cmd of ['ls;id', 'dumpsys>/sdcard/x', 'ls|cat', '$(id)']) {
+        await adb.shell(cmd);
+      }
+      assert.equal(warn.callCount, 4);
+    });
+
     it('warns on every occurrence', async () => {
       await adb.shell('ls /sdcard');
       await adb.shell('ls /sdcard');

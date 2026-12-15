@@ -707,7 +707,7 @@ export interface ShellExecOptions {
    * argument; use an array for an executable and its arguments.
    * Defaults to true. Set it to false only for a trusted constant shell
    * expression (pipes, redirections, globs); never interpolate client data into it.
-   * Not setting it for a string that contains whitespace logs a warning.
+   * Not setting it for a string that contains whitespace or shell syntax logs a warning.
    */
   quoteArgs?: boolean;
   /**
