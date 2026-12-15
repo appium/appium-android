@@ -58,7 +58,7 @@ export class ApkSim implements ApkSimOptions {
     } catch (cause) {
       throw new ApkSimEnvironmentError(`Cannot check instrumentation support in '${executable}'`, {cause});
     }
-    if (!/^\s*am\s+(?:\[--instance \S+\]\s+)?instrument\b/m.test(help)) {
+    if (!supportsInstrumentation(help)) {
       throw new ApkSimEnvironmentError(`Android CLI '${executable}' does not advertise apksim instrumentation support`);
     }
     return sim;
@@ -111,4 +111,18 @@ export class ApkSim implements ApkSimOptions {
     this.androidCli = opts.androidCli;
     this.execTimeout = opts.execTimeout;
   }
+}
+
+function supportsInstrumentation(help: string): boolean {
+  return help.split('\n').some((line) => {
+    const [command, firstArg, placeholder, afterInstance] = line.trim().split(/\s+/, 4);
+    if (command !== 'am') {
+      return false;
+    }
+
+    // The CLI lists either "am instrument" or "am [--instance X] instrument".
+    const hasInstance = firstArg === '[--instance' && placeholder?.endsWith(']') && placeholder.length > 1;
+    const subcommand = hasInstance ? afterInstance : firstArg;
+    return subcommand === 'instrument';
+  });
 }

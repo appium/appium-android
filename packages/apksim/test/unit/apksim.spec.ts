@@ -120,9 +120,33 @@ describe('ApkSim', function () {
       assert.equal(options.timeout, 4567);
     });
 
-    it('rejects a CLI that lacks the instrument command', async function () {
-      mockResult({stdout: 'am start\nCannot instrument this device'});
-      await assert.rejects(ApkSim.create(opts), ApkSimEnvironmentError);
+    it('recognizes am instrument with and without an instance option', async function () {
+      for (const stdout of [
+        'am instrument',
+        '  am [--instance NAME] instrument [-w] [-r] PKG[/RUNNER]',
+        'am start\r\n\tam  [--instance X]\tinstrument\r\n',
+      ]) {
+        mockResult({stdout});
+        await ApkSim.create(opts);
+      }
+    });
+
+    it('only accepts instrument in the am subcommand position', async function () {
+      for (const stdout of [
+        '',
+        'am start\nCannot instrument this device',
+        'am cannot instrument this device',
+        'am instrumented',
+        'am instrument-test',
+        'am [--instance X] start [-W]',
+        'am [--instance',
+        'am [--instance ] instrument',
+        'am [--instance X instrument',
+        'am\ninstrument',
+      ]) {
+        mockResult({stdout});
+        await assert.rejects(ApkSim.create(opts), ApkSimEnvironmentError, stdout);
+      }
     });
 
     it('preserves the probe failure as the cause of an environment error', async function () {
@@ -202,6 +226,26 @@ describe('ApkSim', function () {
             cause,
           });
         }
+      }
+    });
+
+    it('distinguishes install failure lines from similar diagnostic text', async function () {
+      const sim = await ApkSim.create(opts);
+      mockResult({stdout: 'Failures: 0\nFailureCount: 0\nSuccess'});
+      await sim.install(import.meta.filename);
+      for (const reason of [
+        'Failure',
+        'Failure: invalid APK',
+        'Failure [INSTALL_FAILED_INVALID_APK]',
+        'Failure\t[INSTALL_FAILED_INVALID_APK]',
+        'Failure[INSTALL_FAILED_INVALID_APK]',
+      ]) {
+        mockResult({stdout: `Loading\r\n  ${reason}\r\nDone`});
+        await assert.rejects(sim.install(import.meta.filename), (err) => {
+          assert.ok(err instanceof ApkSimCommandError);
+          assert.ok(err.message.endsWith(reason));
+          return true;
+        });
       }
     });
 

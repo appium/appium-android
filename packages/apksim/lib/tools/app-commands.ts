@@ -6,11 +6,12 @@ import {ApkSimArgumentError, ApkSimCommandError, ApkSimOutputError} from '../err
 import type {ApkSimOptions} from '../types.js';
 import {exec} from './process.js';
 
+const INSTALL_FAILURE_PREFIXES = ['Failure ', 'Failure\t', 'Failure:', 'Failure['];
+
 /** Return trimmed CLI output or report a command failure with bounded diagnostics. */
 export async function runCli(sim: Required<ApkSimOptions>, command: string, args: string[]): Promise<string> {
   const result = await exec(sim.androidCli, args, {command, timeout: sim.execTimeout});
-  // Install can report failure on stdout even when the launcher exits successfully.
-  const installFailure = command === 'install' && result.stdout.match(/^Failure\b.*$/m)?.[0];
+  const installFailure = command === 'install' && findInstallFailure(result.stdout);
   if (result.code === 0 && !installFailure) {
     return result.stdout.trim();
   }
@@ -55,4 +56,14 @@ export function parsePackageList(output: string, instance: string): string[] {
     throw new ApkSimOutputError(message);
   }
   return packages.map(({packageName}) => packageName);
+}
+
+// The CLI can report a failure on stdout even when install exits successfully.
+function findInstallFailure(output: string): string | undefined {
+  for (const line of output.split('\n')) {
+    const message = line.trim();
+    if (message === 'Failure' || INSTALL_FAILURE_PREFIXES.some((prefix) => message.startsWith(prefix))) {
+      return message;
+    }
+  }
 }
