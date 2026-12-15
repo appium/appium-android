@@ -1417,7 +1417,7 @@ export async function shellChunks(
     if (nextCmd.at(-1) !== ';') {
       nextCmd.push(';');
     }
-    if (nextCmd.join(' ').length + cmdChunk.join(' ').length >= MAX_SHELL_BUFFER_LENGTH) {
+    if (cmdChunk.length > 0 && nextCmd.join(' ').length + cmdChunk.join(' ').length >= MAX_SHELL_BUFFER_LENGTH) {
       commands.push(cmdChunk);
       cmdChunk = [];
     }

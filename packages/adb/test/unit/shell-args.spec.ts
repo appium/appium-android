@@ -141,6 +141,16 @@ describe('shell quoteArgs option', () => {
     assert.deepEqual(adbExec.secondCall.args[0], ['shell', 'printf', 'hello', ';']);
   });
 
+  it('never runs an empty chunk when the first command exceeds the buffer length', async () => {
+    const adbExec = sandbox.stub(adb, 'adbExec').resolves('');
+    const long = 'a'.repeat(1200);
+    await adb.shellChunks((v) => ['pm', 'grant', v], [long, 'b']);
+    assert.ok(adbExec.callCount >= 1);
+    for (const call of adbExec.getCalls()) {
+      assert.ok(call.args[0].length > 1, `unexpected bare 'adb shell': ${JSON.stringify(call.args[0])}`);
+    }
+  });
+
   it('rejects an invalid batch transformer before executing', async () => {
     const shell = sandbox.stub(adb, 'adbExec');
     await assert.rejects(
