@@ -1,0 +1,28 @@
+/** Base class for errors raised by the apksim wrapper. */
+export class ApkSimError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = new.target.name;
+  }
+}
+
+/** Invalid options or an inaccessible local APK. */
+export class ApkSimArgumentError extends ApkSimError {}
+
+/** The host or Android CLI cannot provide the required simulator features. */
+export class ApkSimEnvironmentError extends ApkSimError {}
+
+/** A CLI operation failed. The original process error is available as cause. */
+export class ApkSimCommandError extends ApkSimError {
+  readonly command: string;
+  readonly exitCode?: number | null;
+
+  constructor(command: string, message: string, options?: ErrorOptions & {exitCode?: number | null}) {
+    super(message, options);
+    this.command = command;
+    this.exitCode = options?.exitCode;
+  }
+}
+
+/** The CLI succeeded but returned an unexpected response. */
+export class ApkSimOutputError extends ApkSimError {}

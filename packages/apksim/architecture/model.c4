@@ -4,6 +4,10 @@ model {
       description 'The ApkSim class resolves the Android CLI and binds commands to one instance.'
       metadata { paths 'lib/apksim.ts' }
     }
+    errors = component 'errors.ts' {
+      description 'Public error classes shared by initialization and CLI commands.'
+      metadata { paths 'lib/errors.ts' }
+    }
     tools = component 'tools' {
       description 'Commands for the Android CLI, package management and instrumentation processes.'
       metadata { paths 'lib/tools/**' }
@@ -23,10 +27,13 @@ model {
   }
 
   appium-apksim.index -> appium-apksim.apksim
+  appium-apksim.index -> appium-apksim.errors
   appium-apksim.index -> appium-apksim.types
+  appium-apksim.apksim -> appium-apksim.errors
   appium-apksim.apksim -> appium-apksim.tools
   appium-apksim.apksim -> appium-apksim.types
   appium-apksim.tools -> appium-apksim.apksim
+  appium-apksim.tools -> appium-apksim.errors
   appium-apksim.tools -> appium-apksim.types
   appium-apksim.tools -> appium-apksim.logger
 }

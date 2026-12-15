@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import {fs} from '@appium/support';
 
+import {ApkSimArgumentError, ApkSimEnvironmentError} from './errors.js';
 import * as appCommands from './tools/app-commands.js';
 import * as instrumentation from './tools/instrumentation.js';
 import * as systemCalls from './tools/system-calls.js';
@@ -36,24 +37,26 @@ export class ApkSim implements ApkSimOptions {
   static async create(opts: ApkSimOptions): Promise<ApkSim> {
     const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts;
     if (typeof instance !== 'string' || !/^\w[\w.-]*$/.test(instance)) {
-      throw new Error(`Invalid apksim instance name '${instance}'`);
+      throw new ApkSimArgumentError(`Invalid apksim instance name '${instance}'`);
     }
     if (!Number.isInteger(execTimeout) || execTimeout <= 0 || execTimeout > 2_147_483_647) {
-      throw new Error('execTimeout must be a positive 32-bit integer in milliseconds');
+      throw new ApkSimArgumentError('execTimeout must be a positive 32-bit integer in milliseconds');
     }
     if (!ApkSim.isSupportedPlatform()) {
-      throw new Error(`Unsupported apksim host '${os.platform()}/${os.arch()}'. Use Linux x64 or macOS arm64.`);
+      throw new ApkSimEnvironmentError(
+        `Unsupported apksim host '${os.platform()}/${os.arch()}'. Use Linux x64 or macOS arm64.`,
+      );
     }
     let executable: string;
     try {
       executable = path.resolve(await fs.which(androidCli));
     } catch (cause) {
-      throw new Error(`Could not find the Android CLI executable '${androidCli}'`, {cause});
+      throw new ApkSimEnvironmentError(`Could not find the Android CLI executable '${androidCli}'`, {cause});
     }
     const sim = new ApkSim({instance, androidCli: executable, execTimeout});
     const help = await sim.apksimExec(['help', 'am']);
     if (!/\binstrument\b/.test(help)) {
-      throw new Error(`Android CLI '${executable}' does not advertise apksim instrumentation support`);
+      throw new ApkSimEnvironmentError(`Android CLI '${executable}' does not advertise apksim instrumentation support`);
     }
     return sim;
   }

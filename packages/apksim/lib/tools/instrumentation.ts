@@ -3,6 +3,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {SubProcess} from 'teen_process';
 
 import type {ApkSim} from '../apksim.js';
+import {ApkSimArgumentError, ApkSimCommandError} from '../errors.js';
 import {log} from '../logger.js';
 import type {InstrumentationOptions, InstrumentationRun} from '../types.js';
 import {APKSIM_ARGS, getApkSimEnv} from './system-calls.js';
@@ -11,7 +12,7 @@ import {APKSIM_ARGS, getApkSimEnv} from './system-calls.js';
 export async function startInstrumentation(this: ApkSim, opts: InstrumentationOptions): Promise<InstrumentationRun> {
   const {component, extras = {}, window, timeoutSeconds} = opts;
   if (!/^[\w.]+\/[\w.$]+$/.test(component)) {
-    throw new Error(`Expected an instrumentation component in package/runner form, got '${component}'`);
+    throw new ApkSimArgumentError(`Expected an instrumentation component in package/runner form, got '${component}'`);
   }
   const args = [...APKSIM_ARGS, 'am', '--instance', this.instance, 'instrument', '-w', '-r'];
   if (window) {
@@ -19,7 +20,7 @@ export async function startInstrumentation(this: ApkSim, opts: InstrumentationOp
   }
   if (timeoutSeconds !== undefined) {
     if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds <= 0) {
-      throw new Error('timeoutSeconds must be a positive integer');
+      throw new ApkSimArgumentError('timeoutSeconds must be a positive integer');
     }
     args.push('--timeout', String(timeoutSeconds));
   }
@@ -35,7 +36,11 @@ export async function startInstrumentation(this: ApkSim, opts: InstrumentationOp
   const exited: InstrumentationRun['exited'] = new Promise((resolve) => {
     proc.once('exit', (code, signal) => resolve({code, signal}));
   });
-  await proc.start(0);
+  try {
+    await proc.start(0);
+  } catch (cause) {
+    throw new ApkSimCommandError('instrument', `Cannot start '${component}' in '${this.instance}'`, {cause});
+  }
   let stopping: Promise<void> | undefined;
   return {
     process: proc,
@@ -56,7 +61,9 @@ async function stopInstrumentation(proc: SubProcess, exited: InstrumentationRun[
       process.kill(group, signal);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ESRCH') {
-        throw err;
+        throw new ApkSimCommandError('instrument', `Cannot send ${signal} to instrumentation group ${-group}`, {
+          cause: err,
+        });
       }
     }
   };

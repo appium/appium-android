@@ -10,7 +10,15 @@ const exec = mock.fn(async (_cmd: string, _args: string[], _opts: teenProcess.Te
 }));
 mock.module('teen_process', {namedExports: {...teenProcess, exec}});
 
-const {ApkSim, default: DefaultApkSim} = await import('../../lib/index.js');
+const {
+  ApkSim,
+  default: DefaultApkSim,
+  ApkSimError,
+  ApkSimArgumentError,
+  ApkSimEnvironmentError,
+  ApkSimCommandError,
+  ApkSimOutputError,
+} = await import('../../lib/index.js');
 const opts = {instance: 'test-1.0', androidCli: process.execPath};
 const prefix = ['--no-metrics', 'apksim', '--'];
 
@@ -29,7 +37,13 @@ describe('ApkSim', function () {
 
   it('rejects unsupported hosts before invoking the CLI', async function () {
     mock.method(os, 'platform', () => 'win32');
-    await assert.rejects(ApkSim.create(opts), /Unsupported apksim host/);
+    await assert.rejects(ApkSim.create(opts), (err) => {
+      assert.ok(err instanceof ApkSimError);
+      assert.ok(err instanceof ApkSimEnvironmentError);
+      assert.equal(err.name, 'ApkSimEnvironmentError');
+      assert.match(err.message, /Unsupported apksim host/);
+      return true;
+    });
     assert.equal(exec.mock.callCount(), 0);
   });
 
@@ -54,10 +68,10 @@ describe('ApkSim', function () {
 
     it('rejects invalid instance names and timeouts', async function () {
       for (const instance of ['', '..', '../other', '--help', 'a b', 'a/b']) {
-        await assert.rejects(ApkSim.create({...opts, instance}), /Invalid apksim instance/);
+        await assert.rejects(ApkSim.create({...opts, instance}), ApkSimArgumentError);
       }
       for (const execTimeout of [0, -1, 1.5, NaN, 2 ** 31]) {
-        await assert.rejects(ApkSim.create({...opts, execTimeout}), /execTimeout/);
+        await assert.rejects(ApkSim.create({...opts, execTimeout}), ApkSimArgumentError);
       }
       assert.equal(exec.mock.callCount(), 0);
     });
@@ -65,7 +79,7 @@ describe('ApkSim', function () {
     it('reports a missing CLI executable', async function () {
       await assert.rejects(
         ApkSim.create({...opts, androidCli: path.join(process.execPath, 'not-an-executable')}),
-        /Could not find the Android CLI/,
+        (err) => err instanceof ApkSimEnvironmentError && err.cause instanceof Error,
       );
     });
 
@@ -83,7 +97,7 @@ describe('ApkSim', function () {
 
     it('rejects a CLI that lacks the instrument command', async function () {
       exec.mock.mockImplementationOnce(async () => ({stdout: 'am start'}));
-      await assert.rejects(ApkSim.create(opts), /instrumentation support/);
+      await assert.rejects(ApkSim.create(opts), ApkSimEnvironmentError);
     });
 
     it('distinguishes the CLI version from the runtime version', async function () {
@@ -106,19 +120,55 @@ describe('ApkSim', function () {
         opts.instance,
         import.meta.filename,
       ]);
-      await assert.rejects(sim.install('.'), /local APK file/);
+      await assert.rejects(sim.install('.'), ApkSimArgumentError);
       assert.equal(exec.mock.callCount(), 2);
+    });
+
+    it('preserves file errors and rejects an empty command before calling the CLI', async function () {
+      const sim = await ApkSim.create(opts);
+      await assert.rejects(
+        sim.install(path.join(import.meta.filename, 'missing.apk')),
+        (err) => err instanceof ApkSimArgumentError && err.cause instanceof Error,
+      );
+      await assert.rejects(sim.apksimExec([]), ApkSimArgumentError);
+      assert.equal(exec.mock.callCount(), 1);
     });
 
     it('reports both install failures and nonzero command exits', async function () {
       const sim = await ApkSim.create(opts);
       exec.mock.mockImplementationOnce(async () => ({stdout: 'Failure [INSTALL_FAILED_INVALID_APK]'}));
-      await assert.rejects(sim.install(import.meta.filename), /INSTALL_FAILED_INVALID_APK/);
-      const error = Object.assign(new Error('exit 2'), {stderr: 'instance busy'});
+      await assert.rejects(sim.install(import.meta.filename), {
+        name: 'ApkSimCommandError',
+        command: 'install',
+        exitCode: 0,
+        message: /INSTALL_FAILED_INVALID_APK/,
+      });
+      const error = Object.assign(new Error('exit 2'), {code: 2, stderr: 'instance busy'});
       exec.mock.mockImplementationOnce(async () => {
         throw error;
       });
-      await assert.rejects(sim.listPackages(), {cause: error, message: /instance busy/});
+      await assert.rejects(sim.listPackages(), (err) => {
+        assert.ok(err instanceof ApkSimCommandError);
+        assert.equal(err.command, 'list');
+        assert.equal(err.exitCode, 2);
+        assert.equal(err.cause, error);
+        assert.match(err.message, /instance busy/);
+        return true;
+      });
+    });
+
+    it('preserves timeouts when querying the Android CLI version', async function () {
+      const sim = await ApkSim.create(opts);
+      const cause = Object.assign(new Error('timed out'), {code: null});
+      exec.mock.mockImplementationOnce(async () => {
+        throw cause;
+      });
+      await assert.rejects(sim.getCliVersion(), {
+        name: 'ApkSimCommandError',
+        command: '--version',
+        exitCode: null,
+        cause,
+      });
     });
 
     it('lists only package names and rejects invalid data', async function () {
@@ -127,15 +177,33 @@ describe('ApkSim', function () {
       assert.deepEqual(await sim.listPackages(), ['org.demo']);
       assert.deepEqual(exec.mock.calls[1].arguments[1], [...prefix, 'list', '--instance', opts.instance, '--json']);
       exec.mock.mockImplementationOnce(async () => ({stdout: '[{}]'}));
-      await assert.rejects(sim.listPackages(), /Unexpected apksim package list/);
+      await assert.rejects(sim.listPackages(), ApkSimOutputError);
+      exec.mock.mockImplementationOnce(async () => ({stdout: 'not JSON'}));
+      await assert.rejects(
+        sim.listPackages(),
+        (err) => err instanceof ApkSimOutputError && err.cause instanceof SyntaxError,
+      );
+    });
+
+    it('wraps errors starting an instrumentation process', async function () {
+      const sim = await ApkSim.create(opts);
+      const cause = new Error('spawn failed');
+      mock.method(teenProcess.SubProcess.prototype, 'start', async () => {
+        throw cause;
+      });
+      await assert.rejects(sim.startInstrumentation({component: 'org.demo/.Test'}), {
+        name: 'ApkSimCommandError',
+        command: 'instrument',
+        cause,
+      });
     });
 
     it('rejects malformed instrumentation arguments before spawning', async function () {
       const sim = await ApkSim.create(opts);
-      await assert.rejects(sim.startInstrumentation({component: '--help'}), /package\/runner/);
+      await assert.rejects(sim.startInstrumentation({component: '--help'}), ApkSimArgumentError);
       await assert.rejects(
         sim.startInstrumentation({component: 'org.demo/.Test', timeoutSeconds: 0}),
-        /timeoutSeconds/,
+        ApkSimArgumentError,
       );
     });
   });

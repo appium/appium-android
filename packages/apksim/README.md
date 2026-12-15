@@ -44,9 +44,7 @@ try {
   run.process.on('line-stdout', (line) => console.log(line));
   run.process.on('line-stderr', (line) => console.error(line));
   const {code, signal} = await run.exited;
-  if (code !== 0) {
-    throw new Error(`Instrumentation exited with ${signal ?? code}`);
-  }
+  console.log('Instrumentation exited', code ?? signal);
 } finally {
   await run.stop();
 }
@@ -63,6 +61,24 @@ promise signals process launch. For a server, check its own readiness endpoint
 before sending requests. For a test suite, inspect runner output for test
 failures separately from the CLI exit code. `stop()` may be called repeatedly.
 It targets the launched process group and preserves installed packages and data.
+
+## Errors
+
+Import `ApkSimError` from `appium-apksim` to catch wrapper failures with
+`instanceof`. The package also exports more specific errors.
+
+| Error | When it occurs |
+| --- | --- |
+| `ApkSimArgumentError` | Invalid arguments or an inaccessible local APK |
+| `ApkSimEnvironmentError` | Unsupported host, missing CLI or missing instrumentation support |
+| `ApkSimCommandError` | Failed CLI command, installation or instrumentation process control |
+| `ApkSimOutputError` | Malformed JSON or unexpected package list structure |
+
+Wrapped errors retain the original exception in `cause`. An
+`ApkSimCommandError` exposes `command` and, when available, `exitCode`.
+An install can report failure even with exit code zero. Once instrumentation
+has started, `run.exited` resolves with the exit code and signal, including
+when the runner exits unsuccessfully.
 
 ## Tests
 
