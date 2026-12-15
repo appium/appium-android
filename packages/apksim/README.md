@@ -7,9 +7,10 @@ any protocol spoken by the running instrumentation.
 
 ## Requirements
 
-- Linux x64 or macOS arm64. On Windows, run both Node.js and Android CLI
-  inside x64 Linux under WSL 2. Keep the simulator's home directory on the
-  Linux filesystem.
+- Linux x64 or macOS arm64. On native Windows, `ApkSim.create()` throws
+  `ApkSimEnvironmentError` before looking up the CLI. Run both Node.js and
+  Android CLI inside x64 Linux under WSL 2 and keep the simulator's home
+  directory on the Linux filesystem.
 - A trusted Android CLI with `apksim am instrument` support. The integration
   test used CLI 1.1.17205650 on Linux x64 under WSL 2.
 - Trusted APKs. App code runs on the host. Keep executable and file paths

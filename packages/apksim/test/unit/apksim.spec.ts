@@ -35,13 +35,15 @@ describe('ApkSim', function () {
     assert.equal(ApkSim, DefaultApkSim);
   });
 
-  it('rejects unsupported hosts before invoking the CLI', async function () {
+  it('rejects native Windows before looking up a missing CLI and suggests WSL 2', async function () {
     mock.method(os, 'platform', () => 'win32');
-    await assert.rejects(ApkSim.create(opts), (err) => {
+    const androidCli = path.join(process.execPath, 'not-an-executable');
+    await assert.rejects(ApkSim.create({...opts, androidCli}), (err) => {
       assert.ok(err instanceof ApkSimError);
       assert.ok(err instanceof ApkSimEnvironmentError);
       assert.equal(err.name, 'ApkSimEnvironmentError');
-      assert.match(err.message, /Unsupported apksim host/);
+      assert.match(err.message, /Unsupported apksim host 'win32\/.*WSL 2/);
+      assert.equal(err.cause, undefined);
       return true;
     });
     assert.equal(exec.mock.callCount(), 0);

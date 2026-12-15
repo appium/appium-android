@@ -43,9 +43,11 @@ export class ApkSim implements ApkSimOptions {
       throw new ApkSimArgumentError('execTimeout must be a positive 32-bit integer in milliseconds');
     }
     if (!ApkSim.isSupportedPlatform()) {
-      throw new ApkSimEnvironmentError(
-        `Unsupported apksim host '${os.platform()}/${os.arch()}'. Use Linux x64 or macOS arm64.`,
-      );
+      const hint =
+        os.platform() === 'win32'
+          ? 'Run Node.js and the Android CLI inside x64 Linux under WSL 2.'
+          : 'Use Linux x64 or macOS arm64.';
+      throw new ApkSimEnvironmentError(`Unsupported apksim host '${os.platform()}/${os.arch()}'. ${hint}`);
     }
     let executable: string;
     try {
