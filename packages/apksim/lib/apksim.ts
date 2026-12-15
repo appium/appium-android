@@ -11,6 +11,7 @@ import type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './
 
 export const DEFAULT_EXEC_TIMEOUT = 120_000;
 
+/** Manage packages and instrumentation for one named Android CLI simulator instance. */
 export class ApkSim implements ApkSimOptions {
   readonly instance: string;
   /** @internal */
@@ -18,12 +19,7 @@ export class ApkSim implements ApkSimOptions {
   /** @internal */
   readonly execTimeout: number;
 
-  protected constructor(opts: Required<ApkSimOptions>) {
-    this.instance = opts.instance;
-    this.androidCli = opts.androidCli;
-    this.execTimeout = opts.execTimeout;
-  }
-
+  /** Check host OS and CPU architecture without looking up the Android CLI. */
   static isSupportedPlatform(): boolean {
     // system.isLinux() also includes other Unix hosts, which apksim does not support.
     return (os.platform() === 'linux' && os.arch() === 'x64') || (system.isMac() && os.arch() === 'arm64');
@@ -89,5 +85,12 @@ export class ApkSim implements ApkSimOptions {
   /** Start instrumentation. Check the runner's service separately for readiness. */
   startInstrumentation(opts: InstrumentationOptions): Promise<InstrumentationRun> {
     return instrumentation.startInstrumentation.call(this, opts);
+  }
+
+  /** Initialize an instance with options resolved by {@link ApkSim.create}. */
+  protected constructor(opts: Required<ApkSimOptions>) {
+    this.instance = opts.instance;
+    this.androidCli = opts.androidCli;
+    this.execTimeout = opts.execTimeout;
   }
 }

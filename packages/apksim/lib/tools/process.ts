@@ -12,6 +12,7 @@ const MAX_OUTPUT_BYTES = 100 * util.MiB;
 
 export const APKSIM_ARGS = ['--no-metrics', 'apksim', '--'] as const;
 
+/** Enable apksim for the child process without changing the caller's environment. */
 export function getApkSimEnv(): NodeJS.ProcessEnv {
   return {...process.env, ANDROID_CLI_APKSIM: '1'};
 }

@@ -76,6 +76,7 @@ describe('ApkSim', function () {
       class RecordingSim extends ApkSim {
         readonly calls: string[][] = [];
 
+        /** Record each command before delegating to the base implementation. */
         override apksimExec(args: string[]) {
           this.calls.push(args);
           return super.apksimExec(args);
