@@ -110,8 +110,9 @@ export class MediaProjectionRecorder {
    * Cleans up old recording files.
    */
   async cleanup(): Promise<void> {
-    // A constant glob that the device shell must expand, so it is deliberately not quoted
-    await this.adb.shell([`rm -f ${RECORDINGS_ROOT}/*`], {quoteArgs: false});
+    // The glob needs the device shell, so it lives in a constant script and the path is a
+    // positional parameter. Explicit quoting keeps this independent of the adb default.
+    await this.adb.shell(['sh', '-c', 'rm -f "$1"/*', 'sh', RECORDINGS_ROOT], {quoteArgs: true});
   }
 
   /**

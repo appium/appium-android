@@ -23,14 +23,15 @@ async function parse(command: string | string[]): Promise<string[]> {
 }
 
 describe('recordings cleanup', () => {
-  it('keeps the glob unquoted regardless of the default quoting of the adb version in use', async () => {
+  it('expands the glob in a constant script and quotes explicitly, whatever the adb default is', async () => {
     const adb = new ADB();
     const shell = sinon.stub(adb, 'shell').resolves('');
     await new MediaProjectionRecorder(adb).cleanup();
     sinon.assert.calledOnce(shell);
     const [cmd, opts] = shell.firstCall.args as [string[], {quoteArgs?: boolean}];
-    assert.match(cmd[0], /^rm -f \/storage\/emulated\/0\/Android\/data\/.+\/files\/\*$/);
-    assert.equal(opts.quoteArgs, false);
+    assert.deepEqual(cmd.slice(0, 4), ['sh', '-c', 'rm -f "$1"/*', 'sh']);
+    assert.match(cmd[4], /^\/storage\/emulated\/0\/Android\/data\/.+\/files$/);
+    assert.equal(opts.quoteArgs, true);
   });
 });
 
