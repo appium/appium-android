@@ -4,8 +4,7 @@ import type {ApkSim} from '../apksim.js';
 import {ApkSimArgumentError, ApkSimCommandError} from '../errors.js';
 import {log} from '../logger.js';
 import type {InstrumentationOptions, InstrumentationRun} from '../types.js';
-import {startProcess} from './process.js';
-import {APKSIM_ARGS, getApkSimEnv} from './system-calls.js';
+import {APKSIM_ARGS, getApkSimEnv, startProcess} from './process.js';
 
 /** Start an instrumented VM. The caller checks readiness of services hosted by the runner. */
 export async function startInstrumentation(this: ApkSim, opts: InstrumentationOptions): Promise<InstrumentationRun> {

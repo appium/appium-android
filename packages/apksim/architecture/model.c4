@@ -1,5 +1,5 @@
 model {
-  appium-apksim = container 'appium-apksim' {
+  appium_apksim = container '@appium/apksim' {
     apksim = component 'apksim.ts' {
       description 'The ApkSim class resolves the Android CLI and binds commands to one instance.'
       metadata { paths 'lib/apksim.ts' }
@@ -26,14 +26,14 @@ model {
     }
   }
 
-  appium-apksim.index -> appium-apksim.apksim
-  appium-apksim.index -> appium-apksim.errors
-  appium-apksim.index -> appium-apksim.types
-  appium-apksim.apksim -> appium-apksim.errors
-  appium-apksim.apksim -> appium-apksim.tools
-  appium-apksim.apksim -> appium-apksim.types
-  appium-apksim.tools -> appium-apksim.apksim
-  appium-apksim.tools -> appium-apksim.errors
-  appium-apksim.tools -> appium-apksim.types
-  appium-apksim.tools -> appium-apksim.logger
+  appium_apksim.index -> appium_apksim.apksim
+  appium_apksim.index -> appium_apksim.errors
+  appium_apksim.index -> appium_apksim.types
+  appium_apksim.apksim -> appium_apksim.errors
+  appium_apksim.apksim -> appium_apksim.tools
+  appium_apksim.apksim -> appium_apksim.types
+  appium_apksim.tools -> appium_apksim.apksim
+  appium_apksim.tools -> appium_apksim.errors
+  appium_apksim.tools -> appium_apksim.types
+  appium_apksim.tools -> appium_apksim.logger
 }

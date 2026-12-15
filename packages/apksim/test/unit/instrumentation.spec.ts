@@ -17,8 +17,8 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
 
   before(async function () {
     dir = await mkdtemp(path.join(os.tmpdir(), 'apksim cli-'));
-    const androidCli = path.join(dir, 'android');
-    await copyFile(new URL('../../../test/fixtures/android.cjs', import.meta.url), androidCli);
+    const androidCli = path.join(dir, 'android.mjs');
+    await copyFile(new URL('../../../test/fixtures/android.mjs', import.meta.url), androidCli);
     await chmod(androidCli, 0o755);
     sim = await ApkSim.create({androidCli, instance: 'demo'});
   });

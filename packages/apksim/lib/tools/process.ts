@@ -9,33 +9,10 @@ import type {InstrumentationRun} from '../types.js';
 const STOP_GRACE_MS = 1000;
 const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
 
-async function terminateGroup(pid: number, command: string): Promise<void> {
-  function signalGroup(signal: NodeJS.Signals | 0): boolean {
-    try {
-      process.kill(-pid, signal);
-      return true;
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code === 'ESRCH') {
-        return false;
-      }
-      throw new ApkSimCommandError(command, `Cannot signal apksim process group ${pid}`, {cause});
-    }
-  }
+export const APKSIM_ARGS = ['--no-metrics', 'apksim', '--'] as const;
 
-  // The launcher can exit while the VM ignores SIGTERM. Check the whole group.
-  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
-    if (!signalGroup(signal)) {
-      return;
-    }
-    const deadline = performance.now() + STOP_GRACE_MS;
-    do {
-      await delay(25);
-      if (!signalGroup(0)) {
-        return;
-      }
-    } while (performance.now() < deadline);
-  }
-  throw new ApkSimCommandError(command, `Could not confirm exit of apksim process group ${pid}`);
+export function getApkSimEnv(): NodeJS.ProcessEnv {
+  return {...process.env, ANDROID_CLI_APKSIM: '1'};
 }
 
 /** Start a detached CLI and own its POSIX process group until the invocation ends. */
@@ -112,4 +89,33 @@ export async function exec(
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function terminateGroup(pid: number, command: string): Promise<void> {
+  function signalGroup(signal: NodeJS.Signals | 0): boolean {
+    try {
+      process.kill(-pid, signal);
+      return true;
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code === 'ESRCH') {
+        return false;
+      }
+      throw new ApkSimCommandError(command, `Cannot signal apksim process group ${pid}`, {cause});
+    }
+  }
+
+  // The launcher can exit while the VM ignores SIGTERM. Check the whole group.
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!signalGroup(signal)) {
+      return;
+    }
+    const deadline = performance.now() + STOP_GRACE_MS;
+    do {
+      await delay(25);
+      if (!signalGroup(0)) {
+        return;
+      }
+    } while (performance.now() < deadline);
+  }
+  throw new ApkSimCommandError(command, `Could not confirm exit of apksim process group ${pid}`);
 }

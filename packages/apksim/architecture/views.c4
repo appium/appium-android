@@ -1,6 +1,6 @@
 views {
-  view components of appium-apksim {
-    title 'Components of appium-apksim'
-    include appium-apksim.*
+  view components of appium_apksim {
+    title 'Components of @appium/apksim'
+    include appium_apksim.*
   }
 }

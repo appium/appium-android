@@ -69,6 +69,22 @@ describe('ApkSim', function () {
       mock.method(ApkSim, 'isSupportedPlatform', () => true);
     });
 
+    it('creates subclasses whose command overrides can delegate to super', async function () {
+      class RecordingSim extends ApkSim {
+        readonly calls: string[][] = [];
+
+        override apksimExec(args: string[]) {
+          this.calls.push(args);
+          return super.apksimExec(args);
+        }
+      }
+      const sim = await RecordingSim.create(opts);
+      assert.ok(sim instanceof RecordingSim);
+      exec.mock.mockImplementationOnce(async () => success('v1'));
+      assert.equal(await sim.getVersion(), 'v1');
+      assert.deepEqual(sim.calls, [['help', 'am'], ['version']]);
+    });
+
     it('rejects invalid instance names and timeouts', async function () {
       for (const instance of ['', '..', '../other', '--help', 'a b', 'a/b']) {
         await assert.rejects(ApkSim.create({...opts, instance}), ApkSimArgumentError);

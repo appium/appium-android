@@ -1,7 +1,10 @@
-export * from './apksim.js';
-export * from './errors.js';
-export type * from './types.js';
+export {ApkSim, ApkSim as default, DEFAULT_EXEC_TIMEOUT} from './apksim.js';
+export {
+  ApkSimArgumentError,
+  ApkSimCommandError,
+  ApkSimEnvironmentError,
+  ApkSimError,
+  ApkSimOutputError,
+} from './errors.js';
+export type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
 export type {SubProcess} from 'teen_process';
-
-import {ApkSim} from './apksim.js';
-export default ApkSim;

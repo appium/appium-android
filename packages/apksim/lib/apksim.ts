@@ -7,23 +7,18 @@ import {ApkSimArgumentError, ApkSimEnvironmentError} from './errors.js';
 import * as appCommands from './tools/app-commands.js';
 import * as instrumentation from './tools/instrumentation.js';
 import * as systemCalls from './tools/system-calls.js';
-import type {ApkSimOptions} from './types.js';
+import type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
 
 export const DEFAULT_EXEC_TIMEOUT = 120_000;
 
 export class ApkSim implements ApkSimOptions {
   readonly instance: string;
+  /** @internal */
   readonly androidCli: string;
+  /** @internal */
   readonly execTimeout: number;
 
-  getVersion = systemCalls.getVersion;
-  getCliVersion = systemCalls.getCliVersion;
-  apksimExec = systemCalls.apksimExec;
-  install = appCommands.install;
-  listPackages = appCommands.listPackages;
-  startInstrumentation = instrumentation.startInstrumentation;
-
-  private constructor(opts: Required<ApkSimOptions>) {
+  protected constructor(opts: Required<ApkSimOptions>) {
     this.instance = opts.instance;
     this.androidCli = opts.androidCli;
     this.execTimeout = opts.execTimeout;
@@ -34,7 +29,7 @@ export class ApkSim implements ApkSimOptions {
   }
 
   /** Resolve the local Android CLI and verify that this build supports instrumentation. */
-  static async create(opts: ApkSimOptions): Promise<ApkSim> {
+  static async create<T extends ApkSim>(this: typeof ApkSim & {prototype: T}, opts: ApkSimOptions): Promise<T> {
     const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts ?? {};
     if (typeof instance !== 'string' || !/^\w[\w.-]*$/.test(instance)) {
       throw new ApkSimArgumentError(`Invalid apksim instance name '${String(instance)}'`);
@@ -45,7 +40,7 @@ export class ApkSim implements ApkSimOptions {
     if (!Number.isInteger(execTimeout) || execTimeout <= 0 || execTimeout > 2_147_483_647) {
       throw new ApkSimArgumentError('execTimeout must be a positive 32-bit integer in milliseconds');
     }
-    if (!ApkSim.isSupportedPlatform()) {
+    if (!this.isSupportedPlatform()) {
       const hint =
         os.platform() === 'win32'
           ? 'Run Node.js and the Android CLI inside x64 Linux under WSL 2.'
@@ -58,11 +53,41 @@ export class ApkSim implements ApkSimOptions {
     } catch (cause) {
       throw new ApkSimEnvironmentError(`Could not find the Android CLI executable '${androidCli}'`, {cause});
     }
-    const sim = new ApkSim({instance, androidCli: executable, execTimeout});
+    const sim = new this({instance, androidCli: executable, execTimeout}) as T;
     const help = await sim.apksimExec(['help', 'am']);
     if (!/\binstrument\b/.test(help)) {
       throw new ApkSimEnvironmentError(`Android CLI '${executable}' does not advertise apksim instrumentation support`);
     }
     return sim;
+  }
+
+  /** Return the simulator version, including the Android framework version. */
+  getVersion(): Promise<string> {
+    return systemCalls.getVersion.call(this);
+  }
+
+  /** Return the version of the Android CLI that launches the simulator. */
+  getCliVersion(): Promise<string> {
+    return systemCalls.getCliVersion.call(this);
+  }
+
+  /** Run a short-lived apksim command with literal arguments, including any required instance flag. */
+  apksimExec(args: string[]): Promise<string> {
+    return systemCalls.apksimExec.call(this, args);
+  }
+
+  /** Install or update a trusted local APK without clearing existing app data. */
+  install(apkPath: string): Promise<void> {
+    return appCommands.install.call(this, apkPath);
+  }
+
+  /** List installed package names for this instance. */
+  listPackages(): Promise<string[]> {
+    return appCommands.listPackages.call(this);
+  }
+
+  /** Start instrumentation. Check the runner's service separately for readiness. */
+  startInstrumentation(opts: InstrumentationOptions): Promise<InstrumentationRun> {
+    return instrumentation.startInstrumentation.call(this, opts);
   }
 }

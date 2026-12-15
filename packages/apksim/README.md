@@ -1,4 +1,4 @@
-# appium-apksim
+# @appium/apksim
 
 Run the experimental Google Android CLI APK simulator from Node.js. Each
 `ApkSim` object selects a named local instance for package management and
@@ -24,7 +24,7 @@ as the same user.
 ## Usage
 
 ```ts
-import {ApkSim} from 'appium-apksim';
+import {ApkSim} from '@appium/apksim';
 
 const sim = await ApkSim.create({
   androidCli: '/opt/android-cli/android', // Defaults to android on PATH
@@ -72,7 +72,7 @@ Listeners added to `run.process` later receive only subsequent events.
 
 ## Errors
 
-Import `ApkSimError` from `appium-apksim` to catch wrapper failures with
+Import `ApkSimError` from `@appium/apksim` to catch wrapper failures with
 `instanceof`. The package also exports more specific errors.
 
 | Error | When it occurs |
@@ -91,8 +91,8 @@ output streams close, including when the runner exits unsuccessfully.
 
 ## Tests
 
-From the monorepo root, run `npm run build -w appium-apksim` and
-`npm test -w appium-apksim`. Unit tests use mocks and a local CLI fixture.
+From the monorepo root, run `npm run build -w @appium/apksim` and
+`npm test -w @appium/apksim`. Unit tests use mocks and a local CLI fixture.
 
 The optional functional test installs an app and its matching instrumentation
 APK. Supply a dedicated instance and a runner that emits the AndroidJUnitRunner
@@ -104,7 +104,7 @@ APKSIM_INSTANCE=smoke \
 APKSIM_APP=/fixtures/app-debug.apk \
 APKSIM_TEST_APP=/fixtures/app-debug-androidTest.apk \
 APKSIM_RUNNER=org.example.test/androidx.test.runner.AndroidJUnitRunner \
-npm run test:e2e -w appium-apksim
+npm run test:e2e -w @appium/apksim
 ```
 
 ## License

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Small executable fixture for testing argv, output and process ownership on POSIX hosts.
-const {spawn} = require('node:child_process');
+import {spawn} from 'node:child_process';
+
 const args = process.argv.slice(2);
 if (process.env.ANDROID_CLI_APKSIM !== '1') {
   process.exit(2);
@@ -17,7 +18,7 @@ if (args.includes('help')) {
   process.stdout.write(String(child.pid) + '\n');
   child.unref();
 } else if (args.includes('list') || args.at(-1) === 'org.example/.Child' || args.at(-1) === 'org.example/.Orphan') {
-  const vm = spawn(process.execPath, [__filename, 'vm'], {stdio: ['ignore', 'pipe', 'ignore']});
+  const vm = spawn(process.execPath, [import.meta.filename, 'vm'], {stdio: ['ignore', 'pipe', 'ignore']});
   if (args.at(-1) === 'org.example/.Orphan') {
     vm.stdout.once('data', (pid) => {
       process.stdout.write(pid);
