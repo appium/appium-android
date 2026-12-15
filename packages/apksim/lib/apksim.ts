@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import {fs} from '@appium/support';
+import {fs, system, util} from '@appium/support';
 
 import {ApkSimArgumentError, ApkSimEnvironmentError} from './errors.js';
 import * as appCommands from './tools/app-commands.js';
@@ -25,26 +25,26 @@ export class ApkSim implements ApkSimOptions {
   }
 
   static isSupportedPlatform(): boolean {
-    return (os.platform() === 'linux' && os.arch() === 'x64') || (os.platform() === 'darwin' && os.arch() === 'arm64');
+    // system.isLinux() also includes other Unix hosts, which apksim does not support.
+    return (os.platform() === 'linux' && os.arch() === 'x64') || (system.isMac() && os.arch() === 'arm64');
   }
 
   /** Resolve the local Android CLI and verify that this build supports instrumentation. */
   static async create<T extends ApkSim>(this: typeof ApkSim & {prototype: T}, opts: ApkSimOptions): Promise<T> {
     const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts ?? {};
-    if (typeof instance !== 'string' || !/^\w[\w.-]*$/.test(instance)) {
+    if (!util.hasContent(instance) || !/^\w[\w.-]*$/.test(instance)) {
       throw new ApkSimArgumentError(`Invalid apksim instance name '${String(instance)}'`);
     }
-    if (typeof androidCli !== 'string' || !androidCli || androidCli.includes('\0')) {
+    if (!util.hasContent(androidCli) || androidCli.includes('\0')) {
       throw new ApkSimArgumentError('androidCli must be a nonempty executable name or path');
     }
     if (!Number.isInteger(execTimeout) || execTimeout <= 0 || execTimeout > 2_147_483_647) {
       throw new ApkSimArgumentError('execTimeout must be a positive 32-bit integer in milliseconds');
     }
     if (!this.isSupportedPlatform()) {
-      const hint =
-        os.platform() === 'win32'
-          ? 'Run Node.js and the Android CLI inside x64 Linux under WSL 2.'
-          : 'Use Linux x64 or macOS arm64.';
+      const hint = system.isWindows()
+        ? 'Run Node.js and the Android CLI inside x64 Linux under WSL 2.'
+        : 'Use Linux x64 or macOS arm64.';
       throw new ApkSimEnvironmentError(`Unsupported apksim host '${os.platform()}/${os.arch()}'. ${hint}`);
     }
     let executable: string;

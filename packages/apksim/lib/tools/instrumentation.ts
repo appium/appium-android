@@ -1,3 +1,4 @@
+import {util} from '@appium/support';
 import {SubProcess} from 'teen_process';
 
 import type {ApkSim} from '../apksim.js';
@@ -9,7 +10,7 @@ import {APKSIM_ARGS, getApkSimEnv, startProcess} from './process.js';
 /** Start an instrumented VM. The caller checks readiness of services hosted by the runner. */
 export async function startInstrumentation(this: ApkSim, opts: InstrumentationOptions): Promise<InstrumentationRun> {
   const {component, extras = {}, window, timeoutSeconds, onStdoutLine, onStderrLine} = opts ?? {};
-  if (typeof component !== 'string' || !/^[\w.]+\/[\w.$]+$/.test(component)) {
+  if (!util.hasContent(component) || !/^[\w.]+\/[\w.$]+$/.test(component)) {
     throw new ApkSimArgumentError(
       `Expected an instrumentation component in package/runner form, got '${String(component)}'`,
     );
@@ -20,7 +21,7 @@ export async function startInstrumentation(this: ApkSim, opts: InstrumentationOp
   if ([onStdoutLine, onStderrLine].some((listener) => listener !== undefined && typeof listener !== 'function')) {
     throw new ApkSimArgumentError('Output listeners must be functions');
   }
-  if (!extras || typeof extras !== 'object' || Array.isArray(extras)) {
+  if (!util.isPlainObject(extras)) {
     throw new ApkSimArgumentError('extras must be an object containing string values');
   }
   const args = [...APKSIM_ARGS, 'am', '--instance', this.instance, 'instrument', '-w', '-r'];
@@ -34,7 +35,7 @@ export async function startInstrumentation(this: ApkSim, opts: InstrumentationOp
     args.push('--timeout', String(timeoutSeconds));
   }
   for (const [key, value] of Object.entries(extras)) {
-    if (!key || key.includes('\0') || typeof value !== 'string' || value.includes('\0')) {
+    if (!util.hasContent(key) || key.includes('\0') || typeof value !== 'string' || value.includes('\0')) {
       throw new ApkSimArgumentError('Expected a nonempty extra key and a string value without null bytes');
     }
     args.push('-e', key, value);

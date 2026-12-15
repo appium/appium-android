@@ -1,13 +1,13 @@
 import path from 'node:path';
 
-import {fs} from '@appium/support';
+import {fs, util} from '@appium/support';
 
 import type {ApkSim} from '../apksim.js';
 import {ApkSimArgumentError, ApkSimCommandError, ApkSimOutputError} from '../errors.js';
 
 /** Install or update a trusted local APK without clearing existing app data. */
 export async function install(this: ApkSim, apkPath: string): Promise<void> {
-  if (typeof apkPath !== 'string' || !apkPath || apkPath.includes('\0')) {
+  if (!util.hasContent(apkPath) || apkPath.includes('\0')) {
     throw new ApkSimArgumentError('Expected a nonempty local APK path');
   }
   const file = path.resolve(apkPath);
@@ -33,7 +33,7 @@ export async function listPackages(this: ApkSim): Promise<string[]> {
   } catch (cause) {
     throw new ApkSimOutputError(message, {cause});
   }
-  if (!Array.isArray(packages) || !packages.every((pkg) => typeof pkg?.packageName === 'string')) {
+  if (!Array.isArray(packages) || !packages.every((pkg) => util.hasContent(pkg?.packageName))) {
     throw new ApkSimOutputError(message);
   }
   return packages.map(({packageName}) => packageName);

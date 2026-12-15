@@ -38,6 +38,7 @@ describe('ApkSim', function () {
 
   it('rejects native Windows before looking up a missing CLI and suggests WSL 2', async function () {
     mock.method(os, 'platform', () => 'win32');
+    mock.method(os, 'type', () => 'Windows_NT');
     const androidCli = path.join(process.execPath, 'not-an-executable');
     await assert.rejects(ApkSim.create({...opts, androidCli}), (err) => {
       assert.ok(err instanceof ApkSimError);
@@ -51,13 +52,15 @@ describe('ApkSim', function () {
   });
 
   it('checks both operating system and architecture', function () {
-    for (const [platform, arch, supported] of [
-      ['darwin', 'arm64', true],
-      ['darwin', 'x64', false],
-      ['linux', 'x64', true],
-      ['linux', 'arm64', false],
+    for (const [platform, type, arch, supported] of [
+      ['darwin', 'Darwin', 'arm64', true],
+      ['darwin', 'Darwin', 'x64', false],
+      ['linux', 'Linux', 'x64', true],
+      ['linux', 'Linux', 'arm64', false],
+      ['freebsd', 'FreeBSD', 'x64', false],
     ] as const) {
       mock.method(os, 'platform', () => platform);
+      mock.method(os, 'type', () => type);
       mock.method(os, 'arch', () => arch);
       assert.equal(ApkSim.isSupportedPlatform(), supported);
       mock.restoreAll();
@@ -205,6 +208,8 @@ describe('ApkSim', function () {
       assert.deepEqual(exec.mock.calls[1].arguments[1], [...prefix, 'list', '--instance', opts.instance, '--json']);
       exec.mock.mockImplementationOnce(async () => success('[{}]'));
       await assert.rejects(sim.listPackages(), ApkSimOutputError);
+      exec.mock.mockImplementationOnce(async () => success('[{"packageName":""}]'));
+      await assert.rejects(sim.listPackages(), ApkSimOutputError);
       exec.mock.mockImplementationOnce(async () => success('not JSON'));
       await assert.rejects(
         sim.listPackages(),
@@ -241,7 +246,13 @@ describe('ApkSim', function () {
       await assert.rejects(sim.install(undefined as never), ApkSimArgumentError);
       await assert.rejects(sim.apksimExec(['install', 'a\0b']), ApkSimArgumentError);
       await assert.rejects(sim.startInstrumentation(undefined as never), ApkSimArgumentError);
-      for (const invalid of [{window: 'false'}, {extras: null}, {extras: {x: 1}}, {onStdoutLine: 'log'}]) {
+      for (const invalid of [
+        {window: 'false'},
+        {extras: null},
+        {extras: new Map()},
+        {extras: {x: 1}},
+        {onStdoutLine: 'log'},
+      ]) {
         await assert.rejects(
           sim.startInstrumentation({component: 'org.demo/.Test', ...invalid} as never),
           ApkSimArgumentError,

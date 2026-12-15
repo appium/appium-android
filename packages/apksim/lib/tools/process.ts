@@ -1,5 +1,6 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
+import {timing, util} from '@appium/support';
 import {SubProcess} from 'teen_process';
 
 import {ApkSimCommandError} from '../errors.js';
@@ -7,7 +8,7 @@ import {log} from '../logger.js';
 import type {InstrumentationRun} from '../types.js';
 
 const STOP_GRACE_MS = 1000;
-const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 100 * util.MiB;
 
 export const APKSIM_ARGS = ['--no-metrics', 'apksim', '--'] as const;
 
@@ -72,7 +73,7 @@ export async function exec(
   proc.on('output', (out: string, err: string) => {
     size += Buffer.byteLength(out) + Buffer.byteLength(err);
     if (size > MAX_OUTPUT_BYTES) {
-      aborted.resolve(`Output exceeded ${MAX_OUTPUT_BYTES} bytes`);
+      aborted.resolve(`Output exceeded ${util.toReadableSizeString(MAX_OUTPUT_BYTES)}`);
       return;
     }
     stdout += out;
@@ -109,13 +110,13 @@ async function terminateGroup(pid: number, command: string): Promise<void> {
     if (!signalGroup(signal)) {
       return;
     }
-    const deadline = performance.now() + STOP_GRACE_MS;
+    const timer = new timing.Timer().start();
     do {
       await delay(25);
       if (!signalGroup(0)) {
         return;
       }
-    } while (performance.now() < deadline);
+    } while (timer.getDuration().asMilliSeconds < STOP_GRACE_MS);
   }
   throw new ApkSimCommandError(command, `Could not confirm exit of apksim process group ${pid}`);
 }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {chmod, copyFile, mkdtemp, rm} from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
+
+import {fs, tempDir} from '@appium/support';
 
 import {ApkSim, ApkSimCommandError} from '../../lib/index.js';
 
@@ -16,16 +16,16 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
   let sim: ApkSim;
 
   before(async function () {
-    dir = await mkdtemp(path.join(os.tmpdir(), 'apksim cli-'));
-    const androidCli = path.join(dir, 'android.mjs');
-    await copyFile(new URL('../../../test/fixtures/android.mjs', import.meta.url), androidCli);
-    await chmod(androidCli, 0o755);
+    dir = await tempDir.openDir();
+    const androidCli = path.join(dir, 'android cli.mjs');
+    await fs.copyFile(path.resolve(import.meta.dirname, '../../../test/fixtures/android.mjs'), androidCli);
+    await fs.chmod(androidCli, 0o755);
     sim = await ApkSim.create({androidCli, instance: 'demo'});
   });
 
   after(async function () {
     if (dir) {
-      await rm(dir, {recursive: true, force: true});
+      await fs.rimraf(dir);
     }
   });
 
