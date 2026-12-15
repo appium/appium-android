@@ -703,10 +703,11 @@ export interface SpecialAdbExecOptions {
 export interface ShellExecOptions {
   /**
    * Quote each command argument as literal data for the device shell.
-   * Pass unquoted arguments when enabled. A string command is treated as one
-   * literal argument; use an array for an executable and its arguments.
-   * Defaults to false for compatibility with existing shell expressions.
-   * TODO: Enable by default in the next breaking release.
+   * Pass unquoted arguments. A string command is treated as one literal
+   * argument; use an array for an executable and its arguments.
+   * Defaults to true. Set it to false only for a trusted constant shell
+   * expression (pipes, redirections, globs); never interpolate client data into it.
+   * Not setting it for a string that contains whitespace logs a warning.
    */
   quoteArgs?: boolean;
   /**

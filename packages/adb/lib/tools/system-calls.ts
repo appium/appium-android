@@ -469,8 +469,8 @@ export const EXEC_OUTPUT_FORMAT = {
  *
  * When invoking `adb shell`, the device shell interprets the command.
  * Unquoted values may be expanded or interpreted as shell syntax.
- * For literal shell arguments, prefer `shell(args, {quoteArgs: true})`
- * and pass unquoted argument values. `adbExec` itself does not apply `quoteArgs`.
+ * For literal shell arguments, prefer `shell(args)`, which quotes them by default,
+ * and pass unquoted argument values. `adbExec` itself never quotes its arguments.
  *
  * @param cmd - Command string or array of command arguments
  * @param opts - Execution options with `outputFormat: 'full'`
@@ -487,8 +487,8 @@ export async function adbExec(
  *
  * When invoking `adb shell`, the device shell interprets the command.
  * Unquoted values may be expanded or interpreted as shell syntax.
- * For literal shell arguments, prefer `shell(args, {quoteArgs: true})`
- * and pass unquoted argument values. `adbExec` itself does not apply `quoteArgs`.
+ * For literal shell arguments, prefer `shell(args)`, which quotes them by default,
+ * and pass unquoted argument values. `adbExec` itself never quotes its arguments.
  *
  * @param cmd - Command string or array of command arguments
  * @param opts - Execution options
@@ -582,6 +582,8 @@ export async function adbExec(this: ADB, cmd: string | string[], opts?: AdbExecO
 
 /**
  * Execute the given command using _adb shell_ prefix.
+ * Every argument is quoted as literal data for the device shell unless
+ * `quoteArgs: false` is passed explicitly. See {@link ShellExecOptions.quoteArgs}.
  *
  * @param cmd - Command string or array of command arguments
  * @param opts - Execution options with `outputFormat: 'full'`
@@ -595,6 +597,8 @@ export async function shell(
 ): Promise<ExecResult>;
 /**
  * Execute the given command using _adb shell_ prefix.
+ * Every argument is quoted as literal data for the device shell unless
+ * `quoteArgs: false` is passed explicitly. See {@link ShellExecOptions.quoteArgs}.
  *
  * @param cmd - Command string or array of command arguments
  * @param opts - Execution options
@@ -603,9 +607,17 @@ export async function shell(
  */
 export async function shell(this: ADB, cmd: string | string[], opts?: ShellExecOptions): Promise<string>;
 export async function shell(this: ADB, cmd: string | string[], opts?: ShellExecOptions): Promise<string | ExecResult> {
-  const {quoteArgs = false, ...execOpts} = opts ?? {};
+  const {quoteArgs: explicitQuoteArgs, ...execOpts} = opts ?? {};
+  const quoteArgs = explicitQuoteArgs ?? true;
   const {privileged} = execOpts;
   const args = Array.isArray(cmd) ? cmd : [cmd];
+  if (explicitQuoteArgs === undefined && typeof cmd === 'string' && /\s/.test(cmd)) {
+    log.warn(
+      `The shell command string '${redactSecrets([cmd])[0]}' contains whitespace and is sent as ONE literal argument, ` +
+        `because arguments are quoted by default. Pass the executable and its arguments as an array, ` +
+        `or set 'quoteArgs: false' explicitly if the string is a shell expression`,
+    );
+  }
   const cmdArr = quoteArgs ? args.map((arg) => util.quote(arg)) : args;
   const fullCmd: string[] = ['shell'];
   if (privileged) {
@@ -614,7 +626,8 @@ export async function shell(this: ADB, cmd: string | string[], opts?: ShellExecO
       log.info('The device already had root access');
       fullCmd.push(...cmdArr);
     } else {
-      fullCmd.push('su', 'root', util.quote(cmdArr));
+      // Quote the original arguments once: `cmdArr` is already quoted and `su` receives the exact argv
+      fullCmd.push('su', 'root', util.quote(args));
     }
   } else {
     fullCmd.push(...cmdArr);
@@ -1379,15 +1392,16 @@ export async function isMitmCertificateInstalled(this: ADB, cert: Buffer | strin
  *
  * @param argTransformer - Function to transform each argument into command array
  * @param args - Array of arguments to process
- * @param opts - Set quoteArgs to true for unquoted literal command arguments (default false)
+ * @param opts - Set quoteArgs to false to pass the transformer result to the device shell as is (default true)
  * @throws {Error} If argument transformer returns invalid result or command execution fails
  */
 export async function shellChunks(
   this: ADB,
   argTransformer: (x: string) => string[],
-  args: string[],
+  args: readonly string[],
   opts: Pick<ShellExecOptions, 'quoteArgs'> = {},
 ): Promise<void> {
+  const quoteArgs = opts.quoteArgs ?? true;
   const commands: string[][] = [];
   let cmdChunk: string[] = [];
   for (const arg of args) {
@@ -1397,7 +1411,7 @@ export async function shellChunks(
     }
     // Quote before measuring chunks and adding separators. A caller-supplied
     // semicolon is literal data when quoting is enabled.
-    const nextCmd = opts.quoteArgs ? command.map((value) => util.quote(value)) : command;
+    const nextCmd = quoteArgs ? command.map((value) => util.quote(value)) : [...command];
     if (nextCmd.at(-1) !== ';') {
       nextCmd.push(';');
     }
@@ -1414,7 +1428,8 @@ export async function shellChunks(
   let lastError: Error | null = null;
   for (const cmd of commands) {
     try {
-      await this.shell(cmd);
+      // The chunk is already quoted (or intentionally raw) and must not be quoted again
+      await this.shell(cmd, {quoteArgs: false});
     } catch (e: unknown) {
       lastError = e as Error;
     }

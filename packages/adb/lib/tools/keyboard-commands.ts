@@ -169,14 +169,10 @@ export async function inputText(this: ADB, text: string | number): Promise<void>
     return;
   }
 
-  const originalStr = `${text}`;
-  // https://stackoverflow.com/questions/25791423/adb-shell-input-text-does-not-take-ampersand-character/25791498
-  const adbInputEscapePattern = /[()<>|;&*\\~^"'$`]/g;
-  const escapedText = originalStr.replace(adbInputEscapePattern, '\\$&').replace(/ /g, '%s');
-  // https://stackoverflow.com/questions/44338191/android-adb-shell-input-text-apostrophe-signal
-  const q = "''";
-  const args = ['input', 'text', `${q}${escapedText}${q}`];
-  await this.shell(args);
+  // `shell()` quotes the value for the device shell; only the `input` tool's own
+  // encoding is left to apply: it expects `%s` instead of a space
+  const encodedText = `${text}`.replace(/ /g, '%s');
+  await this.shell(['input', 'text', encodedText]);
 }
 
 /**

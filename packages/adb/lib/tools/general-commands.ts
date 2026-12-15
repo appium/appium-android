@@ -212,8 +212,9 @@ export function screenrecord(this: ADB, destination: string, options: Screenreco
   }
   cmd.push(destination);
 
-  const fullCmd = [...this.executable.defaultArgs, 'shell', ...cmd];
-  log.debug(`Building screenrecord process with the command line: adb ${util.quote(fullCmd)}`);
+  // The process is spawned without `shell()`, so the options must be quoted here for the device shell
+  const fullCmd = [...this.executable.defaultArgs, 'shell', ...cmd.map((arg) => util.quote(arg))];
+  log.debug(`Building screenrecord process with the command line: adb ${fullCmd.join(' ')}`);
   return new SubProcess(this.executable.path, fullCmd);
 }
 

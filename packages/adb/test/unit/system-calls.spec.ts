@@ -268,7 +268,11 @@ describe('System calls 2', function () {
   });
 
   it('fileExists should return true if file/dir exists', async function () {
-    mocks.adb.expects('shell').once().withExactArgs([`[ -e 'foo' ] && echo __PASS__`]).returns('__PASS__');
+    mocks.adb
+      .expects('shell')
+      .once()
+      .withExactArgs(['sh', '-c', '[ -e "$1" ] && echo __PASS__', 'sh', 'foo'])
+      .returns('__PASS__');
     assert.strictEqual(await adb.fileExists('foo'), true);
   });
   it('ls should return list', async function () {

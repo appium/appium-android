@@ -306,7 +306,7 @@ export async function toggleGPSLocationProvider(this: ADB, enabled: boolean): Pr
  */
 export async function setHiddenApiPolicy(this: ADB, value: number | string, ignoreError = false): Promise<void> {
   try {
-    await this.shell(HIDDEN_API_POLICY_KEYS.map((k) => `settings put global ${k} ${value}`).join(';'));
+    await this.shellChunks((k) => ['settings', 'put', 'global', k, `${value}`], HIDDEN_API_POLICY_KEYS);
   } catch (e) {
     const err = e as Error;
     if (!ignoreError) {
@@ -328,7 +328,7 @@ export async function setHiddenApiPolicy(this: ADB, value: number | string, igno
  */
 export async function setDefaultHiddenApiPolicy(this: ADB, ignoreError = false): Promise<void> {
   try {
-    await this.shell(HIDDEN_API_POLICY_KEYS.map((k) => `settings delete global ${k}`).join(';'));
+    await this.shellChunks((k) => ['settings', 'delete', 'global', k], HIDDEN_API_POLICY_KEYS);
   } catch (e) {
     const err = e as Error;
     if (!ignoreError) {

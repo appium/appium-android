@@ -53,13 +53,16 @@ export async function pullFile(this: AndroidDriver, remotePath: string): Promise
         tmpDestination = await this.adb.shell(['mktemp', '/data/local/tmp/appium-pull-XXXXXX']);
         // The shell user opens the destination; run-as only needs to read the source.
         // App users cannot create files in /data/local/tmp on non-rooted devices.
+        // The redirection must be opened by the shell user, so it needs a (constant) script;
+        // the values are positional parameters and are never part of its text
         await this.adb.shell([
-          'run-as',
-          util.quote(packageId),
-          'cat',
-          util.quote(pathInContainer),
-          '>',
-          util.quote(tmpDestination),
+          'sh',
+          '-c',
+          'run-as "$1" cat "$2" > "$3"',
+          'sh',
+          packageId,
+          pathInContainer,
+          tmpDestination,
         ]);
       } catch (e) {
         throw this.log.errorWithException(
@@ -78,7 +81,7 @@ export async function pullFile(this: AndroidDriver, remotePath: string): Promise
       }
     } finally {
       if (tmpDestination) {
-        await this.adb.shell(['rm', '-f', util.quote(tmpDestination)]);
+        await this.adb.shell(['rm', '-f', tmpDestination]);
       }
     }
   }
@@ -128,19 +131,11 @@ export async function pushFile(this: AndroidDriver, remotePath: string, base64Da
       );
       tmpDestination = `/data/local/tmp/${path.posix.basename(pathInContainer)}`;
       try {
-        await this.adb.shell([
-          'run-as',
-          util.quote(packageId),
-          `mkdir -p '${escapePath(path.posix.dirname(pathInContainer))}'`,
-        ]);
-        await this.adb.shell(['run-as', util.quote(packageId), `touch '${escapePath(pathInContainer)}'`]);
-        await this.adb.shell(['run-as', util.quote(packageId), `chmod 777 '${escapePath(pathInContainer)}'`]);
+        await this.adb.shell(['run-as', packageId, 'mkdir', '-p', path.posix.dirname(pathInContainer)]);
+        await this.adb.shell(['run-as', packageId, 'touch', pathInContainer]);
+        await this.adb.shell(['run-as', packageId, 'chmod', '777', pathInContainer]);
         await this.adb.push(localFile, tmpDestination);
-        await this.adb.shell([
-          'run-as',
-          util.quote(packageId),
-          `cp -f '${escapePath(tmpDestination)}' '${escapePath(pathInContainer)}'`,
-        ]);
+        await this.adb.shell(['run-as', packageId, 'cp', '-f', tmpDestination, pathInContainer]);
       } catch (e) {
         throw this.log.errorWithException(
           `Cannot access the container of '${packageId}' application. ` +
@@ -161,7 +156,7 @@ export async function pushFile(this: AndroidDriver, remotePath: string, base64Da
       await fs.unlink(localFile);
     }
     if (tmpDestination) {
-      await this.adb.shell(['rm', '-f', util.quote(tmpDestination)]);
+      await this.adb.shell(['rm', '-f', tmpDestination]);
     }
   }
 }
@@ -225,7 +220,7 @@ async function deleteFileOrFolder(this: AndroidDriver, adb: ADB, remotePath: str
 
   if (pkgId) {
     try {
-      await adb.shell(['run-as', util.quote(pkgId), 'ls']);
+      await adb.shell(['run-as', pkgId, 'ls']);
     } catch (e) {
       throw this.log.errorWithException(
         `Cannot access the container of '${pkgId}' application. ` +
@@ -248,9 +243,9 @@ async function deleteFileOrFolder(this: AndroidDriver, adb: ADB, remotePath: str
   }
 
   if (pkgId) {
-    await adb.shell(['run-as', util.quote(pkgId), `rm -f${expectsFile ? '' : 'r'} '${escapePath(dstPath)}'`]);
+    await adb.shell(['run-as', pkgId, 'rm', `-f${expectsFile ? '' : 'r'}`, dstPath]);
   } else {
-    await adb.shell(['rm', `-f${expectsFile ? '' : 'r'}`, util.quote(dstPath)]);
+    await adb.shell(['rm', `-f${expectsFile ? '' : 'r'}`, dstPath]);
   }
   if (await isPresent(dstPath, pkgId)) {
     throw this.log.errorWithException(`The item at '${dstPath}' still exists after being deleted. Is it writable?`);
@@ -290,14 +285,7 @@ async function scanMedia(this: AndroidDriver, remotePath: string): Promise<void>
     if ((await this.adb.getApiLevel()) >= 29) {
       await this.settingsApp.scanMedia(remotePath);
     } else {
-      await this.adb.shell([
-        'am',
-        'broadcast',
-        '-a',
-        ANDROID_MEDIA_RESCAN_INTENT,
-        '-d',
-        util.quote(`file://${remotePath}`),
-      ]);
+      await this.adb.shell(['am', 'broadcast', '-a', ANDROID_MEDIA_RESCAN_INTENT, '-d', `file://${remotePath}`]);
     }
   } catch (e) {
     const err = e as {stderr?: string; message?: string};
@@ -307,25 +295,18 @@ async function scanMedia(this: AndroidDriver, remotePath: string): Promise<void>
 }
 
 /**
- * A small helper, which escapes single quotes in paths,
- * so they are safe to be passed as arguments of shell commands
- */
-function escapePath(p: string): string {
-  return p.replace(/'/g, `'"'"'`);
-}
-
-/**
  * Factory providing filesystem test functions using ADB
  */
 function createFSTests(adb: ADB) {
   const performRemoteFsCheck = async (p: string, op: 'd' | 'f' | 'e', runAs?: string): Promise<boolean> => {
     const passFlag = '__PASS__';
-    const checkCmd = `[ -${op} '${escapePath(p)}' ] && echo ${passFlag}`;
+    // The path is a positional parameter of the constant script, not part of its text.
     // Older Android images provide [ as a shell builtin, not an executable
-    // that run-as can invoke directly.
-    const fullCmd = runAs ? `run-as ${util.quote(runAs)} sh -c '${escapePath(checkCmd)}'` : checkCmd;
+    // that run-as can invoke directly, hence `sh -c`.
+    const testCmd = ['sh', '-c', `[ -${op} "$1" ] && echo ${passFlag}`, 'sh', p];
+    const fullCmd = runAs ? ['run-as', runAs, ...testCmd] : testCmd;
     try {
-      return (await adb.shell([fullCmd])).includes(passFlag);
+      return (await adb.shell(fullCmd)).includes(passFlag);
     } catch {
       return false;
     }

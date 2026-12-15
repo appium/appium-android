@@ -481,7 +481,7 @@ describe('Apk-utils', function () {
       mocks.adb
         .expects('shell')
         .once()
-        .withExactArgs([`ls -t -1 ${REMOTE_CACHE_ROOT} 2>&1 || echo _ERROR_`])
+        .withExactArgs([`ls -t -1 ${REMOTE_CACHE_ROOT} 2>&1 || echo _ERROR_`], {quoteArgs: false})
         .returns(
           Array.from({length: adb.remoteAppsCacheLimit! + 2}, (_, x) => x)
             .map((x) => `${x}.apk`)
@@ -515,12 +515,12 @@ describe('Apk-utils', function () {
       mocks.adb
         .expects('shell')
         .once()
-        .withExactArgs([`ls -t -1 ${REMOTE_CACHE_ROOT} 2>&1 || echo _ERROR_`])
+        .withExactArgs([`ls -t -1 ${REMOTE_CACHE_ROOT} 2>&1 || echo _ERROR_`], {quoteArgs: false})
         .returns('_ERROR_');
       mocks.adb
         .expects('shell')
         .once()
-        .withExactArgs([`ls ${REMOTE_CACHE_ROOT} 2>&1 || echo _ERROR_`])
+        .withExactArgs([`ls ${REMOTE_CACHE_ROOT} 2>&1 || echo _ERROR_`], {quoteArgs: false})
         .returns('_ERROR_');
       mocks.adb.expects('shell').once().withExactArgs(['mkdir', '-p', REMOTE_CACHE_ROOT]).returns();
       mocks.adb.expects('push').once().withArgs(apkPath, `${REMOTE_CACHE_ROOT}/${hash}.apk`).returns();

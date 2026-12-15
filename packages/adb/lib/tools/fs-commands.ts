@@ -12,9 +12,9 @@ import type {ADB} from '../adb.js';
  */
 export async function fileExists(this: ADB, remotePath: string): Promise<boolean> {
   const passFlag = '__PASS__';
-  const checkCmd = `[ -e '${shellEscapeSingleQuotes(remotePath)}' ] && echo ${passFlag}`;
   try {
-    return (await this.shell([checkCmd])).includes(passFlag);
+    // The path is a positional parameter of the constant script, not part of its text
+    return (await this.shell(['sh', '-c', `[ -e "$1" ] && echo ${passFlag}`, 'sh', remotePath])).includes(passFlag);
   } catch {
     return false;
   }
@@ -129,9 +129,5 @@ export async function pull(
  * @return mkdir command output.
  */
 export async function mkdir(this: ADB, remotePath: string): Promise<string> {
-  return await this.shell([`mkdir -p -- '${shellEscapeSingleQuotes(remotePath)}'`]);
-}
-
-function shellEscapeSingleQuotes(str: string): string {
-  return str.replace(/'/g, "'\\''");
+  return await this.shell(['mkdir', '-p', '--', remotePath]);
 }

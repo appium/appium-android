@@ -122,21 +122,23 @@ describe('performance data', function () {
   });
   describe('getBatteryInfo', function () {
     it('should return battery info', async function () {
-      (adb.shell as sinon.SinonStub).withArgs(['dumpsys', 'battery', '|', 'grep', 'level']).resolves('  level: 47');
+      (adb.shell as sinon.SinonStub)
+        .withArgs(['dumpsys', 'battery'])
+        .resolves('Current Battery Service state:\n  AC powered: false\n  status: 3\n  level: 47\n  scale: 100');
       assert.deepStrictEqual(await getBatteryInfo.bind(driver)(), [BATTERY_KEYS, ['47']]);
       assert.strictEqual(retryIntervalStub.calledWith(RETRY_COUNT, RETRY_PAUSE), true);
     });
     it('should throw error if data is not valid', async function () {
-      (adb.shell as sinon.SinonStub).resolves('invalid data');
+      (adb.shell as sinon.SinonStub).resolves('  level: invalid');
       await assert.rejects(getBatteryInfo.bind(driver)(1), /Unable to parse battery data/);
     });
     it('should throw error if no data', async function () {
-      (adb.shell as sinon.SinonStub).resolves(null);
+      (adb.shell as sinon.SinonStub).resolves('');
       await assert.rejects(getBatteryInfo.bind(driver)(1), /No data from dumpsys/);
     });
   });
   describe('getMemoryInfo', function () {
-    const shellArgs = ['dumpsys', 'meminfo', `'${PACKAGE_NAME}'`, '|', 'grep', '-E', "'Native|Dalvik|EGL|GL|TOTAL'"];
+    const shellArgs = ['dumpsys', 'meminfo', PACKAGE_NAME];
     const dumpsysDataAPI30 = `
                          Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
                        Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
@@ -211,12 +213,21 @@ describe('performance data', function () {
       assert.deepStrictEqual(await getMemoryInfo.bind(driver)(PACKAGE_NAME), expectedResult);
       assert.strictEqual(retryIntervalStub.calledWith(RETRY_COUNT, RETRY_PAUSE), true);
     });
+    it('should pass the package name as one plain argument and filter the output on the host', async function () {
+      const injected = `${PACKAGE_NAME}'; touch /data/local/tmp/injected; '`;
+      (adb.getApiLevel as sinon.SinonStub).resolves(30);
+      const noisy = `Applications Memory Usage (in Kilobytes):\n  unrelated line\n${dumpsysDataAPI30}`;
+      (adb.shell as sinon.SinonStub).withArgs(['dumpsys', 'meminfo', PACKAGE_NAME]).resolves(dumpsysDataAPI30);
+      (adb.shell as sinon.SinonStub).withArgs(['dumpsys', 'meminfo', injected]).resolves(noisy);
+      const expected = await getMemoryInfo.bind(driver)(PACKAGE_NAME);
+      assert.deepStrictEqual(await getMemoryInfo.bind(driver)(injected), expected);
+    });
     it('should throw error if data is not valid', async function () {
       (adb.shell as sinon.SinonStub).resolves('TOTAL nodex nodex nodex nodex nodex nodex nodex');
       await assert.rejects(getMemoryInfo.bind(driver)(PACKAGE_NAME, 1), /Unable to parse memory data/);
     });
     it('should throw error if no data', async function () {
-      (adb.shell as sinon.SinonStub).resolves(null);
+      (adb.shell as sinon.SinonStub).resolves('');
       await assert.rejects(getMemoryInfo.bind(driver)(PACKAGE_NAME, 1), /No data from dumpsys/);
     });
   });

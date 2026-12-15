@@ -85,11 +85,12 @@ describe('File Actions', function () {
       assert.strictEqual(pullStub.calledWithExactly(tmpPath, localFile), true);
       assert.strictEqual(
         shellStub2.calledWithExactly([
-          'run-as',
+          'sh',
+          '-c',
+          'run-as "$1" cat "$2" > "$3"',
+          'sh',
           packageId,
-          'cat',
           `/data/data/${packageId}/${remotePath}`,
-          '>',
           tmpPath,
         ]),
         true,
@@ -145,11 +146,12 @@ describe('File Actions', function () {
       shell.onFirstCall().resolves('/data/local/tmp/appium-pull-test');
       await pullFile.call(driver, remotePath);
       assert.deepStrictEqual(shell.secondCall.args[0], [
-        'run-as',
+        'sh',
+        '-c',
+        'run-as "$1" cat "$2" > "$3"',
+        'sh',
         pkg,
-        'cat',
-        support.util.quote(fullPath),
-        '>',
+        fullPath,
         '/data/local/tmp/appium-pull-test',
       ]);
     });
@@ -163,7 +165,7 @@ describe('File Actions', function () {
       const shell = sandbox.stub(driver.adb, 'shell').resolves('');
       await pushFile.call(driver, remotePath, 'YXBwaXVt');
       assert.strictEqual(push.calledWithExactly('local-file', '/data/local/tmp/line\nbreak.txt'), true);
-      assert.strictEqual(shell.calledWithExactly(['run-as', pkg, `touch '${fullPath}'`]), true);
+      assert.strictEqual(shell.calledWithExactly(['run-as', pkg, 'touch', fullPath]), true);
     });
 
     it('preserves the complete path when deleting', async function () {
@@ -172,10 +174,10 @@ describe('File Actions', function () {
       shell.onCall(2).resolves('__PASS__');
       assert.strictEqual(await driver.mobileDeleteFile(remotePath), true);
       assert.strictEqual(
-        shell.calledWithExactly([`run-as ${pkg} sh -c '[ -e '"'"'${fullPath}'"'"' ] && echo __PASS__'`]),
+        shell.calledWithExactly(['run-as', pkg, 'sh', '-c', '[ -e "$1" ] && echo __PASS__', 'sh', fullPath]),
         true,
       );
-      assert.strictEqual(shell.calledWithExactly(['run-as', pkg, `rm -f '${fullPath}'`]), true);
+      assert.strictEqual(shell.calledWithExactly(['run-as', pkg, 'rm', '-f', fullPath]), true);
     });
   });
 
@@ -213,22 +215,25 @@ describe('File Actions', function () {
       assert.strictEqual(writeFileStub.calledWithExactly(localFile, content, 'binary'), true);
       assert.strictEqual(pushStub2.calledWithExactly(localFile, tmpPath), true);
       assert.strictEqual(
-        shellStub.calledWithExactly(['run-as', packageId, `mkdir -p '/data/data/${packageId}/path/in'`]),
+        shellStub.calledWithExactly(['run-as', packageId, 'mkdir', '-p', `/data/data/${packageId}/path/in`]),
         true,
       );
       assert.strictEqual(
-        shellStub.calledWithExactly(['run-as', packageId, `touch '/data/data/${packageId}/${remotePath}'`]),
+        shellStub.calledWithExactly(['run-as', packageId, 'touch', `/data/data/${packageId}/${remotePath}`]),
         true,
       );
       assert.strictEqual(
-        shellStub.calledWithExactly(['run-as', packageId, `chmod 777 '/data/data/${packageId}/${remotePath}'`]),
+        shellStub.calledWithExactly(['run-as', packageId, 'chmod', '777', `/data/data/${packageId}/${remotePath}`]),
         true,
       );
       assert.strictEqual(
         shellStub.calledWithExactly([
           'run-as',
           packageId,
-          `cp -f '${tmpPath}' '/data/data/${packageId}/${remotePath}'`,
+          'cp',
+          '-f',
+          tmpPath,
+          `/data/data/${packageId}/${remotePath}`,
         ]),
         true,
       );
@@ -294,25 +299,12 @@ describe('File action argument preservation', {skip: process.platform === 'win32
         await pushFile.call(driver, remotePath, 'YXBwaXVt');
         assert.strictEqual(push.calledWithExactly('local-file', tempPath), true);
       }
-      const commands = await Promise.all(
-        shell.getCalls().map(async ({args}) => {
-          const cmd = args[0];
-          if (Array.isArray(cmd) && cmd.includes('>')) {
-            const index = cmd.indexOf('>');
-            return [
-              ...(await parseDeviceCommand(cmd.slice(0, index))),
-              '>',
-              ...(await parseDeviceCommand(cmd.slice(index + 1))),
-            ];
-          }
-          return await parseDeviceCommand(cmd);
-        }),
-      );
+      const commands = await Promise.all(shell.getCalls().map(({args}) => parseDeviceCommand(args[0])));
       const expected =
         operation === 'pull'
           ? [
               ['mktemp', '/data/local/tmp/appium-pull-XXXXXX'],
-              ['run-as', packageId, 'cat', containerPath, '>', tempPath],
+              ['sh', '-c', 'run-as "$1" cat "$2" > "$3"', 'sh', packageId, containerPath, tempPath],
             ]
           : [
               ['run-as', packageId, 'mkdir', '-p', `/data/data/${packageId}`],
@@ -332,34 +324,25 @@ describe('File action argument preservation', {skip: process.platform === 'win32
       shell.onCall(offset).resolves('__PASS__');
       shell.onCall(offset + 1).resolves('__PASS__');
       await driver.mobileDeleteFile(inContainer ? remotePath : target);
-      const commands = await Promise.all(
-        shell.getCalls().map(({args}) => {
-          const cmd = (Array.isArray(args[0]) ? args[0].join(' ') : args[0]).replace(/ && echo __PASS__$/, '');
-          return parseDeviceCommand(cmd);
-        }),
-      );
+      const commands = await Promise.all(shell.getCalls().map(({args}) => parseDeviceCommand(args[0])));
       const prefix = inContainer ? ['run-as', packageId] : [];
+      const test = (op: string) => [...prefix, 'sh', '-c', `[ -${op} "$1" ] && echo __PASS__`, 'sh', target];
       assert.deepStrictEqual(commands, [
         ...(inContainer ? [[...prefix, 'ls']] : []),
-        inContainer
-          ? [...prefix, 'sh', '-c', `[ -e '${target.replace(/'/g, `'"'"'`)}' ] && echo __PASS__`]
-          : ['[', '-e', target, ']'],
-        inContainer
-          ? [...prefix, 'sh', '-c', `[ -f '${target.replace(/'/g, `'"'"'`)}' ] && echo __PASS__`]
-          : ['[', '-f', target, ']'],
+        test('e'),
+        test('f'),
         [...prefix, 'rm', '-f', target],
-        inContainer
-          ? [...prefix, 'sh', '-c', `[ -e '${target.replace(/'/g, `'"'"'`)}' ] && echo __PASS__`]
-          : ['[', '-e', target, ']'],
+        test('e'),
       ]);
     });
   }
 });
 
+// Models `adb.shell()`, which quotes every argument by default, followed by the device shell parsing
 async function parseDeviceCommand(command: string | string[]): Promise<string[]> {
   const {stdout} = await promisify(execFile)(
     '/bin/sh',
-    ['-c', `set -- ${Array.isArray(command) ? command.join(' ') : command}; printf '%s\\0' "$@"`],
+    ['-c', `set -- ${support.util.quote(Array.isArray(command) ? command : [command])}; printf '%s\\0' "$@"`],
     {
       env: {...process.env, APPIUM_QUOTE_TEST: 'unexpected-expansion'},
     },

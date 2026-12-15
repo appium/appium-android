@@ -3,18 +3,21 @@ import {execFile} from 'node:child_process';
 import {describe, it} from 'node:test';
 import {promisify} from 'node:util';
 
+import {util} from '@appium/support';
+
 import {mobileChangePermissions} from '../../../lib/commands/permissions.js';
 import type {AndroidDriver} from '../../../lib/driver.js';
 
+// Models `adb.shell()`, which quotes every argument by default, followed by the device shell parsing
 async function parseCommand(args: string[]): Promise<string[]> {
-  const {stdout} = await promisify(execFile)('/bin/sh', ['-c', `set -- ${args.join(' ')}; printf '%s\\0' "$@"`]);
+  const {stdout} = await promisify(execFile)('/bin/sh', ['-c', `set -- ${util.quote(args)}; printf '%s\\0' "$@"`]);
   return stdout.split('\0').slice(0, -1);
 }
 
 describe('permission shell arguments', function () {
   for (const action of ['grant', 'revoke'] as const) {
     it(
-      `quotes the package when resolving all permissions to ${action}`,
+      `passes the package as one argument when resolving all permissions to ${action}`,
       {skip: process.platform === 'win32'},
       async function () {
         const pkg = 'com.example.\'";$(printf unexpected)\n*';
@@ -63,23 +66,27 @@ describe('permission shell arguments', function () {
     );
   });
 
-  it('quotes appops arguments after the feature check', {skip: process.platform === 'win32'}, async function () {
-    const value = "a'b;$(printf unexpected)\n*";
-    let checked = false;
-    let command: string[] = [];
-    const driver = {
-      opts: {},
-      assertFeatureEnabled() {
-        checked = true;
-      },
-      adb: {
-        shell: async (args: string[]) => {
-          assert.ok(checked);
-          command = args;
+  it(
+    'passes appops arguments as single arguments after the feature check',
+    {skip: process.platform === 'win32'},
+    async function () {
+      const value = "a'b;$(printf unexpected)\n*";
+      let checked = false;
+      let command: string[] = [];
+      const driver = {
+        opts: {},
+        assertFeatureEnabled() {
+          checked = true;
         },
-      },
-    } as unknown as AndroidDriver;
-    await mobileChangePermissions.call(driver, value, value, 'allow', 'appops');
-    assert.deepStrictEqual(await parseCommand(command), ['appops', 'set', value, value, 'allow']);
-  });
+        adb: {
+          shell: async (args: string[]) => {
+            assert.ok(checked);
+            command = args;
+          },
+        },
+      } as unknown as AndroidDriver;
+      await mobileChangePermissions.call(driver, value, value, 'allow', 'appops');
+      assert.deepStrictEqual(await parseCommand(command), ['appops', 'set', value, value, 'allow']);
+    },
+  );
 });

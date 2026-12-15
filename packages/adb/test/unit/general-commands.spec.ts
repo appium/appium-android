@@ -259,41 +259,30 @@ describe('general commands', function () {
       });
     });
     describe('inputText', function () {
-      it('should call shell with correct args and set appropriate quotes', async function () {
-        const text = 'text';
-        const expectedText = `''text''`;
-        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', expectedText]).returns('');
-        await adb.inputText(text);
+      it('should call shell with the text as is', async function () {
+        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', 'text']).returns('');
+        await adb.inputText('text');
       });
-      it('should call shell with correct args if spaces are present in the text', async function () {
-        const text = 'some text  with spaces';
-        const expectedText = `''some%stext%s%swith%sspaces''`;
-        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', expectedText]).returns('');
-        await adb.inputText(text);
+      it('should encode spaces for the input tool', async function () {
+        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', 'some%stext%s%swith%sspaces']).returns('');
+        await adb.inputText('some text  with spaces');
       });
-      it('should call shell with correct args and single quotes and double quotes are escaped', async function () {
-        const text = `'"text'`;
-        const expectedText = `''\\'\\"text\\'''`;
-        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', expectedText]).returns('');
-        await adb.inputText(text);
-      });
-      it('should call shell with correct args and backticks are escaped', async function () {
-        const text = 'text`tex``t';
-        const expectedText = "''text\\`tex\\`\\`t''";
-        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', expectedText]).returns('');
-        await adb.inputText(text);
-      });
-      it('should call shell with correct args and special chars are escaped', async function () {
+      it('should leave shell special characters to the shell quoting', async function () {
         const text = '()<>|;&*\\~^"\'$`';
-        const expectedText = `''\\(\\)\\<\\>\\|\\;\\&\\*\\\\\\~\\^\\"\\'\\$\\\`''`;
-        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', expectedText]).returns('');
+        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', text]).returns('');
         await adb.inputText(text);
       });
-      it('should call shell with correct args and normal chars are not escaped', async function () {
-        const text = "'some text' -& wi`th $pecial+chars\"";
-        const expectedText = `''\\'some%stext\\'%s-\\&%swi\\\`th%s\\$pecial+chars\\"''`;
-        mocks.adb.expects('shell').once().withExactArgs(['input', 'text', expectedText]).returns('');
-        await adb.inputText(text);
+      it('should not add its own quotes or escapes', async function () {
+        mocks.adb
+          .expects('shell')
+          .once()
+          .withExactArgs(['input', 'text', `'some%stext'%s-&%swi\`th%s$pecial+chars"`])
+          .returns('');
+        await adb.inputText("'some text' -& wi`th $pecial+chars\"");
+      });
+      it('should do nothing for an empty text', async function () {
+        mocks.adb.expects('shell').never();
+        await adb.inputText('');
       });
     });
     describe('clearTextField', function () {
@@ -979,11 +968,39 @@ describe('general commands', function () {
         .expects('shell')
         .once()
         .withExactArgs(
-          'settings put global hidden_api_policy_pre_p_apps 1;' +
-            'settings put global hidden_api_policy_p_apps 1;' +
-            'settings put global hidden_api_policy 1',
+          [
+            'settings',
+            'put',
+            'global',
+            'hidden_api_policy_pre_p_apps',
+            '1',
+            ';',
+            'settings',
+            'put',
+            'global',
+            'hidden_api_policy_p_apps',
+            '1',
+            ';',
+            'settings',
+            'put',
+            'global',
+            'hidden_api_policy',
+            '1',
+            ';',
+          ],
+          {quoteArgs: false},
         );
       await adb.setHiddenApiPolicy(1);
+    });
+    it('should send the value as one literal argument', async function () {
+      mocks.adb
+        .expects('shell')
+        .once()
+        .callsFake(async (cmd: string[]) => {
+          assert.strictEqual(cmd.filter((a) => a === `'1;touch /x'`).length, 3);
+          return '';
+        });
+      await adb.setHiddenApiPolicy('1;touch /x');
     });
   });
   describe('setDefaultHiddenApiPolicy', function () {
@@ -992,9 +1009,24 @@ describe('general commands', function () {
         .expects('shell')
         .once()
         .withExactArgs(
-          'settings delete global hidden_api_policy_pre_p_apps;' +
-            'settings delete global hidden_api_policy_p_apps;' +
-            'settings delete global hidden_api_policy',
+          [
+            'settings',
+            'delete',
+            'global',
+            'hidden_api_policy_pre_p_apps',
+            ';',
+            'settings',
+            'delete',
+            'global',
+            'hidden_api_policy_p_apps',
+            ';',
+            'settings',
+            'delete',
+            'global',
+            'hidden_api_policy',
+            ';',
+          ],
+          {quoteArgs: false},
         );
       await adb.setDefaultHiddenApiPolicy();
     });
