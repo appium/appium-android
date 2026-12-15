@@ -95,8 +95,36 @@ describe('takeScreenshot', function () {
     });
   });
 
+  it('should report an unknown code and no output if screencap times out', async function () {
+    // teen_process rejects a timeout with code null and the (here empty) output collected so far
+    const execError = Object.assign(
+      new Error(`Command '${ADB_PATH} -P 5037 -s ${UDID} exec-out screencap -p' timed out after 20000ms`),
+      {stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), code: null},
+    );
+    execStub.rejects(execError);
+    await assert.rejects(adb.takeScreenshot(), (err: Error) => {
+      assert.strictEqual(err.cause, execError);
+      assert.ok(err.message.endsWith(`Code: 'unknown', output: ''`), err.message);
+      return true;
+    });
+  });
+
+  it('should report the spawn error code and no output if adb cannot be started', async function () {
+    // A spawn error carries no stdout or stderr; teen_process only rewrites the message of an ENOENT
+    const execError = Object.assign(
+      new Error(`'${ADB_PATH}' executable is not found neither in the process working folder`),
+      {code: 'ENOENT', errno: -2, syscall: `spawn ${ADB_PATH}`, path: ADB_PATH},
+    );
+    execStub.rejects(execError);
+    await assert.rejects(adb.takeScreenshot(), (err: Error) => {
+      assert.strictEqual(err.cause, execError);
+      assert.ok(err.message.endsWith(`Code: 'ENOENT', output: ''`), err.message);
+      return true;
+    });
+  });
+
   it('should reject if screencap returns no data', async function () {
     execStub.resolves({stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), code: 0});
-    await assert.rejects(adb.takeScreenshot(), Error);
+    await assert.rejects(adb.takeScreenshot(), /Screenshot of the default display returned no data/);
   });
 });
