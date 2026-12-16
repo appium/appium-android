@@ -95,10 +95,10 @@ describe('takeScreenshot', function () {
     });
   });
 
-  it('should report an unknown code and no output if screencap times out', async function () {
-    // teen_process rejects a timeout with code null and the (here empty) output collected so far
+  it('should report an unknown code and no output if adb exits without an exit code', async function () {
+    // When adb is killed by a signal, teen_process rejects with code null and whatever output was collected (none here)
     const execError = Object.assign(
-      new Error(`Command '${ADB_PATH} -P 5037 -s ${UDID} exec-out screencap -p' timed out after 20000ms`),
+      new Error(`Command '${ADB_PATH} -P 5037 -s ${UDID} exec-out screencap -p' exited with code null`),
       {stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), code: null},
     );
     execStub.rejects(execError);
