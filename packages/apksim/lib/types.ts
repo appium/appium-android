@@ -1,5 +1,3 @@
-import type {SubProcess} from 'teen_process';
-
 /** Settings for one named simulator instance. */
 export interface ApkSimOptions {
   /** Each instance has its own installed packages and app data. */
@@ -28,8 +26,13 @@ export interface InstrumentationOptions {
 
 /** Lifecycle of a single instrumentation invocation. */
 export interface InstrumentationRun {
-  /** Live process handle. Use the start options to capture output from the first line. */
-  readonly process: SubProcess;
+  /** Observe the launcher. Use stop() on the run to clean up the whole process group. */
+  readonly process: {
+    /** Launcher PID at startup. */
+    readonly pid: number;
+    /** Whether the launcher is still running. */
+    readonly isRunning: boolean;
+  };
   /** Resolves after the CLI exits and its output streams close. */
   readonly exited: Promise<{code: number | null; signal: NodeJS.Signals | null}>;
   /** Stop this invocation. Calling stop again is safe. */

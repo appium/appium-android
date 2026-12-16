@@ -73,7 +73,8 @@ returning, which can extend the total time beyond the configured timeout.
   delivering lines. It does not wait for async callbacks to finish.
   Instrumentation streams output without a size limit, so runners should emit
   newline-terminated lines.
-- Use `run.process` for observation and `run.stop()` for cleanup. Repeated stops
+- `run.process` exposes only the launcher's original `pid` and live `isRunning`
+  status. Use `run.stop()` for cleanup. Repeated stops
   share one cleanup attempt. If the launcher exits first, cleanup starts
   automatically. A failure to signal the group is logged and remains available
   to callers awaiting `run.stop()`. If Node itself crashes or is killed, the

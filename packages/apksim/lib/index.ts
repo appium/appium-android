@@ -7,4 +7,3 @@ export {
   ApkSimOutputError,
 } from './errors.js';
 export type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
-export type {SubProcess} from 'teen_process';

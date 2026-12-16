@@ -1,6 +1,6 @@
 {
   "name": "@appium/apksim",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Node.js interface to the experimental Android CLI APK simulator",
   "homepage": "https://appium.io",
   "bugs": {

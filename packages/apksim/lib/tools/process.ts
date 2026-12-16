@@ -120,7 +120,12 @@ function watchProcess(proc: SubProcess, command: string): InstrumentationRun | u
 
   let stopping: Promise<void> | undefined;
   const run = {
-    process: proc,
+    process: {
+      pid,
+      get isRunning() {
+        return proc.isRunning;
+      },
+    },
     exited,
     async stop() {
       await (stopping ??= terminateGroup(pid, command));

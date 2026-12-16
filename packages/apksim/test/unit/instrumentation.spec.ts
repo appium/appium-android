@@ -54,6 +54,11 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
       onStdoutLine: output.resolve,
     });
     t.after(() => run.stop());
+    const {pid} = run.process;
+    assert.ok(pid > 1);
+    assert.equal(run.process.isRunning, true);
+    assert.equal('stop' in run.process, false);
+    assert.equal('detachProcess' in run.process, false);
     assert.deepEqual(JSON.parse(await output.promise), [
       '--no-metrics',
       'apksim',
@@ -74,6 +79,7 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     ]);
     await Promise.all([run.stop(), run.stop()]);
     assert.deepEqual(await run.exited, {code: null, signal: 'SIGTERM'});
+    assert.deepEqual(run.process, {pid, isRunning: false});
     assert.ok(other.process.isRunning);
   });
 
