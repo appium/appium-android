@@ -25,7 +25,11 @@ export async function runCli(sim: Required<ApkSimOptions>, command: string, args
     cause.stderr.trim() ||
     cause.stdout.trim() ||
     `Exited with ${result.signal ?? result.code}`;
-  const message = `'${command}' failed for instance '${sim.instance}': ${truncate(detail)}`;
+  // A raw command can target a different instance or none at all.
+  const instanceFlag = args.indexOf('--instance');
+  const instance = instanceFlag === -1 ? undefined : args[instanceFlag + 1];
+  const target = instance ? ` for instance '${instance}'` : '';
+  const message = `'${command}' failed${target}: ${truncate(detail)}`;
   throw new ApkSimCommandError(command, message, {cause, exitCode: result.code});
 }
 

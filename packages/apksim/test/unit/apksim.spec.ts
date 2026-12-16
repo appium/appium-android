@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {ChildProcess} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:test';
@@ -7,6 +8,7 @@ import {inspect} from 'node:util';
 import {SubProcess} from 'teen_process';
 
 import type {ApkSim as Simulator} from '../../lib/index.js';
+import {log} from '../../lib/logger.js';
 import * as processes from '../../lib/tools/process.js';
 
 const success = {stdout: '', stderr: '', code: 0, signal: null};
@@ -232,10 +234,21 @@ describe('ApkSim on a supported host', function () {
         name: 'ApkSimCommandError',
         command: 'list',
         exitCode: 2,
-        message: /instance busy/,
+        message: `'list' failed for instance '${opts.instance}': instance busy`,
         cause,
       });
     });
+
+    for (const [args, expected] of [
+      [['list', '--instance', 'other', '--json'], "'list' failed for instance 'other'"],
+      [['--instance', 'other', 'list'], "'list' failed for instance 'other'"],
+      [['help', 'unknown'], "'help' failed"],
+    ] as const) {
+      it(`reports the target of ${args.join(' ')} on failure`, async function () {
+        mockResult({code: 2, stderr: 'invalid option'});
+        await assert.rejects(sim.apksimExec([...args]), {message: `${expected}: invalid option`});
+      });
+    }
 
     for (const [name, install] of Object.entries({
       'install()': () => sim.install(import.meta.filename),
@@ -342,6 +355,37 @@ describe('ApkSim on a supported host', function () {
         cause,
       });
     });
+
+    for (const phase of ['startup', 'exit'] as const) {
+      it(`preserves the original result when cleanup fails during ${phase}`, async function (t) {
+        const child = Object.assign(new ChildProcess(), {pid: 1234});
+        const failure = new Error('startup failed');
+        const denied = new Error('permission denied');
+        const warn = t.mock.method(log, 'warn', () => {});
+        const kill = t.mock.method(process, 'kill', () => {
+          throw denied;
+        });
+        t.mock.method(SubProcess.prototype, 'start', async function (this: SubProcess) {
+          this.proc = child;
+          if (phase === 'startup') {
+            throw failure;
+          }
+        });
+
+        const started = sim.startInstrumentation({component});
+        if (phase === 'startup') {
+          await assert.rejects(started, {name: 'ApkSimCommandError', cause: failure});
+        } else {
+          const run = await started;
+          child.emit('exit', 0, null);
+          child.emit('close', 0, null);
+          assert.deepEqual(await run.exited, {code: 0, signal: null});
+          await assert.rejects(run.stop(), {name: 'ApkSimCommandError', cause: denied});
+        }
+        assert.equal(kill.mock.callCount(), 1);
+        assert.equal(warn.mock.callCount(), 1);
+      });
+    }
 
     for (const options of [
       undefined,

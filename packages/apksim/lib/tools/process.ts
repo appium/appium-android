@@ -47,7 +47,7 @@ export async function startProcess(
   try {
     await started;
   } catch (cause) {
-    await run?.stop();
+    await stopQuietly(run);
     if (cause instanceof ApkSimCommandError) {
       throw cause;
     }
@@ -80,10 +80,13 @@ export async function exec(
   });
   const timer = setTimeout(() => aborted.resolve(`Timed out after ${timeout} ms`), timeout);
   const result = await Promise.race([aborted.promise, run.exited]).finally(() => clearTimeout(timer));
-  await run.stop();
-  return typeof result === 'string'
-    ? {stdout, stderr, code: null, signal: null, failure: result}
-    : {stdout, stderr, ...result};
+  if (typeof result === 'string') {
+    await stopQuietly(run);
+    return {stdout, stderr, code: null, signal: null, failure: result};
+  }
+  // The exit handler already reports cleanup failures. Preserve the CLI result.
+  await run.stop().catch(() => {});
+  return {stdout, stderr, ...result};
 }
 
 function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: LineHandlers) {
@@ -98,7 +101,8 @@ function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: Line
       try {
         await listener(line);
       } catch (err) {
-        log.warn(`Error in ${event} handler: ${String(err)}`);
+        const reason = err instanceof Error ? err.message : 'Callback failed';
+        log.warn(`Error in ${event} handler: ${util.truncateString(reason, 4096)}`);
       }
     });
   }
@@ -115,30 +119,36 @@ function watchProcess(proc: SubProcess, command: string): InstrumentationRun | u
   });
 
   let stopping: Promise<void> | undefined;
-  async function stop(): Promise<void> {
-    await (stopping ??= terminateGroup(pid, command));
-    await exited;
-  }
+  const run = {
+    process: proc,
+    exited,
+    async stop() {
+      await (stopping ??= terminateGroup(pid, command));
+      await exited;
+    },
+  };
 
-  async function cleanupAfterExit(): Promise<void> {
-    try {
-      await terminateGroup(pid, command);
-    } catch (err) {
-      // A cleanup error must not replace a completed command's result.
-      log.warn(String(err));
-    }
-  }
-
-  child.once('exit', () => {
+  child.once('exit', async () => {
     // Drain pending output, but don't wait forever for pipes inherited by another group.
     const drainTimer = setTimeout(() => {
       child.stdout?.destroy();
       child.stderr?.destroy();
     }, STOP_GRACE_MS);
     child.once('close', () => clearTimeout(drainTimer));
-    stopping ??= cleanupAfterExit();
+    if (!stopping) {
+      await stopQuietly(run);
+    }
   });
-  return {process: proc, exited, stop};
+  return run;
+}
+
+// Internal cleanup must preserve the original failure. Explicit stop() still rejects.
+async function stopQuietly(run?: InstrumentationRun): Promise<void> {
+  try {
+    await run?.stop();
+  } catch (err) {
+    log.warn(String(err));
+  }
 }
 
 async function terminateGroup(pid: number, command: string): Promise<void> {

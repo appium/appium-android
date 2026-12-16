@@ -108,7 +108,8 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
         }
       },
       async onStderrLine() {
-        throw new Error('bad stderr line');
+        // A rejected promise can carry a value without a toString method.
+        throw Object.create(null);
       },
     });
     assert.deepEqual(await run.exited, {code: 0, signal: null});
