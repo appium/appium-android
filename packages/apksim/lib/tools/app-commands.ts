@@ -9,8 +9,13 @@ import {exec} from './process.js';
 const INSTALL_FAILURE_PREFIXES = ['Failure ', 'Failure\t', 'Failure:', 'Failure['];
 
 /** Return trimmed CLI output or report a command failure with bounded diagnostics. */
-export async function runCli(sim: Required<ApkSimOptions>, command: string, args: string[]): Promise<string> {
-  const result = await exec(sim.androidCli, args, {command, timeout: sim.execTimeout});
+export async function runCli(
+  sim: Required<ApkSimOptions>,
+  prefix: readonly string[],
+  args: readonly string[],
+): Promise<string> {
+  const {command, instance} = describeCommand(args);
+  const result = await exec(sim.androidCli, [...prefix, ...args], {command, timeout: sim.execTimeout});
   const installFailure =
     command === 'install' && (findInstallFailure(result.stdout) ?? findInstallFailure(result.stderr));
   if (result.code === 0 && !installFailure) {
@@ -25,9 +30,6 @@ export async function runCli(sim: Required<ApkSimOptions>, command: string, args
     cause.stderr.trim() ||
     cause.stdout.trim() ||
     `Exited with ${result.signal ?? result.code}`;
-  // A raw command can target a different instance or none at all.
-  const instanceFlag = args.indexOf('--instance');
-  const instance = instanceFlag === -1 ? undefined : args[instanceFlag + 1];
   const target = instance ? ` for instance '${instance}'` : '';
   const message = `'${command}' failed${target}: ${truncate(detail)}`;
   throw new ApkSimCommandError(command, message, {cause, exitCode: result.code});
@@ -67,6 +69,14 @@ export function parsePackageList(output: string, instance: string): string[] {
     }
     return name;
   });
+}
+
+// Later occurrences of --instance may be app arguments or instrumentation extras.
+function describeCommand([first, second, third]: readonly string[]) {
+  if (first === '--instance' && third) {
+    return {command: third, instance: second};
+  }
+  return {command: first, instance: second === '--instance' ? third : undefined};
 }
 
 // The CLI can print a failure even when install exits with code zero.

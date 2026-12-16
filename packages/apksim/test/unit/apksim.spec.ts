@@ -110,7 +110,7 @@ describe('ApkSim on a supported host', function () {
     });
 
     for (const [key, values] of [
-      ['instance', ['', '..', '../other', '--help', 'a b', 'a/b']],
+      ['instance', ['', '..', '../other', '--help', 'a b', 'a/b', {toString: null}]],
       ['execTimeout', [0, -1, 1.5, NaN, 2 ** 31]],
       ['androidCli', ['', 'a\0b']],
     ] as const) {
@@ -221,7 +221,9 @@ describe('ApkSim on a supported host', function () {
       });
     }
 
-    for (const args of [[], ['install', 'a\0b']]) {
+    const sparseArgs = ['list'];
+    sparseArgs.length = 2;
+    for (const args of [[], ['   '], sparseArgs, ['install', 'a\0b']]) {
       it(`apksimExec() rejects ${inspect(args)} before calling the CLI`, async function () {
         await assert.rejects(sim.apksimExec(args), ApkSimArgumentError);
         assert.equal(exec.mock.callCount(), 0);
@@ -243,10 +245,13 @@ describe('ApkSim on a supported host', function () {
       [['list', '--instance', 'other', '--json'], "'list' failed for instance 'other'"],
       [['--instance', 'other', 'list'], "'list' failed for instance 'other'"],
       [['help', 'unknown'], "'help' failed"],
+      [['run', 'org.demo', '--', '--instance', 'app-value'], "'run' failed"],
+      [['am', 'instrument', '-e', '--instance', 'extra-value', 'org.demo/.Test'], "'am' failed"],
     ] as const) {
       it(`reports the target of ${args.join(' ')} on failure`, async function () {
         mockResult({code: 2, stderr: 'invalid option'});
-        await assert.rejects(sim.apksimExec([...args]), {message: `${expected}: invalid option`});
+        await assert.rejects(sim.apksimExec(args), {message: `${expected}: invalid option`});
+        assert.deepEqual(exec.mock.calls[0].arguments[1], [...prefix, ...args]);
       });
     }
 
@@ -390,6 +395,7 @@ describe('ApkSim on a supported host', function () {
     for (const options of [
       undefined,
       {component: '--help'},
+      {component: {toString: null}},
       {component, timeoutSeconds: 0},
       {component, window: 'false'},
       {component, extras: null},

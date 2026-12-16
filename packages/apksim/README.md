@@ -54,7 +54,9 @@ try {
 Use `ApkSim.isSupportedPlatform()` for a synchronous host check. Each `create()`
 resolves the CLI and checks whether `help am` advertises instrumentation.
 Reuse the instance to avoid repeating this check. The low-level `apksimExec(args)`
-passes the arguments after `apksim --` literally, including any instance flags.
+passes the arguments after `apksim --` literally. For instance-specific
+commands, place `--instance` after the command, as in
+`sim.apksimExec(['list', '--instance', sim.instance, '--json'])`.
 
 Short commands, including the initial check, default to a 120,000 ms timeout
 and an 8 MiB limit across both output streams. Increase `execTimeout` for a

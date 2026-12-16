@@ -7,9 +7,7 @@ import type {InstrumentationOptions} from '../types.js';
 export function instrumentationArgs(instance: string, opts: InstrumentationOptions): string[] {
   const {component, extras = {}, window, timeoutSeconds, onStdoutLine, onStderrLine} = opts ?? {};
   if (!util.hasContent(component) || !/^[\w.]+\/[\w.$]+$/.test(component)) {
-    throw new ApkSimArgumentError(
-      `Expected an instrumentation component in package/runner form, got '${String(component)}'`,
-    );
+    throw new ApkSimArgumentError('Expected an instrumentation component in package/runner form');
   }
   if (window !== undefined && typeof window !== 'boolean') {
     throw new ApkSimArgumentError('window must be a boolean');

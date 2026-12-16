@@ -11,7 +11,8 @@ import type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './
 
 /** Default timeout for a short-lived CLI command, in milliseconds. */
 export const DEFAULT_EXEC_TIMEOUT = 120_000;
-const APKSIM_ARGS = ['--no-metrics', 'apksim', '--'];
+const ANDROID_CLI_ARGS = ['--no-metrics'];
+const APKSIM_ARGS = [...ANDROID_CLI_ARGS, 'apksim', '--'];
 
 /** Manage packages and instrumentation for one named Android CLI simulator instance. */
 export class ApkSim implements ApkSimOptions {
@@ -64,20 +65,20 @@ export class ApkSim implements ApkSimOptions {
 
   /** Return the version of the Android CLI that launches the simulator. */
   getCliVersion(): Promise<string> {
-    return runCli(this, '--version', ['--no-metrics', '--version']);
+    return runCli(this, ANDROID_CLI_ARGS, ['--version']);
   }
 
   /** Run a short-lived apksim command with literal arguments, including any required instance flag. */
-  async apksimExec(args: string[]): Promise<string> {
-    if (
-      !Array.isArray(args) ||
-      !util.hasContent(args[0]) ||
-      args.some((arg) => typeof arg !== 'string' || arg.includes('\0'))
-    ) {
-      throw new ApkSimArgumentError('Expected an apksim command and string arguments without null bytes');
+  async apksimExec(args: readonly string[]): Promise<string> {
+    if (!Array.isArray(args) || !util.hasContent(args[0]) || !args[0].trim()) {
+      throw new ApkSimArgumentError('Expected a nonempty apksim command');
     }
-    const command = args[0] === '--instance' && args[2] ? args[2] : args[0];
-    return runCli(this, command, [...APKSIM_ARGS, ...args]);
+    for (const arg of args) {
+      if (typeof arg !== 'string' || arg.includes('\0')) {
+        throw new ApkSimArgumentError('Expected string arguments without null bytes');
+      }
+    }
+    return runCli(this, APKSIM_ARGS, args);
   }
 
   /** Install or update a trusted local APK without clearing existing app data. */
@@ -109,7 +110,7 @@ export class ApkSim implements ApkSimOptions {
 function validateOptions(opts: ApkSimOptions): Required<ApkSimOptions> {
   const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts ?? {};
   if (!util.hasContent(instance) || !/^\w[\w.-]*$/.test(instance)) {
-    throw new ApkSimArgumentError(`Invalid apksim instance name '${String(instance)}'`);
+    throw new ApkSimArgumentError('Invalid apksim instance name');
   }
   if (!util.hasContent(androidCli) || androidCli.includes('\0')) {
     throw new ApkSimArgumentError('androidCli must be a nonempty executable name or path');
