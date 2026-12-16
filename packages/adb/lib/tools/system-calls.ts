@@ -615,7 +615,7 @@ export async function shell(this: ADB, cmd: string | string[], opts?: ShellExecO
   const args = Array.isArray(cmd) ? cmd : [cmd];
   if (explicitQuoteArgs === undefined && typeof cmd === 'string' && SHELL_SYNTAX_PATTERN.test(cmd)) {
     log.warn(
-      `The shell command string '${redactSecrets([cmd])[0]}' contains whitespace or shell syntax and is sent as ONE literal argument, ` +
+      `A shell command string that contains whitespace or shell syntax is sent as ONE literal argument, ` +
         `because arguments are quoted by default. Pass the executable and its arguments as an array, ` +
         `or set 'quoteArgs: false' explicitly if the string is a shell expression`,
     );
@@ -628,8 +628,8 @@ export async function shell(this: ADB, cmd: string | string[], opts?: ShellExecO
       log.info('The device already had root access');
       fullCmd.push(...cmdArr);
     } else {
-      // Quote the original arguments once: `cmdArr` is already quoted and `su` receives the exact argv
-      fullCmd.push('su', 'root', util.quote(args));
+      // `su` execs its argv, so a raw expression needs `sh -c`. Quote the original arguments once
+      fullCmd.push('su', 'root', ...(quoteArgs ? [util.quote(args)] : ['sh', '-c', util.quote(args.join(' '))]));
     }
   } else {
     fullCmd.push(...cmdArr);

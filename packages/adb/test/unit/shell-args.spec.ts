@@ -71,7 +71,7 @@ describe('shell quoteArgs option', () => {
       const adbExec = adb.adbExec as sinon.SinonStub;
       await adb.shell('ls /sdcard');
       assert.equal(warn.callCount, 1);
-      assert.match(String(warn.firstCall.args[0]), /'ls \/sdcard'.*ONE literal argument.*quoteArgs: false/s);
+      assert.match(String(warn.firstCall.args[0]), /ONE literal argument.*quoteArgs: false/s);
       assert.deepEqual(adbExec.firstCall.args[0], ['shell', `'ls /sdcard'`]);
     });
 
@@ -97,9 +97,13 @@ describe('shell quoteArgs option', () => {
       assert.equal(warn.callCount, 0);
     });
 
-    it('redacts lock credentials in the warning', async () => {
+    it('does not log the command in the warning', async () => {
+      await adb.shell('input text SENTINEL_SECRET');
       await adb.shell('locksettings set-pin 123456');
-      assert.ok(!String(warn.firstCall.args[0]).includes('123456'));
+      assert.equal(warn.callCount, 2);
+      for (const call of warn.getCalls()) {
+        assert.ok(!/SENTINEL_SECRET|123456|input text/.test(String(call.args[0])));
+      }
     });
   });
 
@@ -179,6 +183,20 @@ describe('shell quoteArgs option', () => {
     const {stdout} = await exec('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`]);
     assert.deepEqual(stdout.split('\0').slice(0, -1), ['su', 'root', ...args]);
   });
+
+  it(
+    'runs a raw privileged expression through sh -c when adbd is not root',
+    {skip: process.platform === 'win32'},
+    async () => {
+      sandbox.stub(adb, 'isRoot').resolves(false);
+      const adbExec = sandbox.stub(adb, 'adbExec').resolves('');
+      const expr = `printf 'a b' | cat > /dev/null`;
+      await adb.shell([expr], {privileged: true, quoteArgs: false});
+      const command = (adbExec.firstCall.args[0] as string[]).slice(1).join(' ');
+      const {stdout} = await exec('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`]);
+      assert.deepEqual(stdout.split('\0').slice(0, -1), ['su', 'root', 'sh', '-c', expr]);
+    },
+  );
 
   it('quotes privileged arguments once by default', {skip: process.platform === 'win32'}, async () => {
     sandbox.stub(adb, 'isRoot').resolves(false);
