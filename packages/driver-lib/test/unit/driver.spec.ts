@@ -5,6 +5,7 @@ import {ADB} from 'appium-adb';
 import {BaseDriver} from 'appium/driver.js';
 import sinon from 'sinon';
 
+import {MediaStream} from '../../lib/commands/media-stream/stream.js';
 import {AndroidDriver, type AndroidDriverOpts, type W3CAndroidDriverCaps} from '../../lib/driver.js';
 
 describe('ADB server host capabilities', function () {
@@ -142,5 +143,44 @@ describe('AndroidDriver inheritance', function () {
   it('should call the parent implementation in the log overrides', async function () {
     const driver = new AndroidDriver();
     assert.ok((await driver.getLogTypes()).includes('logcat'));
+  });
+});
+
+describe('deleteSession', function () {
+  it('should continue cleanup and preserve the first failure when removing WebSocket handlers fails', async function () {
+    const driver = new AndroidDriver();
+    driver.sessionId = 'test-session';
+    const error = new Error('WebSocket removal failed');
+    driver.server = {
+      getWebSocketHandlers: sinon.stub().resolves({'/session/test-session': {}}),
+      removeWebSocketHandler: sinon.stub().rejects(error),
+    } as unknown as AndroidDriver['server'];
+    const stream = sinon.createStubInstance(MediaStream);
+    stream.stop.rejects(new Error('media stop failed'));
+    driver._mediaStreams = new Map([['stream', stream]]);
+    driver.adb = new ADB();
+    const stopLogcat = sinon.stub(driver.adb, 'stopLogcat').resolves();
+    const warn = sinon.spy(driver.log, 'warn');
+    try {
+      await assert.rejects(driver.deleteSession(), (err) => err === error);
+      sinon.assert.calledOnce(stream.stop);
+      sinon.assert.calledOnce(stopLogcat);
+      sinon.assert.calledWithMatch(warn, /media stop failed/);
+      assert.equal(driver.sessionId, null);
+    } finally {
+      warn.restore();
+    }
+  });
+
+  it('should reset the base session when stopping a media stream fails', async function () {
+    const driver = new AndroidDriver();
+    driver.sessionId = 'test-session';
+    const error = new Error('media stop failed');
+    const stream = sinon.createStubInstance(MediaStream);
+    stream.stop.rejects(error);
+    driver._mediaStreams = new Map([['stream', stream]]);
+
+    await assert.rejects(driver.deleteSession(), (err) => err === error);
+    assert.equal(driver.sessionId, null);
   });
 });

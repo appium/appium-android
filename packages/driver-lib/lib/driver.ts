@@ -406,8 +406,17 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
   }
 
   override async deleteSession(sessionId?: string | null) {
-    await removeAllSessionWebSocketHandlers.bind(this)();
-    await stopAllMediaStreams.bind(this)();
+    // Run each cleanup step in order, even after a failure, and report the first error to the caller.
+    const failures: unknown[] = [];
+    const cleanup = async (step: () => void | Promise<void>) => {
+      try {
+        await step();
+      } catch (err) {
+        failures.push(err);
+      }
+    };
+    await cleanup(() => removeAllSessionWebSocketHandlers.call(this));
+    await cleanup(() => stopAllMediaStreams.call(this));
 
     try {
       this.adb?.logcat?.removeAllListeners();
@@ -416,11 +425,19 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
       this.log.warn(`Cannot stop the logcat process. Original error: ${e instanceof Error ? e.message : String(e)}`);
     }
 
-    if (this._bidiServerLogListener) {
-      this.log.unwrap().off('log', this._bidiServerLogListener);
-    }
+    await cleanup(() => {
+      if (this._bidiServerLogListener) {
+        this.log.unwrap().off('log', this._bidiServerLogListener);
+      }
+    });
+    await cleanup(() => super.deleteSession(sessionId));
 
-    await super.deleteSession(sessionId);
+    if (failures.length) {
+      for (const err of failures.slice(1)) {
+        this.log.warn(`Additional session cleanup failure: ${String(err)}`);
+      }
+      throw failures[0];
+    }
   }
 }
 
