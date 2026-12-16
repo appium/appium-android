@@ -105,6 +105,10 @@ unsuccessfully.
 From the monorepo root, run `npm run build -w @appium/apksim` and
 `npm test -w @appium/apksim`. Unit tests use mocks and a local CLI fixture.
 
+The [functional CI workflow](../../.github/workflows/apksim-functional-test.yml)
+builds the Compose Playground app and its test APK on Linux x64. It checks
+that the real Android CLI installs both APKs and reports the start of a test.
+
 The optional functional test installs an app and its matching instrumentation
 APK. Supply a dedicated instance and a runner that emits the AndroidJUnitRunner
 test-start status. The test leaves the installed packages in that instance.

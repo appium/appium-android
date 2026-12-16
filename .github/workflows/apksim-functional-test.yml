@@ -1,0 +1,50 @@
+name: '@appium/apksim Functional Tests'
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['packages/apksim/**', '.github/workflows/apksim-functional-test.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Run instrumentation on apksim
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/setup-gradle
+      - name: Setup, install and build
+        uses: ./.github/actions/setup-build
+        with:
+          node-version: lts/*
+      - name: Install Android CLI and provision apksim
+        run: |
+          ANDROID_CLI="$RUNNER_TEMP/android"
+          curl -fsSL --retry 3 https://dl.google.com/android/cli/1.1.17205650/linux_x86_64/android -o "$ANDROID_CLI"
+          echo "9f1f16d70fb7b760920750161a51d2b91f82af6493b04b8c06c6cad938d7bd3d  $ANDROID_CLI" | sha256sum --check
+          chmod +x "$ANDROID_CLI"
+          ANDROID_CLI_APKSIM=1 "$ANDROID_CLI" --no-metrics apksim -- version
+      - name: Build signed Compose Playground APKs
+        working-directory: packages/compose-playground
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Run functional test
+        env:
+          ANDROID_CLI: ${{ runner.temp }}/android
+          APKSIM_INSTANCE: appium-ci
+          APKSIM_APP: ${{ github.workspace }}/packages/compose-playground/app/build/outputs/apk/debug/app-debug.apk
+          APKSIM_TEST_APP: ${{ github.workspace }}/packages/compose-playground/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          APKSIM_RUNNER: io.appium.composeplayground.test/androidx.test.runner.AndroidJUnitRunner
+        run: npm run test:e2e --workspace @appium/apksim
