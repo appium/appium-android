@@ -5,7 +5,6 @@ import {after, before, describe, it} from 'node:test';
 import {fs, tempDir} from '@appium/support';
 
 import {ApkSim, ApkSimCommandError} from '../../lib/index.js';
-import {log} from '../../lib/logger.js';
 
 function assertStopped(pid: number) {
   assert.ok(Number.isSafeInteger(pid) && pid > 0);
@@ -94,8 +93,12 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     const stderr: string[] = [];
     const run = await sim.startInstrumentation({
       component: 'org.example/.Fast',
-      onStdoutLine: (line) => stdout.push(line),
-      onStderrLine: (line) => stderr.push(line),
+      onStdoutLine(line) {
+        stdout.push(line);
+      },
+      onStderrLine(line) {
+        stderr.push(line);
+      },
     });
     assert.deepEqual(await run.exited, {code: 0, signal: null});
     assert.deepEqual(stdout, ['INSTRUMENTATION_STATUS_CODE: 1', 'last line']);
@@ -103,7 +106,7 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
   });
 
   it('logs handler errors and keeps delivering lines', async function (t) {
-    const warn = t.mock.method(log, 'warn', () => {});
+    const warn = t.mock.method(sim.log, 'warn', () => {});
     const lines: string[] = [];
     const run = await sim.startInstrumentation({
       component: 'org.example/.Fast',
@@ -114,6 +117,7 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
         }
       },
       async onStderrLine() {
+        await Promise.resolve();
         // A rejected promise can carry a value without a toString method.
         throw Object.create(null);
       },
@@ -150,12 +154,12 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
   });
 
   it('waits for surviving children before returning a successful command result', async function () {
-    const pid = Number(await sim.apksimExec(['orphan']));
+    const pid = Number(await sim.exec(['orphan']));
     assertStopped(pid);
   });
 
   it('stops a short command that exceeds the output limit', async function () {
-    await assert.rejects(sim.apksimExec(['overflow']), {
+    await assert.rejects(sim.exec(['overflow']), {
       name: 'ApkSimCommandError',
       command: 'overflow',
       message: /Output exceeded/,

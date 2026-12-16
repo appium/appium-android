@@ -3,19 +3,14 @@ import path from 'node:path';
 import {fs, util} from '@appium/support';
 
 import {ApkSimArgumentError, ApkSimCommandError, ApkSimOutputError} from '../errors.js';
-import type {ApkSimOptions} from '../types.js';
-import {exec} from './process.js';
+import {type CliContext, exec} from './process.js';
 
 const INSTALL_FAILURE_PREFIXES = ['Failure ', 'Failure\t', 'Failure:', 'Failure['];
 
 /** Return trimmed CLI output or report a command failure with bounded diagnostics. */
-export async function runCli(
-  sim: Required<ApkSimOptions>,
-  prefix: readonly string[],
-  args: readonly string[],
-): Promise<string> {
+export async function runCli(sim: CliContext, prefix: readonly string[], args: readonly string[]): Promise<string> {
   const {command, instance} = describeCommand(args);
-  const result = await exec(sim.androidCli, [...prefix, ...args], {command, timeout: sim.execTimeout});
+  const result = await exec(sim, [...prefix, ...args], command);
   const installFailure =
     command === 'install' && (findInstallFailure(result.stdout) ?? findInstallFailure(result.stderr));
   if (result.code === 0 && !installFailure) {

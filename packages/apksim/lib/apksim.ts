@@ -1,11 +1,11 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import {fs, system, util} from '@appium/support';
+import {fs, logger, system, util} from '@appium/support';
 
 import {ApkSimArgumentError, ApkSimEnvironmentError} from './errors.js';
 import {parsePackageList, resolveApkPath, runCli} from './tools/app-commands.js';
-import {instrumentationArgs} from './tools/instrumentation.js';
+import {buildInstrumentationArgs} from './tools/instrumentation.js';
 import {startProcess} from './tools/process.js';
 import type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
 
@@ -17,6 +17,8 @@ const APKSIM_ARGS = [...ANDROID_CLI_ARGS, 'apksim', '--'];
 /** Manage packages and instrumentation for one named Android CLI simulator instance. */
 export class ApkSim implements ApkSimOptions {
   readonly instance: string;
+  /** @internal */
+  readonly log: ReturnType<typeof logger.getLogger>;
   /** @internal */
   readonly androidCli: string;
   /** @internal */
@@ -48,7 +50,7 @@ export class ApkSim implements ApkSimOptions {
     const sim = new this({instance, androidCli: executable, execTimeout}) as T;
     let help: string;
     try {
-      help = await sim.apksimExec(['help', 'am']);
+      help = await sim.exec(['help', 'am']);
     } catch (cause) {
       throw new ApkSimEnvironmentError(`Cannot check instrumentation support in '${executable}'`, {cause});
     }
@@ -60,7 +62,7 @@ export class ApkSim implements ApkSimOptions {
 
   /** Return the simulator version, including the Android framework version. */
   getVersion(): Promise<string> {
-    return this.apksimExec(['version']);
+    return this.exec(['version']);
   }
 
   /** Return the version of the Android CLI that launches the simulator. */
@@ -69,7 +71,7 @@ export class ApkSim implements ApkSimOptions {
   }
 
   /** Run a short-lived apksim command with literal arguments, including any required instance flag. */
-  async apksimExec(args: readonly string[]): Promise<string> {
+  async exec(args: readonly string[]): Promise<string> {
     if (!Array.isArray(args) || !util.hasContent(args[0]) || !args[0].trim()) {
       throw new ApkSimArgumentError('Expected a nonempty apksim command');
     }
@@ -84,24 +86,25 @@ export class ApkSim implements ApkSimOptions {
   /** Install or update a trusted local APK without clearing existing app data. */
   async install(apkPath: string): Promise<void> {
     const file = await resolveApkPath(apkPath);
-    await this.apksimExec(['install', '--instance', this.instance, file]);
+    await this.exec(['install', '--instance', this.instance, file]);
   }
 
   /** List installed package names for this instance. */
   async listPackages(): Promise<string[]> {
-    const output = await this.apksimExec(['list', '--instance', this.instance, '--json']);
+    const output = await this.exec(['list', '--instance', this.instance, '--json']);
     return parsePackageList(output, this.instance);
   }
 
   /** Start instrumentation. Check the runner's service separately for readiness. */
   async startInstrumentation(opts: InstrumentationOptions): Promise<InstrumentationRun> {
-    const args = instrumentationArgs(this.instance, opts);
-    return startProcess(this.androidCli, 'instrument', [...APKSIM_ARGS, ...args], opts);
+    const args = buildInstrumentationArgs(this.instance, opts);
+    return startProcess(this, 'instrument', [...APKSIM_ARGS, ...args], opts);
   }
 
   /** Initialize an instance with options resolved by {@link ApkSim.create}. */
   protected constructor(opts: Required<ApkSimOptions>) {
     this.instance = opts.instance;
+    this.log = logger.getLogger(`ApkSim@${this.instance}`);
     this.androidCli = opts.androidCli;
     this.execTimeout = opts.execTimeout;
   }

@@ -8,6 +8,12 @@ export interface ApkSimOptions {
   execTimeout?: number;
 }
 
+/**
+ * Line handlers can be async. Errors and rejections are logged without interrupting the run.
+ * Neither output delivery nor process exit waits for handlers to finish.
+ */
+type LineHandler = (line: string) => void | Promise<void>;
+
 /** Runner arguments and line handlers registered before launch. */
 export interface InstrumentationOptions {
   /** Android instrumentation component in package/runner form. */
@@ -19,9 +25,9 @@ export interface InstrumentationOptions {
   /** Maximum runtime in seconds, enforced by apksim. */
   timeoutSeconds?: number;
   /** Receive stdout lines from launch, including output before startInstrumentation resolves. */
-  onStdoutLine?: (line: string) => void;
+  onStdoutLine?: LineHandler;
   /** Receive stderr lines from launch. */
-  onStderrLine?: (line: string) => void;
+  onStderrLine?: LineHandler;
 }
 
 /** Lifecycle of a single instrumentation invocation. */

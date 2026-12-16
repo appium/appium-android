@@ -8,7 +8,6 @@ import {inspect} from 'node:util';
 import {SubProcess} from 'teen_process';
 
 import type {ApkSim as Simulator} from '../../lib/index.js';
-import {log} from '../../lib/logger.js';
 import * as processes from '../../lib/tools/process.js';
 
 const success = {stdout: '', stderr: '', code: 0, signal: null};
@@ -87,14 +86,20 @@ describe('ApkSim on a supported host', function () {
   });
 
   describe('create()', function () {
+    it('keeps loggers separate for different instances', async function () {
+      const first = await ApkSim.create(opts);
+      const second = await ApkSim.create({...opts, instance: 'second'});
+      assert.notEqual(first.log, second.log);
+    });
+
     it('creates subclasses whose command overrides can delegate to super', async function () {
       class RecordingSim extends ApkSim {
         readonly calls: string[][] = [];
 
         /** Record each command before delegating to the base implementation. */
-        override apksimExec(args: string[]) {
+        override exec(args: string[]) {
           this.calls.push(args);
-          return super.apksimExec(args);
+          return super.exec(args);
         }
       }
       const sim = await RecordingSim.create(opts);
@@ -131,10 +136,10 @@ describe('ApkSim on a supported host', function () {
 
     it('checks for instrumentation support with the configured timeout', async function () {
       const sim = await ApkSim.create({...opts, execTimeout: 4567});
-      const [cmd, args, options] = exec.mock.calls[0].arguments;
-      assert.equal(cmd, sim.androidCli);
+      const [context, args] = exec.mock.calls[0].arguments;
+      assert.equal(context, sim);
       assert.deepEqual(args, [...prefix, 'help', 'am']);
-      assert.equal(options.timeout, 4567);
+      assert.equal(context.execTimeout, 4567);
     });
 
     for (const stdout of [
@@ -224,8 +229,8 @@ describe('ApkSim on a supported host', function () {
     const sparseArgs = ['list'];
     sparseArgs.length = 2;
     for (const args of [[], ['   '], sparseArgs, ['install', 'a\0b']]) {
-      it(`apksimExec() rejects ${inspect(args)} before calling the CLI`, async function () {
-        await assert.rejects(sim.apksimExec(args), ApkSimArgumentError);
+      it(`exec() rejects ${inspect(args)} before calling the CLI`, async function () {
+        await assert.rejects(sim.exec(args), ApkSimArgumentError);
         assert.equal(exec.mock.callCount(), 0);
       });
     }
@@ -250,15 +255,15 @@ describe('ApkSim on a supported host', function () {
     ] as const) {
       it(`reports the target of ${args.join(' ')} on failure`, async function () {
         mockResult({code: 2, stderr: 'invalid option'});
-        await assert.rejects(sim.apksimExec(args), {message: `${expected}: invalid option`});
+        await assert.rejects(sim.exec(args), {message: `${expected}: invalid option`});
         assert.deepEqual(exec.mock.calls[0].arguments[1], [...prefix, ...args]);
       });
     }
 
     for (const [name, install] of Object.entries({
       'install()': () => sim.install(import.meta.filename),
-      'raw install': () => sim.apksimExec(['install', 'demo.apk']),
-      'raw install with --instance': () => sim.apksimExec(['--instance', 'demo', 'install', 'demo.apk']),
+      'raw install': () => sim.exec(['install', 'demo.apk']),
+      'raw install with --instance': () => sim.exec(['--instance', 'demo', 'install', 'demo.apk']),
     })) {
       for (const code of [0, 1]) {
         it(`${name} reports the failure from stdout with exit code ${code}`, async function () {
@@ -366,7 +371,7 @@ describe('ApkSim on a supported host', function () {
         const child = Object.assign(new ChildProcess(), {pid: 1234});
         const failure = new Error('startup failed');
         const denied = new Error('permission denied');
-        const warn = t.mock.method(log, 'warn', () => {});
+        const warn = t.mock.method(sim.log, 'warn', () => {});
         const kill = t.mock.method(process, 'kill', () => {
           throw denied;
         });

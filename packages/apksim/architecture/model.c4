@@ -16,10 +16,6 @@ model {
       description 'Public options and the instrumentation lifecycle contract.'
       metadata { paths 'lib/types.ts' }
     }
-    logger = component 'logger.ts' {
-      description 'The shared Appium logger for this package.'
-      metadata { paths 'lib/logger.ts' }
-    }
     index = component 'index.ts' {
       description 'The public entry point.'
       metadata { paths 'lib/index.ts' }
@@ -34,5 +30,4 @@ model {
   appium_apksim.apksim -> appium_apksim.types
   appium_apksim.tools -> appium_apksim.errors
   appium_apksim.tools -> appium_apksim.types
-  appium_apksim.tools -> appium_apksim.logger
 }

@@ -19,6 +19,7 @@
   "files": [
     "lib",
     "build/lib",
+    "docs",
     "CHANGELOG.md"
   ],
   "type": "module",

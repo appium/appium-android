@@ -4,7 +4,7 @@ import {ApkSimArgumentError} from '../errors.js';
 import type {InstrumentationOptions} from '../types.js';
 
 /** Validate the runner options and build literal arguments for am instrument. */
-export function instrumentationArgs(instance: string, opts: InstrumentationOptions): string[] {
+export function buildInstrumentationArgs(instance: string, opts: InstrumentationOptions): string[] {
   const {component, extras = {}, window, timeoutSeconds, onStdoutLine, onStderrLine} = opts ?? {};
   if (!util.hasContent(component) || !/^[\w.]+\/[\w.$]+$/.test(component)) {
     throw new ApkSimArgumentError('Expected an instrumentation component in package/runner form');

@@ -1,14 +1,20 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {timing, util} from '@appium/support';
+import {type logger, timing, util} from '@appium/support';
 import {SubProcess} from 'teen_process';
 
 import {ApkSimCommandError} from '../errors.js';
-import {log} from '../logger.js';
-import type {InstrumentationOptions, InstrumentationRun} from '../types.js';
+import type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from '../types.js';
 
 const STOP_GRACE_MS = 1000;
 const MAX_OUTPUT_BYTES = 8 * util.MiB;
+
+type Log = ReturnType<typeof logger.getLogger>;
+
+/** Resolved CLI options and the logger for one simulator instance. */
+export interface CliContext extends Required<ApkSimOptions> {
+  readonly log: Log;
+}
 
 type LineHandlers = Pick<InstrumentationOptions, 'onStdoutLine' | 'onStderrLine'>;
 type OutputHandler = (stdout: string, stderr: string) => void;
@@ -25,29 +31,29 @@ export interface CommandResult {
 
 /** Start the CLI in its own process group and register listeners before it can emit output. */
 export async function startProcess(
-  executable: string,
+  {androidCli, log}: CliContext,
   command: string,
   args: string[],
   output: OutputHandler | LineHandlers,
 ): Promise<InstrumentationRun> {
   log.debug(`Starting Android CLI command '${command}'`);
-  const proc = new SubProcess(executable, args, {
+  const proc = new SubProcess(androidCli, args, {
     detached: true,
     env: {...process.env, ANDROID_CLI_APKSIM: '1'},
   });
   if (typeof output === 'function') {
     proc.on('output', output);
   } else {
-    attachLineHandlers(proc, output);
+    attachLineHandlers(proc, output, log);
   }
 
   const started = proc.start(0);
   // The launcher can exit and clear proc.proc before start() resolves.
-  const run = watchProcess(proc, command);
+  const run = watchProcess(proc, command, log);
   try {
     await started;
   } catch (cause) {
-    await stopQuietly(run);
+    await stopQuietly(log, run);
     if (cause instanceof ApkSimCommandError) {
       throw cause;
     }
@@ -60,16 +66,13 @@ export async function startProcess(
 }
 
 /** Collect both output streams until the command exits or hits its time or size limit. */
-export async function exec(
-  executable: string,
-  args: string[],
-  {command, timeout}: {command: string; timeout: number},
-): Promise<CommandResult> {
+export async function exec(sim: CliContext, args: string[], command: string): Promise<CommandResult> {
+  const {log, execTimeout: timeout} = sim;
   const aborted = Promise.withResolvers<string>();
   let stdout = '';
   let stderr = '';
   let size = 0;
-  const run = await startProcess(executable, command, args, (out, err) => {
+  const run = await startProcess(sim, command, args, (out, err) => {
     size += Buffer.byteLength(out) + Buffer.byteLength(err);
     if (size > MAX_OUTPUT_BYTES) {
       aborted.resolve(`Output exceeded ${util.toReadableSizeString(MAX_OUTPUT_BYTES)}`);
@@ -81,7 +84,7 @@ export async function exec(
   const timer = setTimeout(() => aborted.resolve(`Timed out after ${timeout} ms`), timeout);
   const result = await Promise.race([aborted.promise, run.exited]).finally(() => clearTimeout(timer));
   if (typeof result === 'string') {
-    await stopQuietly(run);
+    await stopQuietly(log, run);
     return {stdout, stderr, code: null, signal: null, failure: result};
   }
   // The exit handler already reports cleanup failures. Preserve the CLI result.
@@ -89,7 +92,7 @@ export async function exec(
   return {stdout, stderr, ...result};
 }
 
-function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: LineHandlers) {
+function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: LineHandlers, log: Log) {
   for (const [event, listener] of [
     ['line-stdout', onStdoutLine],
     ['line-stderr', onStderrLine],
@@ -108,7 +111,7 @@ function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: Line
   }
 }
 
-function watchProcess(proc: SubProcess, command: string): InstrumentationRun | undefined {
+function watchProcess(proc: SubProcess, command: string, log: Log): InstrumentationRun | undefined {
   const child = proc.proc;
   if (!child?.pid || child.pid <= 1) {
     return;
@@ -128,7 +131,7 @@ function watchProcess(proc: SubProcess, command: string): InstrumentationRun | u
     },
     exited,
     async stop() {
-      await (stopping ??= terminateGroup(pid, command));
+      await (stopping ??= terminateGroup(pid, command, log));
       await exited;
     },
   };
@@ -141,14 +144,14 @@ function watchProcess(proc: SubProcess, command: string): InstrumentationRun | u
     }, STOP_GRACE_MS);
     child.once('close', () => clearTimeout(drainTimer));
     if (!stopping) {
-      await stopQuietly(run);
+      await stopQuietly(log, run);
     }
   });
   return run;
 }
 
 // Internal cleanup must preserve the original failure. Explicit stop() still rejects.
-async function stopQuietly(run?: InstrumentationRun): Promise<void> {
+async function stopQuietly(log: Log, run?: InstrumentationRun): Promise<void> {
   try {
     await run?.stop();
   } catch (err) {
@@ -156,7 +159,9 @@ async function stopQuietly(run?: InstrumentationRun): Promise<void> {
   }
 }
 
-async function terminateGroup(pid: number, command: string): Promise<void> {
+// SubProcess.stop() signals only the launcher and loses its handle on exit.
+// Its VM can outlive it, so retain the group ID and signal the entire group.
+async function terminateGroup(pid: number, command: string, log: Log): Promise<void> {
   // The launcher can exit while the VM ignores SIGTERM. Check the whole group.
   for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
     try {
