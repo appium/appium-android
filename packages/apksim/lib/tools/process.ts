@@ -10,9 +10,8 @@ import type {InstrumentationOptions, InstrumentationRun} from '../types.js';
 const STOP_GRACE_MS = 1000;
 const MAX_OUTPUT_BYTES = 8 * util.MiB;
 
-interface OutputHandlers extends Pick<InstrumentationOptions, 'onStdoutLine' | 'onStderrLine'> {
-  onOutput?: (stdout: string, stderr: string) => void;
-}
+type LineHandlers = Pick<InstrumentationOptions, 'onStdoutLine' | 'onStderrLine'>;
+type OutputHandler = (stdout: string, stderr: string) => void;
 
 /** Output and termination status for a short-lived command. */
 export interface CommandResult {
@@ -29,21 +28,17 @@ export async function startProcess(
   executable: string,
   command: string,
   args: string[],
-  {onOutput, onStdoutLine, onStderrLine}: OutputHandlers,
+  output: OutputHandler | LineHandlers,
 ): Promise<InstrumentationRun> {
   log.debug(`Starting Android CLI command '${command}'`);
   const proc = new SubProcess(executable, args, {
     detached: true,
     env: {...process.env, ANDROID_CLI_APKSIM: '1'},
   });
-  if (onOutput) {
-    proc.on('output', onOutput);
-  }
-  if (onStdoutLine) {
-    proc.on('line-stdout', onStdoutLine);
-  }
-  if (onStderrLine) {
-    proc.on('line-stderr', onStderrLine);
+  if (typeof output === 'function') {
+    proc.on('output', output);
+  } else {
+    attachLineHandlers(proc, output);
   }
 
   const started = proc.start(0);
@@ -74,27 +69,38 @@ export async function exec(
   let stdout = '';
   let stderr = '';
   let size = 0;
-  const run = await startProcess(executable, command, args, {
-    onOutput(out, err) {
-      size += Buffer.byteLength(out) + Buffer.byteLength(err);
-      if (size > MAX_OUTPUT_BYTES) {
-        aborted.resolve(`Output exceeded ${util.toReadableSizeString(MAX_OUTPUT_BYTES)}`);
-        return;
-      }
-      stdout += out;
-      stderr += err;
-    },
+  const run = await startProcess(executable, command, args, (out, err) => {
+    size += Buffer.byteLength(out) + Buffer.byteLength(err);
+    if (size > MAX_OUTPUT_BYTES) {
+      aborted.resolve(`Output exceeded ${util.toReadableSizeString(MAX_OUTPUT_BYTES)}`);
+      return;
+    }
+    stdout += out;
+    stderr += err;
   });
   const timer = setTimeout(() => aborted.resolve(`Timed out after ${timeout} ms`), timeout);
-  try {
-    const result = await Promise.race([aborted.promise, run.exited]);
-    if (typeof result === 'string') {
-      await run.stop();
-      return {stdout, stderr, code: null, signal: null, failure: result};
+  const result = await Promise.race([aborted.promise, run.exited]).finally(() => clearTimeout(timer));
+  await run.stop();
+  return typeof result === 'string'
+    ? {stdout, stderr, code: null, signal: null, failure: result}
+    : {stdout, stderr, ...result};
+}
+
+function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: LineHandlers) {
+  for (const [event, listener] of [
+    ['line-stdout', onStdoutLine],
+    ['line-stderr', onStderrLine],
+  ] as const) {
+    if (!listener) {
+      continue;
     }
-    return {stdout, stderr, ...result};
-  } finally {
-    clearTimeout(timer);
+    proc.on(event, async (line: string) => {
+      try {
+        await listener(line);
+      } catch (err) {
+        log.warn(`Error in ${event} handler: ${String(err)}`);
+      }
+    });
   }
 }
 
@@ -114,20 +120,23 @@ function watchProcess(proc: SubProcess, command: string): InstrumentationRun | u
     await exited;
   }
 
-  child.once('exit', async () => {
+  async function cleanupAfterExit(): Promise<void> {
+    try {
+      await terminateGroup(pid, command);
+    } catch (err) {
+      // A cleanup error must not replace a completed command's result.
+      log.warn(String(err));
+    }
+  }
+
+  child.once('exit', () => {
     // Drain pending output, but don't wait forever for pipes inherited by another group.
     const drainTimer = setTimeout(() => {
       child.stdout?.destroy();
       child.stderr?.destroy();
     }, STOP_GRACE_MS);
-    try {
-      // Clean up any surviving VM immediately, before the group ID can be reused.
-      await stop();
-    } catch (err) {
-      log.warn(String(err));
-    } finally {
-      clearTimeout(drainTimer);
-    }
+    child.once('close', () => clearTimeout(drainTimer));
+    stopping ??= cleanupAfterExit();
   });
   return {process: proc, exited, stop};
 }

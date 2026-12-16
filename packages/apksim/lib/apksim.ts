@@ -29,28 +29,21 @@ export class ApkSim implements ApkSimOptions {
 
   /** Resolve the local Android CLI and verify that this build supports instrumentation. */
   static async create<T extends ApkSim>(this: typeof ApkSim & {prototype: T}, opts: ApkSimOptions): Promise<T> {
-    const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts ?? {};
-    if (!util.hasContent(instance) || !/^\w[\w.-]*$/.test(instance)) {
-      throw new ApkSimArgumentError(`Invalid apksim instance name '${String(instance)}'`);
-    }
-    if (!util.hasContent(androidCli) || androidCli.includes('\0')) {
-      throw new ApkSimArgumentError('androidCli must be a nonempty executable name or path');
-    }
-    if (!Number.isInteger(execTimeout) || execTimeout <= 0 || execTimeout > 2_147_483_647) {
-      throw new ApkSimArgumentError('execTimeout must be a positive 32-bit integer in milliseconds');
-    }
+    const {instance, androidCli, execTimeout} = validateOptions(opts);
     if (!this.isSupportedPlatform()) {
       const hint = system.isWindows()
         ? 'Run Node.js and the Android CLI inside x64 Linux under WSL 2.'
         : 'Use Linux x64 or macOS arm64.';
       throw new ApkSimEnvironmentError(`Unsupported apksim host '${os.platform()}/${os.arch()}'. ${hint}`);
     }
+
     let executable: string;
     try {
       executable = path.resolve(await fs.which(androidCli));
     } catch (cause) {
       throw new ApkSimEnvironmentError(`Could not find the Android CLI executable '${androidCli}'`, {cause});
     }
+
     const sim = new this({instance, androidCli: executable, execTimeout}) as T;
     let help: string;
     try {
@@ -84,7 +77,7 @@ export class ApkSim implements ApkSimOptions {
       throw new ApkSimArgumentError('Expected an apksim command and string arguments without null bytes');
     }
     const command = args[0] === '--instance' && args[2] ? args[2] : args[0];
-    return await runCli(this, command, [...APKSIM_ARGS, ...args]);
+    return runCli(this, command, [...APKSIM_ARGS, ...args]);
   }
 
   /** Install or update a trusted local APK without clearing existing app data. */
@@ -102,7 +95,7 @@ export class ApkSim implements ApkSimOptions {
   /** Start instrumentation. Check the runner's service separately for readiness. */
   async startInstrumentation(opts: InstrumentationOptions): Promise<InstrumentationRun> {
     const args = instrumentationArgs(this.instance, opts);
-    return await startProcess(this.androidCli, 'instrument', [...APKSIM_ARGS, ...args], opts);
+    return startProcess(this.androidCli, 'instrument', [...APKSIM_ARGS, ...args], opts);
   }
 
   /** Initialize an instance with options resolved by {@link ApkSim.create}. */
@@ -111,6 +104,20 @@ export class ApkSim implements ApkSimOptions {
     this.androidCli = opts.androidCli;
     this.execTimeout = opts.execTimeout;
   }
+}
+
+function validateOptions(opts: ApkSimOptions): Required<ApkSimOptions> {
+  const {instance, androidCli = 'android', execTimeout = DEFAULT_EXEC_TIMEOUT} = opts ?? {};
+  if (!util.hasContent(instance) || !/^\w[\w.-]*$/.test(instance)) {
+    throw new ApkSimArgumentError(`Invalid apksim instance name '${String(instance)}'`);
+  }
+  if (!util.hasContent(androidCli) || androidCli.includes('\0')) {
+    throw new ApkSimArgumentError('androidCli must be a nonempty executable name or path');
+  }
+  if (!Number.isInteger(execTimeout) || execTimeout <= 0 || execTimeout > 2_147_483_647) {
+    throw new ApkSimArgumentError('execTimeout must be a positive 32-bit integer in milliseconds');
+  }
+  return {instance, androidCli, execTimeout};
 }
 
 function supportsInstrumentation(help: string): boolean {

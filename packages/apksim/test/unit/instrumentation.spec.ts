@@ -5,6 +5,7 @@ import {after, before, describe, it} from 'node:test';
 import {fs, tempDir} from '@appium/support';
 
 import {ApkSim, ApkSimCommandError} from '../../lib/index.js';
+import {log} from '../../lib/logger.js';
 
 function assertStopped(pid: number) {
   assert.ok(Number.isSafeInteger(pid) && pid > 0);
@@ -95,6 +96,26 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     assert.deepEqual(stderr, ['diagnostic']);
   });
 
+  it('logs handler errors and keeps delivering lines', async function (t) {
+    const warn = t.mock.method(log, 'warn', () => {});
+    const lines: string[] = [];
+    const run = await sim.startInstrumentation({
+      component: 'org.example/.Fast',
+      onStdoutLine(line) {
+        lines.push(line);
+        if (lines.length === 1) {
+          throw new Error('bad stdout line');
+        }
+      },
+      async onStderrLine() {
+        throw new Error('bad stderr line');
+      },
+    });
+    assert.deepEqual(await run.exited, {code: 0, signal: null});
+    assert.deepEqual(lines, ['INSTRUMENTATION_STATUS_CODE: 1', 'last line']);
+    assert.equal(warn.mock.callCount(), 2);
+  });
+
   it('stops a child that ignores SIGTERM after its launcher exits', async function (t) {
     const {run, pid} = await startWithChild('org.example/.Child');
     t.after(() => run.stop());
@@ -119,6 +140,11 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     } finally {
       process.kill(pid, 'SIGTERM');
     }
+  });
+
+  it('waits for surviving children before returning a successful command result', async function () {
+    const pid = Number(await sim.apksimExec(['orphan']));
+    assertStopped(pid);
   });
 
   it('stops a short command that exceeds the output limit', async function () {

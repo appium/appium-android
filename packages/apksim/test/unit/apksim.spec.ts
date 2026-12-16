@@ -265,15 +265,16 @@ describe('ApkSim on a supported host', function () {
       await sim.install(import.meta.filename);
     });
 
-    for (const reason of [
-      'Failure',
-      'Failure: invalid APK',
-      'Failure [INSTALL_FAILED_INVALID_APK]',
-      'Failure\t[INSTALL_FAILED_INVALID_APK]',
-      'Failure[INSTALL_FAILED_INVALID_APK]',
-    ]) {
-      it(`reports the install failure ${inspect(reason)}`, async function () {
-        mockResult({stdout: `Loading\r\n  ${reason}\r\nDone`});
+    for (const [stream, reason] of [
+      ['stdout', 'Failure'],
+      ['stdout', 'Failure: invalid APK'],
+      ['stdout', 'Failure [INSTALL_FAILED_INVALID_APK]'],
+      ['stdout', 'Failure\t[INSTALL_FAILED_INVALID_APK]'],
+      ['stdout', 'Failure[INSTALL_FAILED_INVALID_APK]'],
+      ['stderr', 'Failure [INSTALL_FAILED_INVALID_APK]'],
+    ] as const) {
+      it(`reports ${inspect(reason)} on ${stream} during install`, async function () {
+        mockResult({[stream]: `Loading\r\n  ${reason}\r\nDone`});
         await assert.rejects(sim.install(import.meta.filename), (err) => {
           assert.ok(err instanceof ApkSimCommandError);
           assert.ok(err.message.endsWith(reason));
@@ -313,7 +314,7 @@ describe('ApkSim on a supported host', function () {
       assert.deepEqual(exec.mock.calls[0].arguments[1], [...prefix, 'list', '--instance', opts.instance, '--json']);
     });
 
-    for (const stdout of ['[{}]', '[{"packageName":""}]', '{}']) {
+    for (const stdout of ['[{}]', '[{"packageName":""}]', '[{"packageName":" "}]', '[null]', '{}']) {
       it(`listPackages() rejects ${inspect(stdout)}`, async function () {
         mockResult({stdout});
         await assert.rejects(sim.listPackages(), ApkSimOutputError);

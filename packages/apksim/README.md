@@ -58,7 +58,8 @@ passes the arguments after `apksim --` literally, including any instance flags.
 
 Short commands, including the initial check, default to a 120,000 ms timeout
 and an 8 MiB limit across both output streams. Increase `execTimeout` for a
-slow first download. Cleanup can extend the time before the command rejects.
+slow first download. Short commands wait for process group cleanup before
+returning, which can extend the total time beyond the configured timeout.
 
 ### Instrumentation
 
@@ -66,8 +67,10 @@ slow first download. Cleanup can extend the time before the command rejects.
   readiness endpoint before sending requests. Inspect test output separately
   from the CLI exit code.
 - Supply `onStdoutLine` and `onStderrLine` at startup to receive the first lines.
-  Handle errors inside these callbacks. Instrumentation streams output without
-  a size limit, so runners should emit newline-terminated lines.
+  If a callback throws or rejects, the wrapper logs a warning and continues
+  delivering lines. It does not wait for async callbacks to finish.
+  Instrumentation streams output without a size limit, so runners should emit
+  newline-terminated lines.
 - Use `run.process` for observation and `run.stop()` for cleanup. Repeated stops
   are safe. The wrapper stops the entire group even if the launcher exits
   first. If Node itself crashes or is killed, the group can survive.
@@ -87,9 +90,10 @@ Import `ApkSimError` from `@appium/apksim` to catch wrapper failures with
 Wrapped errors retain the original exception in `cause`. For failed commands,
 `cause` includes up to 4,096 characters from each output stream.
 `ApkSimCommandError` exposes `command` and, when available, `exitCode`.
-An install can report failure even with exit code zero. Once instrumentation
-has started, `run.exited` resolves with the exit code and signal after the
-output streams close, including when the runner exits unsuccessfully.
+An install can report failure on stdout or stderr even with exit code zero.
+Once instrumentation has started, `run.exited` resolves with the exit code
+and signal after the output streams close, including when the runner exits
+unsuccessfully.
 
 ## Tests
 

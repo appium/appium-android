@@ -5,6 +5,7 @@ import {spawn} from 'node:child_process';
 const args = process.argv.slice(2);
 const command = args[3]; // Follows --no-metrics apksim --
 const component = args.at(-1);
+const leaveChild = command === 'orphan' || component === 'org.example/.Orphan';
 if (process.env.ANDROID_CLI_APKSIM !== '1') {
   process.exit(2);
 }
@@ -22,9 +23,9 @@ if (command === 'help') {
   const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 8000)'], {detached: true, stdio: 'inherit'});
   process.stdout.write(String(child.pid) + '\n');
   child.unref();
-} else if (command === 'list' || component === 'org.example/.Child' || component === 'org.example/.Orphan') {
+} else if (leaveChild || command === 'list' || component === 'org.example/.Child') {
   const vm = spawn(process.execPath, [import.meta.filename, 'vm'], {stdio: ['ignore', 'pipe', 'ignore']});
-  if (component === 'org.example/.Orphan') {
+  if (leaveChild) {
     vm.stdout.once('data', (pid) => {
       process.stdout.write(pid);
       vm.stdout.destroy();

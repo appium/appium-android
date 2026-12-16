@@ -11,7 +11,8 @@ const INSTALL_FAILURE_PREFIXES = ['Failure ', 'Failure\t', 'Failure:', 'Failure[
 /** Return trimmed CLI output or report a command failure with bounded diagnostics. */
 export async function runCli(sim: Required<ApkSimOptions>, command: string, args: string[]): Promise<string> {
   const result = await exec(sim.androidCli, args, {command, timeout: sim.execTimeout});
-  const installFailure = command === 'install' && findInstallFailure(result.stdout);
+  const installFailure =
+    command === 'install' && (findInstallFailure(result.stdout) ?? findInstallFailure(result.stderr));
   if (result.code === 0 && !installFailure) {
     return result.stdout.trim();
   }
@@ -52,13 +53,19 @@ export function parsePackageList(output: string, instance: string): string[] {
   } catch (cause) {
     throw new ApkSimOutputError(message, {cause});
   }
-  if (!Array.isArray(packages) || !packages.every((pkg) => util.hasContent(pkg?.packageName))) {
+  if (!Array.isArray(packages)) {
     throw new ApkSimOutputError(message);
   }
-  return packages.map(({packageName}) => packageName);
+  return packages.map((pkg) => {
+    const name = pkg?.packageName;
+    if (!util.hasContent(name) || name !== name.trim()) {
+      throw new ApkSimOutputError(message);
+    }
+    return name;
+  });
 }
 
-// The CLI can report a failure on stdout even when install exits successfully.
+// The CLI can print a failure even when install exits with code zero.
 function findInstallFailure(output: string): string | undefined {
   for (const line of output.split('\n')) {
     const message = line.trim();
