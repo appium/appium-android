@@ -14,6 +14,7 @@ export interface ApkSimOptions {
  */
 type LineHandler = (line: string) => void | Promise<void>;
 
+/** Shared options for launching apps and instrumentation. */
 export interface LaunchOptions {
   /** Trusted environment overrides scoped to this child process. */
   env?: Record<string, string>;

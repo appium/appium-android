@@ -98,13 +98,13 @@ export class ApkSim implements ApkSimOptions {
   /** Start a local APK or installed package. The caller checks app readiness. */
   async startApp(opts: StartAppOptions): Promise<ApkSimRun> {
     const args = await buildAppArgs(this.instance, opts);
-    return startProcess(this, 'run', [...APKSIM_ARGS, ...args], opts);
+    return startProcess(this, 'run', [...APKSIM_ARGS, ...args], {env: opts.env, lines: opts});
   }
 
   /** Start instrumentation. Check the runner's service separately for readiness. */
   async startInstrumentation(opts: InstrumentationOptions): Promise<InstrumentationRun> {
     const args = buildInstrumentationArgs(this.instance, opts);
-    return startProcess(this, 'instrument', [...APKSIM_ARGS, ...args], opts);
+    return startProcess(this, 'instrument', [...APKSIM_ARGS, ...args], {env: opts.env, lines: opts});
   }
 
   /** Initialize an instance with options resolved by {@link ApkSim.create}. */

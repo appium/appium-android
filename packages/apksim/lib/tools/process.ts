@@ -16,7 +16,12 @@ export interface CliContext extends Required<ApkSimOptions> {
   readonly log: Log;
 }
 
-type OutputHandler = (stdout: string, stderr: string) => void;
+type LineHandlers = Pick<LaunchOptions, 'onStdoutLine' | 'onStderrLine'>;
+interface ProcessOptions {
+  env?: LaunchOptions['env'];
+  lines?: LineHandlers;
+  output?: (stdout: string, stderr: string) => void;
+}
 
 /** Output and termination status for a short-lived command. */
 export interface CommandResult {
@@ -33,18 +38,18 @@ export async function startProcess(
   {androidCli, log}: CliContext,
   command: string,
   args: string[],
-  output: OutputHandler | LaunchOptions,
+  {env, lines, output}: ProcessOptions,
 ): Promise<ApkSimRun> {
   log.debug(`Starting Android CLI command '${command}'`);
-  const env = typeof output === 'function' ? undefined : output.env;
   const proc = new SubProcess(androidCli, args, {
     detached: true,
     env: {...process.env, ...env, ANDROID_CLI_APKSIM: '1'},
   });
-  if (typeof output === 'function') {
+  if (output) {
     proc.on('output', output);
-  } else {
-    attachLineHandlers(proc, output, log);
+  }
+  if (lines) {
+    attachLineHandlers(proc, lines, log);
   }
 
   const started = proc.start(0);
@@ -72,14 +77,16 @@ export async function exec(sim: CliContext, args: string[], command: string): Pr
   let stdout = '';
   let stderr = '';
   let size = 0;
-  const run = await startProcess(sim, command, args, (out, err) => {
-    size += Buffer.byteLength(out) + Buffer.byteLength(err);
-    if (size > MAX_OUTPUT_BYTES) {
-      aborted.resolve(`Output exceeded ${util.toReadableSizeString(MAX_OUTPUT_BYTES)}`);
-      return;
-    }
-    stdout += out;
-    stderr += err;
+  const run = await startProcess(sim, command, args, {
+    output(out, err) {
+      size += Buffer.byteLength(out) + Buffer.byteLength(err);
+      if (size > MAX_OUTPUT_BYTES) {
+        aborted.resolve(`Output exceeded ${util.toReadableSizeString(MAX_OUTPUT_BYTES)}`);
+        return;
+      }
+      stdout += out;
+      stderr += err;
+    },
   });
   const timer = setTimeout(() => aborted.resolve(`Timed out after ${timeout} ms`), timeout);
   const result = await Promise.race([aborted.promise, run.exited]).finally(() => clearTimeout(timer));
@@ -92,7 +99,7 @@ export async function exec(sim: CliContext, args: string[], command: string): Pr
   return {stdout, stderr, ...result};
 }
 
-function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: LaunchOptions, log: Log) {
+function attachLineHandlers(proc: SubProcess, {onStdoutLine, onStderrLine}: LineHandlers, log: Log) {
   for (const [event, listener] of [
     ['line-stdout', onStdoutLine],
     ['line-stderr', onStderrLine],

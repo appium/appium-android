@@ -1,4 +1,4 @@
-# Commands and instrumentation
+# Commands and process management
 
 Use `ApkSim.isSupportedPlatform()` for a synchronous host check. Each `create()`
 resolves the CLI and checks whether `help am` advertises instrumentation.
@@ -21,27 +21,34 @@ activity and `profile` to select a simulator profile. The CLI keeps app data.
 The promise resolves when the launcher starts. Check app readiness separately
 and call `await run.stop()` in a finally block.
 
-## App and instrumentation processes
+Android CLI 1.1.17205650 on Linux x64 accepted `--timeout 8` with both
+`apksim -- <apk>` and `apksim -- run <package>`. With `timeoutSeconds: 8`,
+the test activity opened in both cases and `await run.exited` reported
+exit code 124 when the CLI timeout expired. Allow extra time for startup.
+
+## Instrumentation
+
+Use `startInstrumentation()` with a runner component. If the runner exposes a
+server, check its readiness endpoint before sending requests. Inspect test
+output separately from the CLI exit code.
+
+## Process management
 
 Both launch methods accept `timeoutSeconds` and a trusted `env` map of child
 environment overrides. The wrapper always sets `ANDROID_CLI_APKSIM=1`.
 Do not pass untrusted environment variables or profile paths to the CLI.
 
-- Runs start headless unless `window: true` is set. Check the server's
-  readiness endpoint before sending requests. Inspect test output separately
-  from the CLI exit code.
+- Both methods run headless by default. Use `window: true` to show a window.
 - Supply `onStdoutLine` and `onStderrLine` at startup to receive the first lines.
   If a callback throws or rejects, the wrapper logs a warning and continues
   delivering lines. It does not wait for async callbacks to finish.
-  Instrumentation streams output without a size limit, so runners should emit
-  newline-terminated lines.
+  Both methods stream output without a size limit. Emit newline-terminated lines.
 - `run.process` exposes only the launcher's original `pid` and live `isRunning`
   status. Use `run.stop()` for cleanup. Repeated stops
   share one cleanup attempt. The wrapper uses `teen_process.SubProcess`
   to launch the CLI and stream output. Its `stop()` signals only the launcher,
   so `run.stop()` signals the whole process group. If the launcher exits first,
-  cleanup starts
-  automatically. A failure to signal the group is logged and remains available
+  cleanup starts automatically. A failure to signal the group is logged and remains available
   to callers awaiting `run.stop()`. If Node itself crashes or is killed, the
   group can survive.
 

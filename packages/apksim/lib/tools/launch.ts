@@ -14,7 +14,7 @@ export function buildInstrumentationArgs(instance: string, opts: Instrumentation
     throw new ApkSimArgumentError('extras must be an object containing string values');
   }
   const args = ['am', '--instance', instance, 'instrument', '-w', '-r'];
-  appendLaunchOptions(args, opts, 'instrument');
+  args.push(...launchFlags(opts));
   for (const [key, value] of Object.entries(extras)) {
     if (!util.hasContent(key) || key.includes('\0') || typeof value !== 'string' || value.includes('\0')) {
       throw new ApkSimArgumentError('Expected a nonempty extra key and a string value without null bytes');
@@ -52,11 +52,14 @@ export async function buildAppArgs(instance: string, opts: StartAppOptions): Pro
     }
     args.push('--profile', profile);
   }
-  appendLaunchOptions(args, opts, 'app');
-  return args;
+  if (!opts.window) {
+    args.push('--headless');
+  }
+  return [...args, ...launchFlags(opts)];
 }
 
-function appendLaunchOptions(args: string[], opts: LaunchOptions, mode: 'app' | 'instrument') {
+function launchFlags(opts: LaunchOptions): string[] {
+  const args: string[] = [];
   const {window, timeoutSeconds, onStdoutLine, onStderrLine, env} = opts;
   if (window !== undefined && typeof window !== 'boolean') {
     throw new ApkSimArgumentError('window must be a boolean');
@@ -64,25 +67,28 @@ function appendLaunchOptions(args: string[], opts: LaunchOptions, mode: 'app' | 
   if ([onStdoutLine, onStderrLine].some((listener) => listener !== undefined && typeof listener !== 'function')) {
     throw new ApkSimArgumentError('Output listeners must be functions');
   }
-  if (
-    env !== undefined &&
-    (!util.isPlainObject(env) ||
-      Object.entries(env).some(
-        ([key, value]) =>
-          !key || key.includes('=') || key.includes('\0') || typeof value !== 'string' || value.includes('\0'),
-      ))
-  ) {
-    throw new ApkSimArgumentError('Expected environment variable names and string values without null bytes');
+  if (env !== undefined) {
+    validateEnvironment(env);
   }
   if (window) {
     args.push('--window');
-  } else if (mode === 'app') {
-    args.push('--headless');
   }
   if (timeoutSeconds !== undefined) {
     if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds <= 0) {
       throw new ApkSimArgumentError('timeoutSeconds must be a positive integer');
     }
     args.push('--timeout', String(timeoutSeconds));
+  }
+  return args;
+}
+
+function validateEnvironment(env: Record<string, string>) {
+  if (!util.isPlainObject(env)) {
+    throw new ApkSimArgumentError('Expected an environment object');
+  }
+  for (const [key, value] of Object.entries(env)) {
+    if (!key || key.includes('=') || key.includes('\0') || typeof value !== 'string' || value.includes('\0')) {
+      throw new ApkSimArgumentError('Expected valid environment variable names and string values without null bytes');
+    }
   }
 }
