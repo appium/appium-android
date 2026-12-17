@@ -11,7 +11,7 @@ function assertStopped(pid: number) {
   assert.throws(() => process.kill(pid, 0), {code: 'ESRCH'});
 }
 
-describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
+describe('simulator processes', {skip: !ApkSim.isSupportedPlatform()}, function () {
   let dir: string;
   let sim: ApkSim;
 
@@ -37,6 +37,53 @@ describe('instrumentation', {skip: !ApkSim.isSupportedPlatform()}, function () {
     if (dir) {
       await fs.rimraf(dir);
     }
+  });
+
+  for (const target of ['APK', 'package']) {
+    it(`launches a headless ${target} and stops it`, async function (t) {
+      const app = path.join(dir, 'demo app.apk');
+      await fs.writeFile(app, '');
+      const output = Promise.withResolvers<string>();
+      const run = await sim.startApp({
+        ...(target === 'APK' ? {app} : {appPackage: 'org.example'}),
+        appActivity: '.Main$Nested',
+        profile: 'tablet',
+        timeoutSeconds: 30,
+        onStdoutLine: output.resolve,
+      });
+      t.after(() => run.stop());
+      assert.deepEqual(JSON.parse(await output.promise), [
+        '--no-metrics',
+        'apksim',
+        '--',
+        ...(target === 'APK' ? [app] : ['run', 'org.example']),
+        '--instance',
+        'demo',
+        '--activity',
+        '.Main$Nested',
+        '--profile',
+        'tablet',
+        '--headless',
+        '--timeout',
+        '30',
+      ]);
+      await run.stop();
+      assert.equal(run.process.isRunning, false);
+    });
+  }
+
+  it('scopes environment overrides to the launched process', async function (t) {
+    const output = Promise.withResolvers<string>();
+    const original = process.env.APKSIM_FIXTURE_VALUE;
+    const run = await sim.startApp({
+      appPackage: 'org.example.env',
+      window: true,
+      env: {APKSIM_FIXTURE_VALUE: 'child', ANDROID_CLI_APKSIM: '0'},
+      onStdoutLine: output.resolve,
+    });
+    t.after(() => run.stop());
+    assert.equal(await output.promise, 'child --window');
+    assert.equal(process.env.APKSIM_FIXTURE_VALUE, original);
   });
 
   it('passes arguments literally, including spaces, and stops only its own invocation', async function (t) {

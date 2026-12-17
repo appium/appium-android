@@ -9,11 +9,11 @@ model {
       metadata { paths 'lib/errors.ts' }
     }
     tools = component 'tools' {
-      description 'Commands for the Android CLI, package management and instrumentation processes.'
+      description 'Commands for the Android CLI, package management, app launches and instrumentation processes.'
       metadata { paths 'lib/tools/**' }
     }
     types = component 'types.ts' {
-      description 'Public options and the instrumentation lifecycle contract.'
+      description 'Public options and the app and instrumentation lifecycle contract.'
       metadata { paths 'lib/types.ts' }
     }
     index = component 'index.ts' {

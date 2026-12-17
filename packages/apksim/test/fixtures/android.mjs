@@ -14,6 +14,8 @@ function main() {
   }
   if (command === 'help') {
     process.stdout.write('am [--instance X] instrument [-w]\n');
+  } else if (command === 'run' && args[4] === 'org.example.env') {
+    process.stdout.write(process.env.APKSIM_FIXTURE_VALUE + ' ' + args.at(-1) + '\n');
   } else if (command === 'overflow') {
     const line = 'x'.repeat(1023) + '\n';
     process.stdout.write(line.repeat(8193)); // One KiB over the 8 MiB limit.

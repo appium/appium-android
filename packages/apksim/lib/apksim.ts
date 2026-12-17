@@ -5,16 +5,16 @@ import {fs, logger, system, util} from '@appium/support';
 
 import {ApkSimArgumentError, ApkSimEnvironmentError} from './errors.js';
 import {parsePackageList, resolveApkPath, runCli} from './tools/app-commands.js';
-import {buildInstrumentationArgs} from './tools/instrumentation.js';
+import {buildAppArgs, buildInstrumentationArgs} from './tools/launch.js';
 import {startProcess} from './tools/process.js';
-import type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
+import type {ApkSimOptions, ApkSimRun, StartAppOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
 
 /** Default timeout for a short-lived CLI command, in milliseconds. */
 export const DEFAULT_EXEC_TIMEOUT = 120_000;
 const ANDROID_CLI_ARGS = ['--no-metrics'];
 const APKSIM_ARGS = [...ANDROID_CLI_ARGS, 'apksim', '--'];
 
-/** Manage packages and instrumentation for one named Android CLI simulator instance. */
+/** Manage packages, apps and instrumentation for one named Android CLI simulator instance. */
 export class ApkSim implements ApkSimOptions {
   readonly instance: string;
   /** @internal */
@@ -93,6 +93,12 @@ export class ApkSim implements ApkSimOptions {
   async listPackages(): Promise<string[]> {
     const output = await this.exec(['list', '--instance', this.instance, '--json']);
     return parsePackageList(output, this.instance);
+  }
+
+  /** Start a local APK or installed package. The caller checks app readiness. */
+  async startApp(opts: StartAppOptions): Promise<ApkSimRun> {
+    const args = await buildAppArgs(this.instance, opts);
+    return startProcess(this, 'run', [...APKSIM_ARGS, ...args], opts);
   }
 
   /** Start instrumentation. Check the runner's service separately for readiness. */

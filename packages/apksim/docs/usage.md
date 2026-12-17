@@ -12,7 +12,20 @@ and an 8 MiB limit across both output streams. Increase `execTimeout` for a
 slow first download. Short commands wait for process group cleanup before
 returning, which can extend the total time beyond the configured timeout.
 
-## Instrumentation
+## App launches
+
+Use `await sim.startApp({app: '/fixtures/demo.apk'})` to install and launch
+a local APK, or `await sim.startApp({appPackage: 'org.example'})` to run an
+installed package. Supply exactly one target. Set `appActivity` to select an
+activity and `profile` to select a simulator profile. The CLI keeps app data.
+The promise resolves when the launcher starts. Check app readiness separately
+and call `await run.stop()` in a finally block.
+
+## App and instrumentation processes
+
+Both launch methods accept `timeoutSeconds` and a trusted `env` map of child
+environment overrides. The wrapper always sets `ANDROID_CLI_APKSIM=1`.
+Do not pass untrusted environment variables or profile paths to the CLI.
 
 - Runs start headless unless `window: true` is set. Check the server's
   readiness endpoint before sending requests. Inspect test output separately

@@ -1,7 +1,7 @@
 # @appium/apksim
 
 Run the experimental Google Android CLI APK simulator from Node.js. Each
-`ApkSim` object selects a named local instance for package management and
+`ApkSim` object selects a named local instance for package management, app launches and
 instrumentation. The caller owns the test APK, its signing configuration and
 any protocol spoken by the running instrumentation.
 
@@ -36,6 +36,13 @@ await sim.install('/fixtures/app-debug.apk');
 await sim.install('/fixtures/app-debug-androidTest.apk');
 console.log(await sim.listPackages());
 
+const app = await sim.startApp({appPackage: 'org.example', appActivity: '.MainActivity'});
+try {
+  // Wait for the app to become ready, then interact with it.
+} finally {
+  await app.stop();
+}
+
 const run = await sim.startInstrumentation({
   component: 'org.example.test/androidx.test.runner.AndroidJUnitRunner',
   extras: {disableAnalytics: 'true'},
@@ -51,7 +58,7 @@ try {
 }
 ```
 
-See [commands and instrumentation](docs/usage.md) for timeouts, callbacks,
+See [commands and process management](docs/usage.md) for timeouts, callbacks,
 process cleanup, [errors](docs/usage.md#errors) and [running tests](docs/usage.md#tests).
 
 ## License

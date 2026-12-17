@@ -354,6 +354,26 @@ describe('ApkSim on a supported host', function () {
 
     const component = 'org.demo/.Test';
 
+    for (const options of [
+      undefined,
+      {},
+      {app: process.execPath, appPackage: 'demo'},
+      {app: missingCli},
+      {appPackage: '--help'},
+      {appPackage: 'demo', appActivity: 'demo/.Main'},
+      {appPackage: 'demo', profile: '--fresh'},
+      {appPackage: 'demo', env: {'bad=key': 'value'}},
+      {appPackage: 'demo', env: {key: 123}},
+      {appPackage: 'demo', timeoutSeconds: -1},
+      {appPackage: 'demo', onStdoutLine: true},
+    ]) {
+      it(`startApp() rejects ${inspect(options)} before spawning`, async function (t) {
+        const start = t.mock.method(SubProcess.prototype, 'start', async () => {});
+        await assert.rejects(sim.startApp(options as never), ApkSimArgumentError);
+        assert.equal(start.mock.callCount(), 0);
+      });
+    }
+
     it('wraps errors starting an instrumentation process', async function (t) {
       const cause = new Error('spawn failed');
       t.mock.method(SubProcess.prototype, 'start', async () => {

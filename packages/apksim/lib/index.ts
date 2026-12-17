@@ -6,4 +6,4 @@ export {
   ApkSimError,
   ApkSimOutputError,
 } from './errors.js';
-export type {ApkSimOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
+export type {ApkSimOptions, ApkSimRun, StartAppOptions, InstrumentationOptions, InstrumentationRun} from './types.js';
