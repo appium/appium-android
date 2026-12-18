@@ -13,6 +13,7 @@ export function buildInstrumentationArgs(instance: string, opts: Instrumentation
   if (!util.isPlainObject(extras)) {
     throw new ApkSimArgumentError('extras must be an object containing string values');
   }
+  validateLaunchOptions(opts);
   const args = ['am', '--instance', instance, 'instrument', '-w', '-r'];
   args.push(...launchFlags(opts));
   for (const [key, value] of Object.entries(extras)) {
@@ -30,16 +31,8 @@ export async function buildAppArgs(instance: string, opts: StartAppOptions): Pro
   if ((app === undefined) === (appPackage === undefined)) {
     throw new ApkSimArgumentError('Specify exactly one of app or appPackage');
   }
-  const args: string[] = [];
-  if (app !== undefined) {
-    args.push(await resolveApkPath(app));
-  } else {
-    if (!util.hasContent(appPackage) || !/^\w+(?:\.\w+)*$/.test(appPackage)) {
-      throw new ApkSimArgumentError('Invalid appPackage');
-    }
-    args.push('run', appPackage);
-  }
-  args.push('--instance', instance);
+  validateLaunchOptions(opts);
+  const args = ['--instance', instance];
   if (appActivity !== undefined) {
     if (!util.hasContent(appActivity) || !/^\.?[\w$]+(?:\.[\w$]+)*$/.test(appActivity)) {
       throw new ApkSimArgumentError('Invalid appActivity');
@@ -55,11 +48,17 @@ export async function buildAppArgs(instance: string, opts: StartAppOptions): Pro
   if (!opts.window) {
     args.push('--headless');
   }
-  return [...args, ...launchFlags(opts)];
+  args.push(...launchFlags(opts));
+  if (app !== undefined) {
+    return [await resolveApkPath(app), ...args];
+  }
+  if (!util.hasContent(appPackage) || !/^\w+(?:\.\w+)*$/.test(appPackage)) {
+    throw new ApkSimArgumentError('Invalid appPackage');
+  }
+  return ['run', appPackage, ...args];
 }
 
-function launchFlags(opts: LaunchOptions): string[] {
-  const args: string[] = [];
+function validateLaunchOptions(opts: LaunchOptions): void {
   const {window, timeoutSeconds, onStdoutLine, onStderrLine, env} = opts;
   if (window !== undefined && typeof window !== 'boolean') {
     throw new ApkSimArgumentError('window must be a boolean');
@@ -70,13 +69,17 @@ function launchFlags(opts: LaunchOptions): string[] {
   if (env !== undefined) {
     validateEnvironment(env);
   }
+  if (timeoutSeconds !== undefined && (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds <= 0)) {
+    throw new ApkSimArgumentError('timeoutSeconds must be a positive integer');
+  }
+}
+
+function launchFlags({window, timeoutSeconds}: LaunchOptions): string[] {
+  const args: string[] = [];
   if (window) {
     args.push('--window');
   }
   if (timeoutSeconds !== undefined) {
-    if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds <= 0) {
-      throw new ApkSimArgumentError('timeoutSeconds must be a positive integer');
-    }
     args.push('--timeout', String(timeoutSeconds));
   }
   return args;

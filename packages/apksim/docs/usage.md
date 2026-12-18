@@ -36,12 +36,25 @@ output separately from the CLI exit code.
 
 Both launch methods accept `timeoutSeconds` and a trusted `env` map of child
 environment overrides. The wrapper always sets `ANDROID_CLI_APKSIM=1`.
-Do not pass untrusted environment variables or profile paths to the CLI.
+Never build `env` from client input, including Appium capabilities.
+Variables such as `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `PATH`, `NODE_OPTIONS`
+and `JAVA_TOOL_OPTIONS` can allow arbitrary code execution as the user running
+the CLI. Use only trusted profile paths.
 
-- Both methods run headless by default. Use `window: true` to show a window.
+- `startApp()` resolves when the CLI process starts. Monitor `run.exited`
+  immediately for early failures, including unsupported commands or flags.
+  `ApkSim.create()` checks instrumentation support only. Check app readiness
+  separately before interacting with it.
+- Both methods run headless by default. Set `window: true` to pass `--window`.
+  For APK and installed package launches, only the argument construction has
+  been tested for windowed mode. The CLI 1.1.17205650 timeout check above
+  did not verify `--window`.
 - Supply `onStdoutLine` and `onStderrLine` at startup to receive the first lines.
   If a callback throws or rejects, the wrapper logs a warning and continues
   delivering lines. It does not wait for async callbacks to finish.
+  Calls can overlap and finish out of order. During long runs, slow handlers
+  can accumulate unlimited pending promises. Keep handlers fast or use a
+  bounded queue for slower work.
   Both methods stream output without a size limit. Emit newline-terminated lines.
 - `run.process` exposes only the launcher's original `pid` and live `isRunning`
   status. Use `run.stop()` for cleanup. Repeated stops

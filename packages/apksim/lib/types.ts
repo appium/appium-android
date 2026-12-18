@@ -16,7 +16,11 @@ type LineHandler = (line: string) => void | Promise<void>;
 
 /** Shared options for launching apps and instrumentation. */
 export interface LaunchOptions {
-  /** Trusted environment overrides scoped to this child process. */
+  /**
+   * Child process overrides. Never derive these from client input. Variables such as
+   * LD_PRELOAD, DYLD_INSERT_LIBRARIES, PATH, NODE_OPTIONS and JAVA_TOOL_OPTIONS
+   * can execute arbitrary code as the user running the CLI.
+   */
   env?: Record<string, string>;
   /** Show the app window. Defaults to headless. */
   window?: boolean;
@@ -34,7 +38,18 @@ export type StartAppOptions = LaunchOptions & {
   appActivity?: string;
   /** Simulator display profile name or trusted profile file. */
   profile?: string;
-} & ({app: string; appPackage?: never} | {appPackage: string; app?: never});
+} & (
+    | {
+        /** Trusted local APK to install and launch. */
+        app: string;
+        appPackage?: never;
+      }
+    | {
+        /** Already installed package to launch with `run`. */
+        appPackage: string;
+        app?: never;
+      }
+  );
 
 /** Runner arguments and line handlers registered before launch. */
 export interface InstrumentationOptions extends LaunchOptions {

@@ -72,19 +72,43 @@ describe('simulator processes', {skip: !ApkSim.isSupportedPlatform()}, function 
     });
   }
 
-  it('scopes environment overrides to the launched process', async function (t) {
+  it('launches a windowed app without --headless', async function (t) {
     const output = Promise.withResolvers<string>();
-    const original = process.env.APKSIM_FIXTURE_VALUE;
     const run = await sim.startApp({
-      appPackage: 'org.example.env',
+      appPackage: 'org.example',
       window: true,
-      env: {APKSIM_FIXTURE_VALUE: 'child', ANDROID_CLI_APKSIM: '0'},
       onStdoutLine: output.resolve,
     });
     t.after(() => run.stop());
-    assert.equal(await output.promise, 'child --window');
-    assert.equal(process.env.APKSIM_FIXTURE_VALUE, original);
+    assert.deepEqual(JSON.parse(await output.promise), [
+      '--no-metrics',
+      'apksim',
+      '--',
+      'run',
+      'org.example',
+      '--instance',
+      'demo',
+      '--window',
+    ]);
   });
+
+  for (const method of ['startApp', 'startInstrumentation'] as const) {
+    it(`scopes environment overrides to the ${method} process`, async function (t) {
+      const output = Promise.withResolvers<string>();
+      const original = process.env.APKSIM_FIXTURE_VALUE;
+      const options = {
+        env: {APKSIM_FIXTURE_VALUE: 'child', ANDROID_CLI_APKSIM: '0'},
+        onStdoutLine: output.resolve,
+      };
+      const run =
+        method === 'startApp'
+          ? await sim.startApp({appPackage: 'org.example.env', ...options})
+          : await sim.startInstrumentation({component: 'org.example/.Env', ...options});
+      t.after(() => run.stop());
+      assert.equal(await output.promise, 'child');
+      assert.equal(process.env.APKSIM_FIXTURE_VALUE, original);
+    });
+  }
 
   it('passes arguments literally, including spaces, and stops only its own invocation', async function (t) {
     const component = 'org.example/.Test';

@@ -362,6 +362,11 @@ describe('ApkSim on a supported host', function () {
       {appPackage: '--help'},
       {appPackage: 'demo', appActivity: 'demo/.Main'},
       {appPackage: 'demo', profile: '--fresh'},
+      {appPackage: 'demo', appActivity: ''},
+      {appPackage: 'demo', window: 'yes'},
+      {appPackage: 'demo', onStderrLine: 'x'},
+      {appPackage: 'demo', env: null},
+      {appPackage: 'demo', env: []},
       {appPackage: 'demo', env: {'bad=key': 'value'}},
       {appPackage: 'demo', env: {key: 123}},
       {appPackage: 'demo', timeoutSeconds: -1},
@@ -373,6 +378,10 @@ describe('ApkSim on a supported host', function () {
         assert.equal(start.mock.callCount(), 0);
       });
     }
+
+    it('validates launch options before accessing the APK', async function () {
+      await assert.rejects(sim.startApp({app: missingCli, timeoutSeconds: -1}), /timeoutSeconds/);
+    });
 
     it('wraps errors starting an instrumentation process', async function (t) {
       const cause = new Error('spawn failed');
