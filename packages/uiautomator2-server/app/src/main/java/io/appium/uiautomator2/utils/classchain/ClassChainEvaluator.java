@@ -184,7 +184,8 @@ public final class ClassChainEvaluator<N> {
             this.step = step;
             this.descendants = step.isDescendant();
             this.roots = roots;
-            this.visited = dedupe ? new HashSet<>() : null;
+            // a broken tree may have a cycle of children, so descendants are always deduplicated
+            this.visited = dedupe || descendants ? new HashSet<>() : null;
         }
 
         @Override
@@ -324,6 +325,9 @@ public final class ClassChainEvaluator<N> {
         Set<N> dead = noMatches.computeIfAbsent(filter, f -> new HashSet<>());
         Deque<Frame<N>> path = new ArrayDeque<>();
         path.push(new Frame<>(node, tree.iterateChildren(node)));
+        // a broken tree may have a cycle of children
+        Set<N> seen = new HashSet<>();
+        seen.add(node);
         while (!path.isEmpty()) {
             Frame<N> frame = path.peek();
             if (!frame.children.hasNext()) {
@@ -335,7 +339,7 @@ public final class ClassChainEvaluator<N> {
                 continue;
             }
             N child = frame.children.next();
-            if (dead.contains(child)) {
+            if (dead.contains(child) || !seen.add(child)) {
                 continue;
             }
             if (predicates.evaluate(filter.getPredicate(), new NodeValues(child))) {

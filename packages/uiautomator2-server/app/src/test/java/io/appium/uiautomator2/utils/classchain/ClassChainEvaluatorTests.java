@@ -449,4 +449,30 @@ public class ClassChainEvaluatorTests {
         assertEquals(list("b"), allFrom("^" + LINEAR, a));
         assertEquals(list("a"), allFrom("^*", b));
     }
+
+    /** host -> a -> b -> host, like a WebView reporting its host view below a virtual node. */
+    private FakeNode cycleOfChildren() {
+        FakeNode host = node(LINEAR, "host");
+        FakeNode a = node(TEXT, "a");
+        FakeNode b = node(TEXT, "b");
+        host.add(a);
+        a.add(b);
+        b.children.add(host);
+        root.add(host);
+        return host;
+    }
+
+    @Test
+    public void descendantsStopAtACycleOfChildren() {
+        FakeNode host = cycleOfChildren();
+        assertEquals(list(), allFrom("**/*[`text == 'none'`]", host));
+        assertEquals(list("a", "b", "host"), allFrom("**/*", host));
+        assertEquals(list("a", "b"), allFrom("**/" + TEXT, host));
+    }
+
+    @Test
+    public void descendantFiltersStopAtACycleOfChildren() {
+        cycleOfChildren();
+        assertEquals(list(), all("**/" + LINEAR + "[$text == 'none'$]"));
+    }
 }
