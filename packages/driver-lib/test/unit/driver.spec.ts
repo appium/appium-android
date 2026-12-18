@@ -147,40 +147,65 @@ describe('AndroidDriver inheritance', function () {
 });
 
 describe('deleteSession', function () {
-  it('should continue cleanup and preserve the first failure when removing WebSocket handlers fails', async function () {
+  it('removes remaining handlers and preserves the startup error in a downstream driver', async function () {
     const driver = new AndroidDriver();
     driver.sessionId = 'test-session';
-    const error = new Error('WebSocket removal failed');
+    const remove = sinon.stub().resolves(true);
+    remove.onFirstCall().rejects(new Error('WebSocket removal failed'));
     driver.server = {
-      getWebSocketHandlers: sinon.stub().resolves({'/session/test-session': {}}),
-      removeWebSocketHandler: sinon.stub().rejects(error),
+      getWebSocketHandlers: sinon.stub().resolves({'/first': {}, '/second': {}}),
+      removeWebSocketHandler: remove,
     } as unknown as AndroidDriver['server'];
-    const stream = sinon.createStubInstance(MediaStream);
-    stream.stop.rejects(new Error('media stop failed'));
-    driver._mediaStreams = new Map([['stream', stream]]);
     driver.adb = new ADB();
-    const stopLogcat = sinon.stub(driver.adb, 'stopLogcat').resolves();
+    const stopLogcat = sinon.stub(driver.adb, 'stopLogcat').rejects(new Error('logcat failed'));
     const warn = sinon.spy(driver.log, 'warn');
+    const startupError = new Error('startup failed');
+    const failStartup = async () => {
+      await driver.deleteSession();
+      throw startupError;
+    };
     try {
-      await assert.rejects(driver.deleteSession(), (err) => err === error);
-      sinon.assert.calledOnce(stream.stop);
+      await assert.rejects(failStartup(), (err) => err === startupError);
+      assert.deepEqual(remove.args, [['/first'], ['/second']]);
       sinon.assert.calledOnce(stopLogcat);
-      sinon.assert.calledWithMatch(warn, /media stop failed/);
+      sinon.assert.calledWithMatch(warn, /WebSocket removal failed/);
+      sinon.assert.calledWithMatch(warn, /logcat failed/);
       assert.equal(driver.sessionId, null);
     } finally {
       warn.restore();
     }
   });
 
-  it('should reset the base session when stopping a media stream fails', async function () {
+  it('waits for every stream before logcat shutdown and reports each failure', async function () {
     const driver = new AndroidDriver();
     driver.sessionId = 'test-session';
-    const error = new Error('media stop failed');
-    const stream = sinon.createStubInstance(MediaStream);
-    stream.stop.rejects(error);
-    driver._mediaStreams = new Map([['stream', stream]]);
-
-    await assert.rejects(driver.deleteSession(), (err) => err === error);
-    assert.equal(driver.sessionId, null);
+    const first = sinon.createStubInstance(MediaStream);
+    const second = sinon.createStubInstance(MediaStream);
+    first.stop.rejects(new Error('first stop failed'));
+    let secondFinished = false;
+    second.stop.callsFake(async () => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      secondFinished = true;
+      throw new Error('second stop failed');
+    });
+    driver._mediaStreams = new Map([
+      ['first', first],
+      ['second', second],
+    ]);
+    driver.adb = new ADB();
+    let waited = false;
+    sinon.stub(driver.adb, 'stopLogcat').callsFake(async () => {
+      waited = secondFinished;
+    });
+    const warn = sinon.spy(driver.log, 'warn');
+    try {
+      await driver.deleteSession();
+      sinon.assert.calledWithMatch(warn, /first stop failed/);
+      sinon.assert.calledWithMatch(warn, /second stop failed/);
+      assert.ok(waited);
+      assert.equal(driver.sessionId, null);
+    } finally {
+      warn.restore();
+    }
   });
 });

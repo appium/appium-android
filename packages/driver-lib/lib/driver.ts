@@ -198,7 +198,7 @@ import {ANDROID_DRIVER_CONSTRAINTS} from './constraints.js';
 import type {AndroidDriverConstraints} from './constraints.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
-import {parseArray} from './utils.js';
+import {parseArray, runCleanup} from './utils.js';
 // Bare imports make sure `declare module` augmentations in the command modules
 // reach the emitted `driver.d.ts` import graph of downstream drivers.
 import './commands/app-management.js';
@@ -248,13 +248,14 @@ const EMULATOR_PATTERN = /\bemulator\b/i;
  * Removes all session web socket handlers
  */
 async function removeAllSessionWebSocketHandlers(this: AndroidDriver): Promise<void> {
-  if (!this.sessionId || typeof this.server?.getWebSocketHandlers !== 'function') {
+  const {server} = this;
+  if (!this.sessionId || typeof server?.getWebSocketHandlers !== 'function') {
     return;
   }
 
-  const activeHandlers = await this.server.getWebSocketHandlers(this.sessionId);
+  const activeHandlers = await server.getWebSocketHandlers(this.sessionId);
   for (const pathname of Object.keys(activeHandlers)) {
-    await this.server.removeWebSocketHandler(pathname);
+    await runCleanup(this.log, `remove WebSocket handler ${pathname}`, () => server.removeWebSocketHandler(pathname));
   }
 }
 
@@ -406,38 +407,16 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
   }
 
   override async deleteSession(sessionId?: string | null) {
-    // Run each cleanup step in order, even after a failure, and report the first error to the caller.
-    const failures: unknown[] = [];
-    const cleanup = async (step: () => void | Promise<void>) => {
-      try {
-        await step();
-      } catch (err) {
-        failures.push(err);
-      }
-    };
-    await cleanup(() => removeAllSessionWebSocketHandlers.call(this));
-    await cleanup(() => stopAllMediaStreams.call(this));
-
-    try {
-      this.adb?.logcat?.removeAllListeners();
-      await this.adb?.stopLogcat();
-    } catch (e) {
-      this.log.warn(`Cannot stop the logcat process. Original error: ${e instanceof Error ? e.message : String(e)}`);
-    }
-
-    await cleanup(() => {
+    await runCleanup(this.log, 'remove session WebSocket handlers', () => removeAllSessionWebSocketHandlers.call(this));
+    await runCleanup(this.log, 'stop media streams', () => stopAllMediaStreams.call(this));
+    await runCleanup(this.log, 'remove logcat listeners', () => this.adb?.logcat?.removeAllListeners());
+    await runCleanup(this.log, 'stop the logcat process', () => this.adb?.stopLogcat());
+    await runCleanup(this.log, 'remove the BiDi log listener', () => {
       if (this._bidiServerLogListener) {
         this.log.unwrap().off('log', this._bidiServerLogListener);
       }
     });
-    await cleanup(() => super.deleteSession(sessionId));
-
-    if (failures.length) {
-      for (const err of failures.slice(1)) {
-        this.log.warn(`Additional session cleanup failure: ${String(err)}`);
-      }
-      throw failures[0];
-    }
+    await runCleanup(this.log, 'delete the base session', () => super.deleteSession(sessionId));
   }
 }
 

@@ -167,7 +167,13 @@ export async function mobileStopMediaStream(this: AndroidDriver, streamId: strin
  */
 export async function stopAllMediaStreams(this: AndroidDriver): Promise<void> {
   this._mediaStreamsClosed = true;
-  await Promise.all([...(this._mediaStreams?.values() ?? [])].map((s) => s.stop('session ended')));
+  const streams = [...(this._mediaStreams?.values() ?? [])];
+  const results = await Promise.allSettled(streams.map(async (stream) => await stream.stop('session ended')));
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      this.log.warn(`Cannot stop media stream. Original error: ${String(result.reason)}`);
+    }
+  }
 }
 
 function validateOpts({
