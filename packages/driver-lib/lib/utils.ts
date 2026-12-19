@@ -1,4 +1,5 @@
 import {util} from '@appium/support';
+import type {AppiumLogger} from '@appium/types';
 import type {LogEntry} from 'appium-adb';
 import {errors} from 'appium/driver.js';
 
@@ -9,6 +10,17 @@ export const ADB_LISTEN_ALL_NETWORK_FEATURE = 'adb_listen_all_network';
 export const GET_SERVER_LOGS_FEATURE = 'get_server_logs';
 export const SET_STYLUS_HANDWRITING_FEATURE = 'set_stylus_handwriting';
 const COLOR_CODE_PATTERN = /\u001b\[(\d+(;\d+)*)?m/g; // eslint-disable-line no-control-regex
+
+/**
+ * Keep teardown failures from masking a session startup error or skipping downstream cleanup.
+ */
+export async function runCleanup(log: AppiumLogger, action: string, step: () => unknown): Promise<void> {
+  try {
+    await step();
+  } catch (err) {
+    log.warn(`Cannot ${action}. Original error: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
 
 interface LogEntryWithPrefix {
   message: string;
