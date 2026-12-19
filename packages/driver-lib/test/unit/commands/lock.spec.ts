@@ -15,6 +15,14 @@ import {
   KEYCODE_NUMPAD_ENTER,
   getPatternKeyPosition,
   getPatternActions,
+  pinUnlock,
+  pinUnlockWithKeyEvent,
+  passwordUnlock,
+  patternUnlock,
+  fingerprintUnlock,
+  unlockWithAdbIfSupported,
+  parseUserStateFromDumpsys,
+  waitForUserUnlocked,
 } from '../../../lib/commands/lock/helpers.js';
 import * as lockHelpers from '../../../lib/commands/lock/helpers.js';
 import {AndroidDriver} from '../../../lib/driver.js';
@@ -82,72 +90,99 @@ describe('Lock', function () {
       sandbox.stub(driver.adb, 'isLockManagementSupported').throws();
       await assert.rejects(unlockWithOptions.bind(driver)({unlockType: 'pin'} as AndroidDriverCaps));
     });
-    it('should call pinUnlock if unlockType is pin', async function (t) {
+    it('should call pinUnlock if unlockType is pin with uiautomator strategy', async function (t) {
       sandbox.stub(driver.adb, 'isScreenLocked').onFirstCall().resolves(true);
-      sandbox.stub(driver.adb, 'dismissKeyguard').onFirstCall();
+      const isLockManagementSupported = sandbox.stub(driver.adb, 'isLockManagementSupported');
+      const executeUnlockPlanStub = sandbox.stub();
+      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {executeUnlockPlan: executeUnlockPlanStub});
+      await mockedUnlockWithOptions.bind(driver)({
+        unlockType: 'pin',
+        unlockKey: '1111',
+        unlockStrategy: 'uiautomator',
+      } as AndroidDriverCaps);
+      assert.strictEqual(isLockManagementSupported.called, false);
+      assert.strictEqual(executeUnlockPlanStub.calledOnce, true);
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].kind, 'ui');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].method, pinUnlock);
+    });
+    it('should call pinUnlock if unlockType is pin and lock management is unsupported', async function (t) {
+      sandbox.stub(driver.adb, 'isScreenLocked').onFirstCall().resolves(true);
       sandbox.stub(driver.adb, 'isLockManagementSupported').onCall(0).resolves(false);
-      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {pinUnlock: sandbox.stub()});
+      const executeUnlockPlanStub = sandbox.stub();
+      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {executeUnlockPlan: executeUnlockPlanStub});
       await mockedUnlockWithOptions.bind(driver)({
         unlockType: 'pin',
         unlockKey: '1111',
       } as AndroidDriverCaps);
+      assert.strictEqual(executeUnlockPlanStub.calledOnce, true);
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].kind, 'ui');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].method, pinUnlock);
     });
-    it('should call pinUnlock if unlockType is pinWithKeyEvent', async function (t) {
+    it('should call pinUnlockWithKeyEvent if unlockType is pinWithKeyEvent', async function (t) {
       sandbox.stub(driver.adb, 'isScreenLocked').onCall(0).resolves(true);
-      sandbox.stub(driver.adb, 'dismissKeyguard').onFirstCall();
       sandbox.stub(driver.adb, 'isLockManagementSupported').onCall(0).resolves(false);
-      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {
-        pinUnlockWithKeyEvent: sandbox.stub(),
-      });
+      const executeUnlockPlanStub = sandbox.stub();
+      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {executeUnlockPlan: executeUnlockPlanStub});
       await mockedUnlockWithOptions.bind(driver)({
         unlockType: 'pinWithKeyEvent',
         unlockKey: '1111',
       } as AndroidDriverCaps);
+      assert.strictEqual(executeUnlockPlanStub.calledOnce, true);
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].kind, 'adb');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].method, pinUnlockWithKeyEvent);
     });
     it('should call fastUnlock if unlockKey is provided', async function (t) {
       sandbox.stub(driver.adb, 'isScreenLocked').onCall(0).resolves(true);
       sandbox.stub(driver.adb, 'isLockManagementSupported').onCall(0).resolves(true);
-      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {
-        verifyUnlock: sandbox.stub(),
-        fastUnlock: sandbox.stub(),
-      });
+      const executeUnlockPlanStub = sandbox.stub();
+      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {executeUnlockPlan: executeUnlockPlanStub});
       await mockedUnlockWithOptions.bind(driver)({
         unlockKey: 'appium',
         unlockType: 'password',
       } as AndroidDriverCaps);
+      assert.strictEqual(executeUnlockPlanStub.calledOnce, true);
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].kind, 'fast');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].credential, 'appium');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].credentialType, 'password');
     });
     it('should call passwordUnlock if unlockType is password', async function (t) {
       sandbox.stub(driver.adb, 'isScreenLocked').onCall(0).resolves(true);
       sandbox.stub(driver.adb, 'isLockManagementSupported').onCall(0).resolves(false);
-      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {
-        passwordUnlock: sandbox.stub(),
-      });
+      const executeUnlockPlanStub = sandbox.stub();
+      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {executeUnlockPlan: executeUnlockPlanStub});
       await mockedUnlockWithOptions.bind(driver)({
         unlockType: 'password',
         unlockKey: 'appium',
       } as AndroidDriverCaps);
+      assert.strictEqual(executeUnlockPlanStub.calledOnce, true);
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].kind, 'adb');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].method, passwordUnlock);
     });
     it('should call patternUnlock if unlockType is pattern', async function (t) {
       sandbox.stub(driver.adb, 'isScreenLocked').onCall(0).resolves(true);
       sandbox.stub(driver.adb, 'isLockManagementSupported').onCall(0).resolves(false);
-      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {
-        patternUnlock: sandbox.stub(),
-      });
+      const executeUnlockPlanStub = sandbox.stub();
+      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {executeUnlockPlan: executeUnlockPlanStub});
       await mockedUnlockWithOptions.bind(driver)({
         unlockType: 'pattern',
         unlockKey: '123456789',
       } as AndroidDriverCaps);
+      assert.strictEqual(executeUnlockPlanStub.calledOnce, true);
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].kind, 'ui');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].method, patternUnlock);
     });
     it('should call fingerprintUnlock if unlockType is fingerprint', async function (t) {
       sandbox.stub(driver.adb, 'isScreenLocked').onCall(0).resolves(true);
       sandbox.stub(driver.adb, 'isLockManagementSupported').throws();
-      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {
-        fingerprintUnlock: sandbox.stub(),
-      });
+      const executeUnlockPlanStub = sandbox.stub();
+      const mockedUnlockWithOptions = await mockUnlockWithOptions(t, {executeUnlockPlan: executeUnlockPlanStub});
       await mockedUnlockWithOptions.bind(driver)({
         unlockType: 'fingerprint',
         unlockKey: '1111',
       } as AndroidDriverCaps);
+      assert.strictEqual(executeUnlockPlanStub.calledOnce, true);
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].kind, 'adb');
+      assert.strictEqual(executeUnlockPlanStub.firstCall.args[0].method, fingerprintUnlock);
     });
   });
   describe('validateUnlockCapabilities', function () {
@@ -385,6 +420,285 @@ describe('Lock', function () {
       const {patternUnlock} = await importFresh(HELPERS_PATH);
       await patternUnlock.bind(driver)(caps);
       assert.strictEqual(sleepStub.calledWith(UNLOCK_WAIT_TIME), true);
+    });
+  });
+
+  describe('unlockWithAdbIfSupported', function () {
+    it('should return false without calling adb when no unlock credentials are set', async function () {
+      const isScreenLocked = sandbox.stub(driver.adb, 'isScreenLocked');
+      const result = await unlockWithAdbIfSupported.bind(driver)({} as AndroidDriverCaps);
+      assert.strictEqual(result, false);
+      assert.strictEqual(isScreenLocked.called, false);
+    });
+
+    it('should return false when screen is already unlocked', async function () {
+      sandbox.stub(driver.adb, 'isScreenLocked').onFirstCall().resolves(false);
+      const isLockManagementSupported = sandbox.stub(driver.adb, 'isLockManagementSupported');
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'pin',
+        unlockKey: '1234',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, false);
+      assert.strictEqual(isLockManagementSupported.called, false);
+    });
+
+    it('should use fastUnlock when lock management is supported', async function () {
+      const isScreenLocked = sandbox.stub(driver.adb, 'isScreenLocked');
+      isScreenLocked.onFirstCall().resolves(true);
+      isScreenLocked.onSecondCall().resolves(false);
+      sandbox.stub(driver.adb, 'isLockManagementSupported').onFirstCall().resolves(true);
+      sandbox.stub(driver.adb, 'isLockEnabled').resolves(true);
+      const clearLockCredential = sandbox.stub(driver.adb, 'clearLockCredential').resolves();
+      sandbox.stub(driver.adb, 'cycleWakeUp').resolves();
+      sandbox.stub(driver.adb, 'dismissKeyguard').resolves();
+      const setLockCredential = sandbox.stub(driver.adb, 'setLockCredential').resolves();
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'pin',
+        unlockKey: '1234',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, true);
+      assert.strictEqual(clearLockCredential.calledOnceWithExactly('1234'), true);
+      assert.strictEqual(setLockCredential.calledOnceWithExactly('pin', '1234'), true);
+      assert.strictEqual(isScreenLocked.calledTwice, true);
+    });
+
+    it('should use ADB pinUnlockWithKeyEvent for pin unlock when lock management is unsupported', async function () {
+      const isScreenLocked = sandbox.stub(driver.adb, 'isScreenLocked');
+      isScreenLocked.onCall(0).resolves(true);
+      isScreenLocked.onCall(1).resolves(false);
+      isScreenLocked.onCall(2).resolves(false);
+      sandbox.stub(driver.adb, 'isLockManagementSupported').onFirstCall().resolves(false);
+      sandbox.stub(driver.adb, 'dismissKeyguard').resolves();
+      const shell = sandbox.stub(driver.adb, 'shell').resolves('');
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'pin',
+        unlockKey: '12',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, true);
+      assert.strictEqual(shell.calledWithExactly(['input', 'keyevent', '8']), true);
+      assert.strictEqual(shell.calledWithExactly(['input', 'keyevent', '9']), true);
+    });
+
+    it('should use ADB passwordUnlock when lock management is unsupported', async function () {
+      const isScreenLocked = sandbox.stub(driver.adb, 'isScreenLocked');
+      isScreenLocked.onCall(0).resolves(true);
+      isScreenLocked.onCall(1).resolves(false);
+      isScreenLocked.onCall(2).resolves(false);
+      sandbox.stub(driver.adb, 'isLockManagementSupported').onFirstCall().resolves(false);
+      sandbox.stub(driver.adb, 'dismissKeyguard').resolves();
+      const shell = sandbox.stub(driver.adb, 'shell').resolves('');
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'password',
+        unlockKey: 'appium',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, true);
+      assert.strictEqual(shell.calledWithExactly(['input', 'text', 'appium']), true);
+      assert.strictEqual(shell.calledWithExactly(['input', 'keyevent', String(KEYCODE_NUMPAD_ENTER)]), true);
+    });
+
+    it('should use ADB fingerprintUnlock without checking lock management', async function () {
+      const isScreenLocked = sandbox.stub(driver.adb, 'isScreenLocked');
+      isScreenLocked.onCall(0).resolves(true);
+      isScreenLocked.onCall(1).resolves(false);
+      const isLockManagementSupported = sandbox.stub(driver.adb, 'isLockManagementSupported');
+      const fingerprint = sandbox.stub(driver.adb, 'fingerprint').resolves();
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'fingerprint',
+        unlockKey: '1111',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, true);
+      assert.strictEqual(isLockManagementSupported.called, false);
+      assert.strictEqual(fingerprint.calledOnceWithExactly('1111'), true);
+    });
+
+    it('should use ADB pinUnlockWithKeyEvent when unlockStrategy is uiautomator', async function () {
+      const isScreenLocked = sandbox.stub(driver.adb, 'isScreenLocked');
+      isScreenLocked.onCall(0).resolves(true);
+      isScreenLocked.onCall(1).resolves(false);
+      isScreenLocked.onCall(2).resolves(false);
+      const isLockManagementSupported = sandbox.stub(driver.adb, 'isLockManagementSupported');
+      const clearLockCredential = sandbox.stub(driver.adb, 'clearLockCredential');
+      sandbox.stub(driver.adb, 'dismissKeyguard').resolves();
+      const shell = sandbox.stub(driver.adb, 'shell').resolves('');
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'pinWithKeyEvent',
+        unlockKey: '12',
+        unlockStrategy: 'uiautomator',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, true);
+      assert.strictEqual(isLockManagementSupported.called, false);
+      assert.strictEqual(clearLockCredential.called, false);
+      assert.strictEqual(shell.calledWithExactly(['input', 'keyevent', '8']), true);
+      assert.strictEqual(shell.calledWithExactly(['input', 'keyevent', '9']), true);
+    });
+
+    it('should propagate verifyUnlock failure when device remains locked', async function () {
+      sandbox.stub(driver.adb, 'isScreenLocked').resolves(true);
+      sandbox.stub(driver.adb, 'isLockManagementSupported').onFirstCall().resolves(true);
+      sandbox.stub(driver.adb, 'isLockEnabled').resolves(true);
+      const clearLockCredential = sandbox.stub(driver.adb, 'clearLockCredential').resolves();
+      sandbox.stub(driver.adb, 'cycleWakeUp').resolves();
+      sandbox.stub(driver.adb, 'dismissKeyguard').resolves();
+      sandbox.stub(driver.adb, 'setLockCredential').resolves();
+      await assert.rejects(
+        unlockWithAdbIfSupported.bind(driver)({
+          unlockType: 'pin',
+          unlockKey: '1234',
+          unlockSuccessTimeout: 0,
+        } as AndroidDriverCaps),
+        /The device has failed to be unlocked/,
+      );
+      assert.strictEqual(clearLockCredential.calledOnce, true);
+    });
+
+    it('should defer pin unlock when unlockStrategy is uiautomator', async function () {
+      sandbox.stub(driver.adb, 'isScreenLocked').onFirstCall().resolves(true);
+      const isLockManagementSupported = sandbox.stub(driver.adb, 'isLockManagementSupported');
+      const dismissKeyguard = sandbox.stub(driver.adb, 'dismissKeyguard');
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'pin',
+        unlockKey: '1234',
+        unlockStrategy: 'uiautomator',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, false);
+      assert.strictEqual(isLockManagementSupported.called, false);
+      assert.strictEqual(dismissKeyguard.called, false);
+    });
+
+    it('should defer pattern unlock when lock management is unsupported', async function () {
+      sandbox.stub(driver.adb, 'isScreenLocked').onFirstCall().resolves(true);
+      sandbox.stub(driver.adb, 'isLockManagementSupported').onFirstCall().resolves(false);
+      const dismissKeyguard = sandbox.stub(driver.adb, 'dismissKeyguard');
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'pattern',
+        unlockKey: '1234',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, false);
+      assert.strictEqual(dismissKeyguard.called, false);
+    });
+
+    it('should defer pattern unlock when unlockStrategy is uiautomator', async function () {
+      sandbox.stub(driver.adb, 'isScreenLocked').onFirstCall().resolves(true);
+      const isLockManagementSupported = sandbox.stub(driver.adb, 'isLockManagementSupported');
+      const dismissKeyguard = sandbox.stub(driver.adb, 'dismissKeyguard');
+      const result = await unlockWithAdbIfSupported.bind(driver)({
+        unlockType: 'pattern',
+        unlockKey: '1234',
+        unlockStrategy: 'uiautomator',
+      } as AndroidDriverCaps);
+      assert.strictEqual(result, false);
+      assert.strictEqual(isLockManagementSupported.called, false);
+      assert.strictEqual(dismissKeyguard.called, false);
+    });
+  });
+
+  describe('parseUserStateFromDumpsys', function () {
+    const multiUserDump = [
+      'Users:',
+      '  UserInfo{0:Owner:c13} serialNo=0 isPrimary=true',
+      '    Type: android.os.usertype.full.SYSTEM',
+      '    State: RUNNING_LOCKED',
+      '  UserInfo{10:Work profile:1030} serialNo=10',
+      '    Type: android.os.usertype.profile.MANAGED',
+      '    State: RUNNING_UNLOCKED',
+      'Device policy:',
+      '  State: RUNNING_UNLOCKED',
+    ].join('\n');
+
+    it('should return only the specified user state and ignore other users or sections', function () {
+      assert.strictEqual(parseUserStateFromDumpsys(multiUserDump, '0'), 'locked');
+      assert.strictEqual(parseUserStateFromDumpsys(multiUserDump, '10'), 'unlocked');
+      assert.strictEqual(parseUserStateFromDumpsys(multiUserDump, '1'), 'unavailable');
+    });
+
+    it('should stop at the end of a user block when State is absent', function () {
+      const legacyDump = [
+        'Users:',
+        '  UserInfo{0:Owner:13} serialNo=0',
+        '  UserInfo{10:Secondary:10} serialNo=10',
+        '    State: RUNNING_UNLOCKED',
+      ].join('\n');
+      assert.strictEqual(parseUserStateFromDumpsys(legacyDump, '0'), 'unavailable');
+      assert.strictEqual(parseUserStateFromDumpsys(legacyDump, '10'), 'unlocked');
+    });
+  });
+
+  describe('waitForUserUnlocked', function () {
+    it('should return immediately when current user is RUNNING_UNLOCKED', async function () {
+      const shell = sandbox.stub(driver.adb, 'shell');
+      shell.withArgs(['am', 'get-current-user']).resolves('0\n');
+      shell
+        .withArgs(['dumpsys', 'user'])
+        .resolves('Users:\n  UserInfo{0:Owner:c13} serialNo=0\n    State: RUNNING_UNLOCKED\n');
+      const verifyLockCredential = sandbox.stub(driver.adb, 'verifyLockCredential');
+      const warn = sandbox.stub(driver.log, 'warn');
+      await waitForUserUnlocked.bind(driver)(100, 10, '1234');
+      assert.strictEqual(shell.calledTwice, true);
+      assert.strictEqual(verifyLockCredential.called, false);
+      assert.strictEqual(warn.called, false);
+    });
+
+    it('should poll only the current user block and ignore another unlocked user', async function () {
+      const shell = sandbox.stub(driver.adb, 'shell');
+      shell.withArgs(['am', 'get-current-user']).resolves('10\n');
+      const dumpsysStub = shell.withArgs(['dumpsys', 'user']);
+      dumpsysStub
+        .onCall(0)
+        .resolves(
+          'Users:\n  UserInfo{0:System:c13}\n    State: RUNNING_UNLOCKED\n  UserInfo{10:Main:413}\n    State: RUNNING_UNLOCKING\n',
+        );
+      dumpsysStub
+        .onCall(1)
+        .resolves(
+          'Users:\n  UserInfo{0:System:c13}\n    State: RUNNING_UNLOCKED\n  UserInfo{10:Main:413}\n    State: RUNNING_UNLOCKED\n',
+        );
+      const warn = sandbox.stub(driver.log, 'warn');
+      await waitForUserUnlocked.bind(driver)(500, 10);
+      assert.strictEqual(dumpsysStub.calledTwice, true);
+      assert.strictEqual(warn.called, false);
+    });
+
+    it('should invoke verifyLockCredential once when current user remains RUNNING_LOCKED', async function () {
+      const shell = sandbox.stub(driver.adb, 'shell');
+      shell.withArgs(['am', 'get-current-user']).resolves('0\n');
+      const dumpsysStub = shell.withArgs(['dumpsys', 'user']);
+      dumpsysStub.onCall(0).resolves('Users:\n  UserInfo{0:Owner:c13}\n    State: RUNNING_LOCKED\n');
+      dumpsysStub.onCall(1).resolves('Users:\n  UserInfo{0:Owner:c13}\n    State: RUNNING_UNLOCKING\n');
+      dumpsysStub.onCall(2).resolves('Users:\n  UserInfo{0:Owner:c13}\n    State: RUNNING_UNLOCKED\n');
+      sandbox.stub(driver.adb, 'isLockManagementSupported').resolves(true);
+      const verifyLockCredential = sandbox.stub(driver.adb, 'verifyLockCredential').resolves(true);
+      const warn = sandbox.stub(driver.log, 'warn');
+      await waitForUserUnlocked.bind(driver)(500, 10, '1234');
+      assert.strictEqual(verifyLockCredential.calledOnceWithExactly('1234'), true);
+      assert.strictEqual(dumpsysStub.calledThrice, true);
+      assert.strictEqual(warn.called, false);
+    });
+
+    it('should fall back safely when user unlock state is unavailable on older APIs', async function () {
+      const shell = sandbox.stub(driver.adb, 'shell');
+      shell.withArgs(['am', 'get-current-user']).resolves('0\n');
+      shell.withArgs(['dumpsys', 'user']).resolves('Users:\n  UserInfo{0:Owner:13} serialNo=0\n');
+      const warn = sandbox.stub(driver.log, 'warn');
+      await waitForUserUnlocked.bind(driver)(500, 10);
+      assert.strictEqual(shell.calledTwice, true);
+      assert.strictEqual(warn.called, false);
+    });
+
+    it('should fall back safely when am get-current-user or dumpsys queries fail', async function () {
+      sandbox.stub(driver.adb, 'shell').rejects(new Error('adb shell failed'));
+      const warn = sandbox.stub(driver.log, 'warn');
+      await waitForUserUnlocked.bind(driver)(500, 10);
+      assert.strictEqual(warn.called, false);
+    });
+
+    it('should warn and continue when waiting for user unlock times out', async function () {
+      const shell = sandbox.stub(driver.adb, 'shell');
+      shell.withArgs(['am', 'get-current-user']).resolves('0\n');
+      shell.withArgs(['dumpsys', 'user']).resolves('Users:\n  UserInfo{0:Owner:c13}\n    State: RUNNING_UNLOCKING\n');
+      const warn = sandbox.stub(driver.log, 'warn');
+      await waitForUserUnlocked.bind(driver)(25, 10);
+      assert.strictEqual(warn.calledOnce, true);
+      assert.match(warn.firstCall.args[0], /Timed out after 25ms/);
     });
   });
 });
