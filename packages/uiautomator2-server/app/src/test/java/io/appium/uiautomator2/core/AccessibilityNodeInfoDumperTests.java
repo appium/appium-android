@@ -39,6 +39,7 @@ import java.util.List;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import io.appium.uiautomator2.model.settings.EnforceXpath1;
 import io.appium.uiautomator2.model.settings.LimitXpathContextScope;
 import io.appium.uiautomator2.model.settings.NormalizeTagNames;
 import io.appium.uiautomator2.model.settings.Settings;
@@ -49,6 +50,7 @@ import io.appium.uiautomator2.utils.XMLHelpers;
 import static net.gcardone.junidecode.Junidecode.unidecode;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertSame;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -121,6 +123,31 @@ public class AccessibilityNodeInfoDumperTests {
         assertEquals(expectedNodeNames(false), plainNamesAgain);
         // Makes sure the setting does change the output for this tree
         assertNotEquals(plainNames, normalizedNames);
+    }
+
+    @Test
+    public void shouldReadOnlyTheWrittenXmlAfterBufferGrowth() throws Exception {
+        AccessibilityNodeInfo root = node(ROOT_CLASS_NAME);
+        String text = new String(new char[8193]).replace('\0', 'x') + "日本語 & <'\u0001>";
+        when(root.getText()).thenReturn(text);
+        AccessibilityNodeInfoDumper dumper = new AccessibilityNodeInfoDumper(
+                root, EnumSet.of(Attribute.TEXT));
+        String source = dumper.dumpToXml();
+        assertEquals(text.replace('\u0001', '?'), DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder()
+                .parse(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)))
+                .getDocumentElement().getAttribute("text"));
+        boolean original = Settings.get(EnforceXpath1.class).getValue();
+        try {
+            for (boolean xpath1 : new boolean[]{true, false}) {
+                Settings.get(EnforceXpath1.class).update(xpath1);
+                assertSame(root, dumper.findNodes(
+                        "//*[contains(@text, \"日本語 & <'?>\")]", false).getFirst());
+            }
+            assertEquals(source, dumper.dumpToXml());
+        } finally {
+            Settings.get(EnforceXpath1.class).update(original);
+        }
     }
 
     @Test

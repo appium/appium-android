@@ -251,9 +251,16 @@ public class AccessibilityNodeInfoDumper {
         serializer.endTag(NAMESPACE, nodeName);
     }
 
+    private static final class XmlBuffer extends ByteArrayOutputStream {
+        // Called after endDocument(). Each dump owns its buffer and never writes to it again.
+        InputStream openStream() {
+            return new ByteArrayInputStream(buf, 0, count);
+        }
+    }
+
     private InputStream toStream(boolean isIndexed) throws IOException {
         final long startTime = SystemClock.uptimeMillis();
-        try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+        try (XmlBuffer outputStream = new XmlBuffer()) {
             serializer = Xml.newSerializer();
             shouldAddDisplayInfo = root == null;
             shouldNormalizeTagNames = Settings.get(NormalizeTagNames.class).getValue();
@@ -278,7 +285,7 @@ public class AccessibilityNodeInfoDumper {
             serializer.endDocument();
             Logger.debug(String.format("The source XML tree (%s bytes) has been fetched in %sms",
                     outputStream.size(), SystemClock.uptimeMillis() - startTime));
-            return new ByteArrayInputStream(outputStream.toByteArray());
+            return outputStream.openStream();
         }
     }
 
