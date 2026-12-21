@@ -16,6 +16,10 @@
 
 package io.appium.uiautomator2.model;
 
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import androidx.test.uiautomator.UiObject2;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -23,10 +27,14 @@ import org.robolectric.annotation.Config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
+import io.appium.uiautomator2.model.api.ElementModel;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -155,6 +163,32 @@ public class ElementsCacheTests {
         assertEvicted("a9");
         cache.get("a0");
         cache.get("b0");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String idOf(Object model) {
+        return (model instanceof ElementModel
+                ? (ElementModel) model
+                : new ElementModel((Map<String, Object>) model)).getUnifiedId();
+    }
+
+    @Test
+    public void addAllReturnsAllIdsAndCachesOnlyTheFirstOnes() throws Exception {
+        List<AccessibleUiObject> matches = new ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            matches.add(new AccessibleUiObject(mock(UiObject2.class), AccessibilityNodeInfo.obtain()));
+        }
+        List<Object> models = cache.addAll(matches, null, null);
+        assertEquals(25, models.size());
+        for (int i = 0; i < models.size(); i++) {
+            String id = idOf(models.get(i));
+            assertNotNull(id);
+            if (i < 10) {
+                assertNotNull(cache.get(id));
+            } else {
+                assertEvicted(id);
+            }
+        }
     }
 
     @Test
