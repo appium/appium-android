@@ -33,6 +33,7 @@ import io.appium.uiautomator2.core.AxNodeInfoHelper;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.utils.Attribute;
 import io.appium.uiautomator2.utils.ContentSizeHelpers;
+import io.appium.uiautomator2.utils.LegacyWebNames;
 import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.PositionHelper;
 
@@ -134,7 +135,7 @@ public class UiObject2Element extends BaseElement {
                 result = AxNodeInfoHelper.getPackageName(toAxNodeInfo(element));
                 break;
             case HINT:
-                result = toAxNodeInfo(element).getHintText();
+                result = LegacyWebNames.getHint(toAxNodeInfo(element));
                 break;
             case SELECTION_END:
             case SELECTION_START:
@@ -181,6 +182,8 @@ public class UiObject2Element extends BaseElement {
             case WINDOW_ID:
             case TEXT_SIZE:
             case TEXT_UNIT:
+            case SUPPLEMENTAL_DESCRIPTION:
+            case CONTAINER_TITLE:
                 result = UiElementSnapshot.getAttributeValue(toAxNodeInfo(element), dstAttribute);
                 break;
             default:

@@ -80,6 +80,9 @@ public enum Attribute {
     TEXT_UNIT(Type.STRING, new String[]{"text-unit", "textUnit"}),
     IS_COLLECTION(Type.BOOLEAN, new String[]{"is-collection", "isCollection"}),
     IS_COLLECTION_ITEM(Type.BOOLEAN, new String[]{"is-collection-item", "isCollectionItem"}),
+    SUPPLEMENTAL_DESCRIPTION(Type.STRING,
+            new String[]{"supplemental-description", "supplementalDescription"}),
+    CONTAINER_TITLE(Type.STRING, new String[]{"container-title", "containerTitle"}),
 
     // These are only available on demand via getAttribute, and are never included in the page source
     COLLECTION_INFO(Type.STRING, new String[]{"collection-info", "collectionInfo"}, true, false),

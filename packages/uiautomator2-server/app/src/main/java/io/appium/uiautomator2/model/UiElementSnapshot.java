@@ -55,6 +55,7 @@ import io.appium.uiautomator2.model.settings.IncludeExtrasInPageSource;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.model.settings.SnapshotMaxDepth;
 import io.appium.uiautomator2.utils.Attribute;
+import io.appium.uiautomator2.utils.LegacyWebNames;
 import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.StringHelpers;
 
@@ -80,7 +81,8 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
             Attribute.CONTENT_INVALID, Attribute.ERROR_TEXT, Attribute.PANE_TITLE,
             Attribute.TOOLTIP_TEXT, Attribute.TEXT_HAS_CLICKABLE_SPAN, Attribute.ACTIONS,
             Attribute.WINDOW_ID, Attribute.TEXT_SIZE, Attribute.TEXT_UNIT,
-            Attribute.IS_COLLECTION, Attribute.IS_COLLECTION_ITEM
+            Attribute.IS_COLLECTION, Attribute.IS_COLLECTION_ITEM,
+            Attribute.SUPPLEMENTAL_DESCRIPTION, Attribute.CONTAINER_TITLE
             // Skip CONTENT_SIZE as it is quite expensive to compute it for each element
     };
     private final static Attribute[] TOAST_NODE_ATTRIBUTES = selectAttributes(EnumSet.of(
@@ -177,7 +179,7 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
             case TEXT:
                 return AxNodeInfoHelper.getText(node, true);
             case HINT:
-                return node.getHintText();
+                return LegacyWebNames.getHint(node);
             case IMPORTANT_FOR_ACCESSIBILITY:
                 return node.isImportantForAccessibility();
             case SCREEN_READER_FOCUSABLE:
@@ -225,7 +227,7 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
             case EXTRAS:
                 return BaseElement.getExtrasAsString(node);
             case ORIGINAL_TEXT:
-                return AxNodeInfoHelper.getText(node, false);
+                return AxNodeInfoHelper.getOriginalText(node);
             case BOUNDS:
                 return AxNodeInfoHelper.getBounds(node).toShortString();
             case INDEX:
@@ -250,6 +252,10 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
             case IS_COLLECTION_ITEM:
                 // Only include this attribute in the page source if it is true, to reduce its size
                 return AxNodeInfoHelper.isCollectionItem(node) ? true : null;
+            case SUPPLEMENTAL_DESCRIPTION:
+                return AxNodeInfoHelper.getSupplementalDescription(node);
+            case CONTAINER_TITLE:
+                return AxNodeInfoHelper.getContainerTitle(node);
             default:
                 return null;
         }

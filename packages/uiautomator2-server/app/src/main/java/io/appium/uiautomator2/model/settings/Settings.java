@@ -55,7 +55,8 @@ public enum Settings {
     CURRENT_DISPLAY_ID(new CurrentDisplayId()),
     ALWAYS_TRAVERSABLE_VIEW_CLASSES(new AlwaysTraversableViewClasses()),
     DEFER_ACCESSIBILITY_CACHE_RESET(new DeferAccessibilityCacheReset()),
-    MAP_TEST_TAG_TO_RESOURCE_ID(new MapTestTagToResourceId());
+    MAP_TEST_TAG_TO_RESOURCE_ID(new MapTestTagToResourceId()),
+    EMULATE_LEGACY_WEB_NAMES(new EmulateLegacyWebNames());
 
     // Settings are looked up several times per node while the page source is built,
     // so the lookup must not allocate or scan all the items.

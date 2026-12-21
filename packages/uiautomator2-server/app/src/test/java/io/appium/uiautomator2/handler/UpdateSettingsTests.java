@@ -33,6 +33,7 @@ import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 import io.appium.uiautomator2.model.api.SettingsModel;
+import io.appium.uiautomator2.model.settings.EmulateLegacyWebNames;
 import io.appium.uiautomator2.model.settings.AbstractSetting;
 import io.appium.uiautomator2.model.settings.ActionAcknowledgmentTimeout;
 import io.appium.uiautomator2.model.settings.AllowInvisibleElements;
@@ -57,6 +58,7 @@ import io.appium.uiautomator2.model.settings.WaitForIdleTimeout;
 import io.appium.uiautomator2.model.settings.WaitForSelectorTimeout;
 import io.netty.handler.codec.http.HttpResponseStatus;
 
+import static io.appium.uiautomator2.model.settings.Settings.EMULATE_LEGACY_WEB_NAMES;
 import static io.appium.uiautomator2.model.settings.Settings.ACTION_ACKNOWLEDGMENT_TIMEOUT;
 import static io.appium.uiautomator2.model.settings.Settings.ALLOW_INVISIBLE_ELEMENTS;
 import static io.appium.uiautomator2.model.settings.Settings.COMPRESSED_LAYOUT_HIERARCHY;
@@ -238,6 +240,11 @@ public class UpdateSettingsTests {
     @Test
     public void shouldBeAbleToReturnIncludeExtraRenderingInfoSetting() {
         verifySettingIsAvailable(INCLUDE_EXTRA_RENDERING_INFO, IncludeExtraRenderingInfo.class);
+    }
+
+    @Test
+    public void shouldBeAbleToReturnEmulateLegacyWebNamesSetting() {
+        verifySettingIsAvailable(EMULATE_LEGACY_WEB_NAMES, EmulateLegacyWebNames.class);
     }
 
     private void verifySettingIsAvailable(Settings setting, Class<? extends AbstractSetting<?>> clazz) {

@@ -39,6 +39,7 @@ import io.appium.uiautomator2.model.settings.MapTestTagToResourceId;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.model.settings.SimpleBoundsCalculation;
 import io.appium.uiautomator2.model.settings.SnapshotMaxDepth;
+import io.appium.uiautomator2.utils.LegacyWebNames;
 import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.ModelUtils;
 
@@ -149,6 +150,32 @@ public class AxNodeInfoHelper {
         return info == null ? null : ModelUtils.toJsonString(info, false);
     }
 
+    // The keys androidx uses below the API level which introduced the platform getter
+    private static final String SUPPLEMENTAL_DESCRIPTION_EXTRA_KEY =
+            "androidx.view.accessibility.AccessibilityNodeInfoCompat.SUPPLEMENTAL_DESCRIPTION_KEY";
+    private static final String CONTAINER_TITLE_EXTRA_KEY =
+            "androidx.view.accessibility.AccessibilityNodeInfoCompat.CONTAINER_TITLE_KEY";
+
+    @Nullable
+    public static String getSupplementalDescription(AccessibilityNodeInfo nodeInfo) {
+        return charSequenceToNullableString(Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+                ? nodeInfo.getSupplementalDescription()
+                : getExtraCharSequence(nodeInfo, SUPPLEMENTAL_DESCRIPTION_EXTRA_KEY));
+    }
+
+    @Nullable
+    public static String getContainerTitle(AccessibilityNodeInfo nodeInfo) {
+        return charSequenceToNullableString(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? nodeInfo.getContainerTitle()
+                : getExtraCharSequence(nodeInfo, CONTAINER_TITLE_EXTRA_KEY));
+    }
+
+    @Nullable
+    private static CharSequence getExtraCharSequence(AccessibilityNodeInfo nodeInfo, String key) {
+        Bundle extras = nodeInfo.getExtras();
+        return extras == null ? null : extras.getCharSequence(key);
+    }
+
     @Nullable
     public static String getText(@Nullable AccessibilityNodeInfo nodeInfo, boolean replaceNull) {
         if (nodeInfo == null) {
@@ -158,7 +185,18 @@ public class AxNodeInfoHelper {
         if (nodeInfo.getRangeInfo() != null) {
             return Float.toString(nodeInfo.getRangeInfo().getCurrent());
         }
-        return charSequenceToString(nodeInfo.getText(), replaceNull);
+        return charSequenceToString(LegacyWebNames.getText(nodeInfo), replaceNull);
+    }
+
+    /**
+     * The text as the node reports it, which is what UiSelector matches against
+     */
+    @Nullable
+    public static String getOriginalText(AccessibilityNodeInfo nodeInfo) {
+        if (nodeInfo.getRangeInfo() != null) {
+            return Float.toString(nodeInfo.getRangeInfo().getCurrent());
+        }
+        return charSequenceToNullableString(nodeInfo.getText());
     }
 
     private static Point getCenterPoint(Rect bounds) {
