@@ -24,7 +24,10 @@ import androidx.annotation.Nullable;
 import androidx.test.uiautomator.UiObject;
 import androidx.test.uiautomator.UiObject2;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -42,8 +45,10 @@ import static io.appium.uiautomator2.utils.ElementLocationHelpers.getXPathNodeMa
 
 public class ElementsCache {
     private final LruCache<String, AndroidElement> cache;
+    private final int maxSize;
 
     ElementsCache(int maxSize) {
+        this.maxSize = maxSize;
         this.cache = new LruCache<>(maxSize);
     }
 
@@ -173,8 +178,17 @@ public class ElementsCache {
 
     @VisibleForTesting
     void put(AndroidElement element) {
+        putAll(Collections.singletonList(element));
+    }
+
+    @VisibleForTesting
+    void putAll(List<AndroidElement> elements) {
         synchronized (cache) {
-            cache.put(element.getId(), element);
+            // A large batch may exceed the limit until the next addition, so all its ids stay usable
+            cache.resize(Math.max(maxSize, elements.size()));
+            for (AndroidElement element : elements) {
+                cache.put(element.getId(), element);
+            }
         }
     }
 
@@ -220,9 +234,20 @@ public class ElementsCache {
     public AndroidElement add(AccessibleUiObject element, boolean isSingleMatch, @Nullable By by,
                               @Nullable String contextId) {
         AndroidElement androidElement = toAndroidElement(element, isSingleMatch, by, contextId);
-        synchronized (cache) {
-            cache.put(androidElement.getId(), androidElement);
-        }
+        put(androidElement);
         return androidElement;
+    }
+
+    /**
+     * Caches all matches of a single lookup. None of them evicts another one.
+     */
+    public List<AndroidElement> addAll(List<AccessibleUiObject> elements, @Nullable By by,
+                                       @Nullable String contextId) {
+        List<AndroidElement> result = new ArrayList<>(elements.size());
+        for (AccessibleUiObject element : elements) {
+            result.add(toAndroidElement(element, false, by, contextId));
+        }
+        putAll(result);
+        return result;
     }
 }

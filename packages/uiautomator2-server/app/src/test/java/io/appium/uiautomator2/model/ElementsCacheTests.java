@@ -17,12 +17,25 @@
 package io.appium.uiautomator2.model;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+// Robolectric provides the LinkedHashMap.eldest() LruCache needs for eviction
+@RunWith(RobolectricTestRunner.class)
+@Config(manifest = Config.NONE, sdk = 28)
 public class ElementsCacheTests {
     private final ElementsCache cache = new ElementsCache(10);
 
@@ -108,6 +121,39 @@ public class ElementsCacheTests {
     public void childOfEvictedParentIsNotRestorable() {
         element("child", true, "parent");
         assertFalse(cache.isRestorable("child"));
+    }
+
+    private static List<AndroidElement> elements(String prefix, int count) {
+        List<AndroidElement> result = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            AndroidElement element = mock(AndroidElement.class);
+            when(element.getId()).thenReturn(prefix + i);
+            result.add(element);
+        }
+        return result;
+    }
+
+    private void assertCached(List<AndroidElement> elements) {
+        for (AndroidElement element : elements) {
+            assertSame(element, cache.get(element.getId()));
+        }
+    }
+
+    @Test
+    public void batchExceedingLimitIsCachedCompletely() {
+        List<AndroidElement> batch = elements("a", 25);
+        cache.putAll(batch);
+        assertCached(batch);
+    }
+
+    @Test
+    public void nextAdditionShrinksCacheBackToLimit() {
+        cache.putAll(elements("a", 25));
+        List<AndroidElement> next = elements("b", 1);
+        cache.putAll(next);
+        assertCached(next);
+        assertThrows(ElementNotFoundException.class, () -> cache.get("a15"));
+        cache.get("a16");
     }
 
     @Test

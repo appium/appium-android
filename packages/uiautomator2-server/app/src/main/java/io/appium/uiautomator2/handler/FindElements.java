@@ -84,8 +84,7 @@ public class FindElements extends SafeRequestHandler {
         Logger.info(String.format(
                 "Caching %s", pluralize(elements.size(), "found element")));
         List<Object> result = new ArrayList<>();
-        for (AccessibleUiObject element : elements) {
-            AndroidElement androidElement = elementsCache.add(element, false, by, contextId);
+        for (AndroidElement androidElement : elementsCache.addAll(elements, by, contextId)) {
             result.add(androidElement.toModel());
         }
         Logger.info(String.format("Cached %s", pluralize(result.size(), "element")));
