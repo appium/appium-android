@@ -61,8 +61,7 @@ public class UiObject2Element extends BaseElement {
 
     @Override
     public String getContentDesc() {
-        String legacyName = AxNodeInfoHelper.getLegacyContentDescription(toAxNodeInfo(element));
-        return legacyName == null ? element.getContentDescription() : legacyName;
+        return AxNodeInfoHelper.getContentDescription(toAxNodeInfo(element));
     }
 
     @Override

@@ -32,12 +32,17 @@ import org.mockito.junit.MockitoJUnitRunner;
 import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.NoSuchAttributeException;
 import io.appium.uiautomator2.core.AxNodeInfoExtractor;
+import io.appium.uiautomator2.core.AxNodeInfoHelper;
 import io.appium.uiautomator2.utils.Attribute;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -58,13 +63,14 @@ public class ElementAttributeTests {
     @Mock
     private UiObject uiObject;
 
+    private MockedStatic<AxNodeInfoExtractor> extractor;
     private BaseElement uiObject2Element;
     private BaseElement uiObjectElement;
 
     @Before
     public void setup() {
-        staticMocks.mock(AxNodeInfoExtractor.class)
-                .when(() -> AxNodeInfoExtractor.toAxNodeInfo(any())).thenReturn(node);
+        extractor = staticMocks.mock(AxNodeInfoExtractor.class);
+        extractor.when(() -> AxNodeInfoExtractor.toAxNodeInfo(any())).thenReturn(node);
         MockedStatic<UiElementSnapshot> snapshot = staticMocks.mock(UiElementSnapshot.class);
         snapshot.when(() -> UiElementSnapshot.getAttributeValue(node, Attribute.ERROR_TEXT))
                 .thenReturn("Enter a valid email");
@@ -96,6 +102,23 @@ public class ElementAttributeTests {
     @Test
     public void uiObjectElementReturnsPageSourceAttributes() throws Exception {
         assertAttributes(uiObjectElement);
+    }
+
+    @Test
+    public void uiObject2ElementResolvesTheNodeOnceForContentDesc() throws Exception {
+        staticMocks.mock(AxNodeInfoHelper.class)
+                .when(() -> AxNodeInfoHelper.getContentDescription(node)).thenReturn("Close");
+        assertEquals("Close", uiObject2Element.getAttribute("content-desc"));
+        verify(uiObject2, never()).getContentDescription();
+    }
+
+    @Test
+    public void uiObjectElementReportsMissingContentDescAsEmpty() throws Exception {
+        extractor.when(() -> AxNodeInfoExtractor.toNullableAxNodeInfo(eq(uiObject), anyLong()))
+                .thenReturn(node);
+        staticMocks.mock(AxNodeInfoHelper.class);
+        assertEquals("", uiObjectElement.getContentDesc());
+        verify(uiObject, never()).getContentDescription();
     }
 
     @Test

@@ -37,6 +37,12 @@ public abstract class AxNodeInfoExtractor {
     }
 
     @Nullable
+    public static AccessibilityNodeInfo toNullableAxNodeInfo(UiObject object, long timeoutMs) {
+        return (AccessibilityNodeInfo) invoke(getMethod(UiObject.class,
+                "findAccessibilityNodeInfo", long.class), object, timeoutMs);
+    }
+
+    @Nullable
     public static AccessibilityNodeInfo toNullableAxNodeInfo(UiObject2 object, boolean checkStaleness) {
         return checkStaleness
                 ? extractAxNodeInfo(object)
@@ -59,8 +65,7 @@ public abstract class AxNodeInfoExtractor {
         } else if (object instanceof UiObject2) {
             return ((UiObject2) object).getAccessibilityNodeInfo();
         } else if (object instanceof UiObject) {
-            return (AccessibilityNodeInfo) invoke(getMethod(UiObject.class,
-                    "findAccessibilityNodeInfo", long.class), object, 0L);
+            return toNullableAxNodeInfo((UiObject) object, 0L);
         }
         throw new IllegalArgumentException(String.format("Unknown object type '%s'",
                 object == null ? null : object.getClass().getName()));

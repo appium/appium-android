@@ -157,6 +157,7 @@ public class AxNodeInfoHelper {
             "androidx.view.accessibility.AccessibilityNodeInfoCompat.CONTAINER_TITLE_KEY";
     private static final String CHROME_ROLE_EXTRA_KEY = "AccessibilityNodeInfo.chromeRole";
 
+    /** The raw supplemental description of the node */
     @Nullable
     public static String getSupplementalDescription(AccessibilityNodeInfo nodeInfo) {
         return charSequenceToNullableString(Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
@@ -164,6 +165,7 @@ public class AxNodeInfoHelper {
                 : getExtraCharSequence(nodeInfo, SUPPLEMENTAL_DESCRIPTION_EXTRA_KEY));
     }
 
+    /** The raw container title of the node */
     @Nullable
     public static String getContainerTitle(AccessibilityNodeInfo nodeInfo) {
         return charSequenceToNullableString(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -207,6 +209,7 @@ public class AxNodeInfoHelper {
         return charSequenceToString(text, replaceNull);
     }
 
+    /** The hint, which includes the web element name if {@link EmulateLegacyWebNames} is on */
     @Nullable
     public static String getHint(AccessibilityNodeInfo nodeInfo) {
         String hint = charSequenceToNullableString(nodeInfo.getHintText());
@@ -215,23 +218,18 @@ public class AxNodeInfoHelper {
                 nodeInfo.getText(), hint, getSupplementalDescription(nodeInfo));
     }
 
+    /**
+     * The content description, which is the web element name instead of the node's value
+     * for links if {@link EmulateLegacyWebNames} is on
+     */
     @Nullable
     public static String getContentDescription(AccessibilityNodeInfo nodeInfo) {
-        String legacyName = getLegacyContentDescription(nodeInfo);
+        String role = getEmulatedWebRole(nodeInfo);
+        String legacyName = role == null ? null
+                : LegacyWebNames.mapContentDescription(role, getSupplementalDescription(nodeInfo));
         return legacyName == null
                 ? charSequenceToNullableString(nodeInfo.getContentDescription())
                 : legacyName;
-    }
-
-    /**
-     * @return the web element name which belongs to the content description instead of
-     * the node's one, or null
-     */
-    @Nullable
-    public static String getLegacyContentDescription(AccessibilityNodeInfo nodeInfo) {
-        String role = getEmulatedWebRole(nodeInfo);
-        return role == null ? null
-                : LegacyWebNames.mapContentDescription(role, getSupplementalDescription(nodeInfo));
     }
 
     /**

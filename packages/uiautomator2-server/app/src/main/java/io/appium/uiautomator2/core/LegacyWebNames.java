@@ -33,7 +33,7 @@ final class LegacyWebNames {
             "comboBoxMenuButton", "comboBoxGrouping", "date", "dateTime", "inputTime"));
     // The text of these is reported as their content description
     private static final Set<String> LINK_ROLES = new HashSet<>(Arrays.asList(
-            "link", "docBackLink", "docBiblioRef", "docGlossRef", "docNoteRef"));
+            "link", "docBackLink", "docBiblioRef", "docGlossref", "docNoteRef"));
 
     private LegacyWebNames() {
     }
@@ -79,7 +79,8 @@ final class LegacyWebNames {
         return isEditable || VALUE_CONTROL_ROLES.contains(role) || isFileInput(role, text, name);
     }
 
-    // A file input has the role of a button: only its "<label>: <value>" name tells it apart
+    // A file input has the role of a button: only its "<label>: <value>" name tells it apart,
+    // so a button labelled by another element as "...: <its text>" matches too
     private static boolean isFileInput(String role, @Nullable CharSequence value,
                                        @Nullable String name) {
         if (!"button".equals(role) || isNullOrEmpty(value) || name == null) {

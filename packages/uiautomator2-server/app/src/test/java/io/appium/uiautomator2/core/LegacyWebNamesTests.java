@@ -48,6 +48,8 @@ public class LegacyWebNamesTests {
                 LegacyWebNames.mapContentDescription("link", "Open settings"));
         assertNull(LegacyWebNames.mapText("link", false, null, "Open settings", null));
         assertNull(LegacyWebNames.mapContentDescription("link", null));
+        // Chromium's spelling, with a lowercase "r"
+        assertEquals("Term", LegacyWebNames.mapContentDescription("docGlossref", "Term"));
     }
 
     @Test
