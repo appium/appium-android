@@ -32,6 +32,7 @@ import io.appium.uiautomator2.model.settings.AlwaysTraversableViewClasses;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.utils.Attribute;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -57,6 +58,19 @@ public class UiElementSnapshotTests {
     public void tearDown() {
         Settings.get(AlwaysTraversableViewClasses.class).update(originalClasses);
         Settings.get(AllowInvisibleElements.class).update(originalAllowInvisible);
+    }
+
+    @Test
+    public void shouldSelectAttributesInXmlOrderForEachSnapshot() {
+        AccessibilityNodeInfo child = node("Button", true);
+        AccessibilityNodeInfo root = node("Group", true, child);
+        UiElementSnapshot tree = UiElementSnapshot.take(root,
+                EnumSet.of(Attribute.DISPLAYED, Attribute.INDEX));
+        Attribute[] expected = {Attribute.INDEX, Attribute.CLASS, Attribute.DISPLAYED};
+        assertArrayEquals(expected, tree.attributeKeys().toArray());
+        assertArrayEquals(expected, tree.getChildren().get(0).attributeKeys().toArray());
+        UiElementSnapshot next = UiElementSnapshot.take(root, EnumSet.noneOf(Attribute.class));
+        assertEquals(EnumSet.of(Attribute.CLASS), next.getChildren().get(0).attributeKeys());
     }
 
     @Test

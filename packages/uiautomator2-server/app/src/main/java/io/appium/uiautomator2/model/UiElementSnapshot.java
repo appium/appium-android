@@ -35,7 +35,7 @@ import androidx.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,12 +83,11 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
             Attribute.IS_COLLECTION, Attribute.IS_COLLECTION_ITEM
             // Skip CONTENT_SIZE as it is quite expensive to compute it for each element
     };
-    private final static Attribute[] TOAST_NODE_ATTRIBUTES = new Attribute[]{
+    private final static Attribute[] TOAST_NODE_ATTRIBUTES = selectAttributes(EnumSet.of(
             Attribute.TEXT, Attribute.CLASS, Attribute.PACKAGE, Attribute.DISPLAYED,
             Attribute.INDEX
-    };
+    ));
 
-    private final Set<Attribute> includedAttributes = new HashSet<>();
     private final Map<Attribute, Object> attributes;
     private final List<UiElementSnapshot> children;
     private final int depth;
@@ -96,25 +95,22 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
     private final int index;
 
     private UiElementSnapshot(AccessibilityNodeInfo node, int index, int depth, int maxDepth,
-                              Set<Attribute> includedAttributes) {
+                              Attribute[] includedAttributes) {
         super(Objects.requireNonNull(node));
         this.depth = depth;
         this.maxDepth = maxDepth;
         this.index = index;
-        // Class name attribute should always be there
-        this.includedAttributes.add(Attribute.CLASS);
-        this.includedAttributes.addAll(includedAttributes);
-        this.attributes = collectAttributes();
-        this.children = buildChildren(node);
+        this.attributes = collectAttributes(includedAttributes);
+        this.children = buildChildren(node, includedAttributes);
     }
 
     private UiElementSnapshot(AccessibilityNodeInfo node, int index, int depth,
-                              Set<Attribute> includedAttributes) {
+                              Attribute[] includedAttributes) {
         this(node, index, depth, Settings.get(SnapshotMaxDepth.class).getValue(), includedAttributes);
     }
 
     private UiElementSnapshot(AccessibilityNodeInfo[] childNodes,
-                              Set<Attribute> includedAttributes) {
+                              Attribute[] includedAttributes) {
         super(null);
         this.depth = 0;
         this.index = 0;
@@ -301,9 +297,16 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
         return TextData.parseTextData(textSizeInPx, textSizeUnit);
     }
 
-    private Map<Attribute, Object> collectAttributes() {
+    // Select once per tree in XML order. All descendants share this read-only array.
+    private static Attribute[] selectAttributes(Set<Attribute> requested) {
+        return Arrays.stream(SUPPORTED_ATTRIBUTES)
+                .filter(attr -> attr == Attribute.CLASS || requested.contains(attr))
+                .toArray(Attribute[]::new);
+    }
+
+    private Map<Attribute, Object> collectAttributes(Attribute[] includedAttributes) {
         Map<Attribute, Object> result = new LinkedHashMap<>();
-        for (Attribute attr : SUPPORTED_ATTRIBUTES) {
+        for (Attribute attr : includedAttributes) {
             if (attr.equals(Attribute.EXTRAS) &&
                     !Settings.get(IncludeExtrasInPageSource.class).getValue()) {
                 continue;
@@ -316,16 +319,14 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
                     !Settings.get(IncludeExtraRenderingInfo.class).getValue()) {
                 continue;
             }
-            if (includedAttributes.isEmpty() || includedAttributes.contains(attr)) {
-                putAttribute(result, attr, getNodeAttributeValue(attr));
-            }
+            putAttribute(result, attr, getNodeAttributeValue(attr));
         }
         return Collections.unmodifiableMap(result);
     }
 
     public static UiElementSnapshot take(AccessibilityNodeInfo[] roots, List<CharSequence> toastMSGs,
                                          Set<Attribute> includedAttributes) {
-        UiElementSnapshot uiRoot = new UiElementSnapshot(roots, includedAttributes);
+        UiElementSnapshot uiRoot = new UiElementSnapshot(roots, selectAttributes(includedAttributes));
         for (CharSequence toastMSG : toastMSGs) {
             Logger.info(String.format("Adding toast message to root: %s", toastMSG));
             uiRoot.addToastMsg(toastMSG);
@@ -335,17 +336,17 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
 
     public static UiElementSnapshot take(AccessibilityNodeInfo rootElement, Set<Attribute> includedAttributes) {
         return new UiElementSnapshot(rootElement, AxNodeInfoHelper.calculateIndex(rootElement), 0,
-                includedAttributes);
+                selectAttributes(includedAttributes));
     }
 
     public static UiElementSnapshot take(AccessibilityNodeInfo rootElement, int maxDepth,
                                          Set<Attribute> includedAttributes) {
         return new UiElementSnapshot(rootElement, AxNodeInfoHelper.calculateIndex(rootElement), 0,
-                maxDepth, includedAttributes);
+                maxDepth, selectAttributes(includedAttributes));
     }
 
     private static UiElementSnapshot take(AccessibilityNodeInfo rootElement, int index, int depth,
-                                          Set<Attribute> includedAttributes) {
+                                          Attribute[] includedAttributes) {
         return new UiElementSnapshot(rootElement, index, depth, includedAttributes);
     }
 
@@ -357,7 +358,7 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
         node.setVisibleToUser(true);
         setField("mSealed", true, node);
         this.children.add(new UiElementSnapshot(node, this.children.size(), 0,
-                new HashSet<>(Arrays.asList(TOAST_NODE_ATTRIBUTES))));
+                TOAST_NODE_ATTRIBUTES));
     }
 
     /**
@@ -377,7 +378,7 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
                 .anyMatch(pattern -> Pattern.matches(pattern, className));
     }
 
-    private List<UiElementSnapshot> buildChildren(AccessibilityNodeInfo node) {
+    private List<UiElementSnapshot> buildChildren(AccessibilityNodeInfo node, Attribute[] includedAttributes) {
         final int childCount = node.getChildCount();
         if (childCount == 0 || (maxDepth >= 0 && depth >= maxDepth)) {
             if (depth >= maxDepth) {
