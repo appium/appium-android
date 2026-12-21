@@ -25,7 +25,6 @@ import androidx.test.uiautomator.UiObject;
 import androidx.test.uiautomator.UiObject2;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -45,10 +44,8 @@ import static io.appium.uiautomator2.utils.ElementLocationHelpers.getXPathNodeMa
 
 public class ElementsCache {
     private final LruCache<String, AndroidElement> cache;
-    private final int maxSize;
 
     ElementsCache(int maxSize) {
-        this.maxSize = maxSize;
         this.cache = new LruCache<>(maxSize);
     }
 
@@ -178,16 +175,23 @@ public class ElementsCache {
 
     @VisibleForTesting
     void put(AndroidElement element) {
-        putAll(Collections.singletonList(element));
+        synchronized (cache) {
+            cache.put(element.getId(), element);
+        }
     }
 
     @VisibleForTesting
     void putAll(List<AndroidElement> elements) {
         synchronized (cache) {
-            // A large batch may exceed the limit until the next addition, so all its ids stay usable
-            cache.resize(Math.max(maxSize, elements.size()));
-            for (AndroidElement element : elements) {
-                cache.put(element.getId(), element);
+            final int count = Math.min(elements.size(), cache.maxSize());
+            if (count < elements.size()) {
+                Logger.warn(String.format("Found %s elements, but only the first %s of them can be " +
+                        "cached. The other ids are not usable. Consider a narrower selector",
+                        elements.size(), count));
+            }
+            // Reverse order, so the last matches are evicted first
+            for (int i = count - 1; i >= 0; i--) {
+                put(elements.get(i));
             }
         }
     }
@@ -239,7 +243,7 @@ public class ElementsCache {
     }
 
     /**
-     * Caches all matches of a single lookup. None of them evicts another one.
+     * Caches matches of a single lookup, at most as many as the cache limit allows.
      */
     public List<AndroidElement> addAll(List<AccessibleUiObject> elements, @Nullable By by,
                                        @Nullable String contextId) {

@@ -133,27 +133,28 @@ public class ElementsCacheTests {
         return result;
     }
 
-    private void assertCached(List<AndroidElement> elements) {
-        for (AndroidElement element : elements) {
-            assertSame(element, cache.get(element.getId()));
-        }
+    private void assertEvicted(String id) {
+        assertThrows(ElementNotFoundException.class, () -> cache.get(id));
     }
 
     @Test
-    public void batchExceedingLimitIsCachedCompletely() {
+    public void batchExceedingLimitKeepsFirstElements() {
         List<AndroidElement> batch = elements("a", 25);
         cache.putAll(batch);
-        assertCached(batch);
+        for (int i = 0; i < 10; i++) {
+            assertSame(batch.get(i), cache.get("a" + i));
+        }
+        assertEvicted("a10");
+        assertEvicted("a24");
     }
 
     @Test
-    public void nextAdditionShrinksCacheBackToLimit() {
-        cache.putAll(elements("a", 25));
-        List<AndroidElement> next = elements("b", 1);
-        cache.putAll(next);
-        assertCached(next);
-        assertThrows(ElementNotFoundException.class, () -> cache.get("a15"));
-        cache.get("a16");
+    public void lastElementsOfBatchAreEvictedFirst() {
+        cache.putAll(elements("a", 10));
+        cache.putAll(elements("b", 1));
+        assertEvicted("a9");
+        cache.get("a0");
+        cache.get("b0");
     }
 
     @Test
