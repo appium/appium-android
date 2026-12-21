@@ -22,6 +22,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.Nullable;
 import androidx.test.uiautomator.UiObject;
+import androidx.test.uiautomator.UiObjectNotFoundException;
 import androidx.test.uiautomator.UiObject2;
 
 import java.util.ArrayList;
@@ -183,14 +184,8 @@ public class ElementsCache {
     @VisibleForTesting
     void putAll(List<AndroidElement> elements) {
         synchronized (cache) {
-            final int count = Math.min(elements.size(), cache.maxSize());
-            if (count < elements.size()) {
-                Logger.warn(String.format("Found %s elements, but only the first %s of them can be " +
-                        "cached. The other ids are not usable. Consider a narrower selector",
-                        elements.size(), count));
-            }
             // Reverse order, so the last matches are evicted first
-            for (int i = count - 1; i >= 0; i--) {
+            for (int i = elements.size() - 1; i >= 0; i--) {
                 put(elements.get(i));
             }
         }
@@ -244,14 +239,28 @@ public class ElementsCache {
 
     /**
      * Caches matches of a single lookup, at most as many as the cache limit allows.
+     *
+     * @return models of all matches, including the ones that are not cached
      */
-    public List<AndroidElement> addAll(List<AccessibleUiObject> elements, @Nullable By by,
-                                       @Nullable String contextId) {
-        List<AndroidElement> result = new ArrayList<>(elements.size());
-        for (AccessibleUiObject element : elements) {
-            result.add(toAndroidElement(element, false, by, contextId));
+    public List<Object> addAll(List<AccessibleUiObject> elements, @Nullable By by,
+                               @Nullable String contextId) throws UiObjectNotFoundException {
+        final int cacheable = Math.min(elements.size(), cache.maxSize());
+        if (cacheable < elements.size()) {
+            Logger.warn(String.format("Found %s elements, but only the first %s of them can be " +
+                    "cached. The other ids are not usable. Consider a narrower selector",
+                    elements.size(), cacheable));
         }
-        putAll(result);
-        return result;
+        // Wrappers of the matches that are not cached are not retained
+        List<Object> models = new ArrayList<>(elements.size());
+        List<AndroidElement> toCache = new ArrayList<>(cacheable);
+        for (AccessibleUiObject element : elements) {
+            AndroidElement androidElement = toAndroidElement(element, false, by, contextId);
+            models.add(androidElement.toModel());
+            if (toCache.size() < cacheable) {
+                toCache.add(androidElement);
+            }
+        }
+        putAll(toCache);
+        return models;
     }
 }
