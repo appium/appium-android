@@ -33,7 +33,6 @@ import io.appium.uiautomator2.core.AxNodeInfoHelper;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.utils.Attribute;
 import io.appium.uiautomator2.utils.ContentSizeHelpers;
-import io.appium.uiautomator2.utils.LegacyWebNames;
 import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.PositionHelper;
 
@@ -62,7 +61,8 @@ public class UiObject2Element extends BaseElement {
 
     @Override
     public String getContentDesc() {
-        return element.getContentDescription();
+        String legacyName = AxNodeInfoHelper.getLegacyContentDescription(toAxNodeInfo(element));
+        return legacyName == null ? element.getContentDescription() : legacyName;
     }
 
     @Override
@@ -84,7 +84,7 @@ public class UiObject2Element extends BaseElement {
                 result = getText();
                 break;
             case CONTENT_DESC:
-                result = element.getContentDescription();
+                result = getContentDesc();
                 break;
             case CLASS:
                 result = element.getClassName();
@@ -135,7 +135,7 @@ public class UiObject2Element extends BaseElement {
                 result = AxNodeInfoHelper.getPackageName(toAxNodeInfo(element));
                 break;
             case HINT:
-                result = LegacyWebNames.getHint(toAxNodeInfo(element));
+                result = AxNodeInfoHelper.getHint(toAxNodeInfo(element));
                 break;
             case SELECTION_END:
             case SELECTION_START:

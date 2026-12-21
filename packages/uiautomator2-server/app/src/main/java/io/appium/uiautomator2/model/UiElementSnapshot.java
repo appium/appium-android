@@ -55,7 +55,6 @@ import io.appium.uiautomator2.model.settings.IncludeExtrasInPageSource;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.model.settings.SnapshotMaxDepth;
 import io.appium.uiautomator2.utils.Attribute;
-import io.appium.uiautomator2.utils.LegacyWebNames;
 import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.StringHelpers;
 
@@ -149,7 +148,7 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
             case CLICKABLE:
                 return node.isClickable();
             case CONTENT_DESC:
-                return charSequenceToNullableString(node.getContentDescription());
+                return AxNodeInfoHelper.getContentDescription(node);
             case ENABLED:
                 return node.isEnabled();
             case FOCUSABLE:
@@ -179,7 +178,7 @@ public class UiElementSnapshot extends UiElement<AccessibilityNodeInfo, UiElemen
             case TEXT:
                 return AxNodeInfoHelper.getText(node, true);
             case HINT:
-                return LegacyWebNames.getHint(node);
+                return AxNodeInfoHelper.getHint(node);
             case IMPORTANT_FOR_ACCESSIBILITY:
                 return node.isImportantForAccessibility();
             case SCREEN_READER_FOCUSABLE:

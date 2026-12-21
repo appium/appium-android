@@ -35,11 +35,11 @@ import io.appium.uiautomator2.model.CollectionInfo;
 import io.appium.uiautomator2.model.CollectionItemInfo;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.model.internal.GestureController;
+import io.appium.uiautomator2.model.settings.EmulateLegacyWebNames;
 import io.appium.uiautomator2.model.settings.MapTestTagToResourceId;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.model.settings.SimpleBoundsCalculation;
 import io.appium.uiautomator2.model.settings.SnapshotMaxDepth;
-import io.appium.uiautomator2.utils.LegacyWebNames;
 import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.ModelUtils;
 
@@ -155,6 +155,7 @@ public class AxNodeInfoHelper {
             "androidx.view.accessibility.AccessibilityNodeInfoCompat.SUPPLEMENTAL_DESCRIPTION_KEY";
     private static final String CONTAINER_TITLE_EXTRA_KEY =
             "androidx.view.accessibility.AccessibilityNodeInfoCompat.CONTAINER_TITLE_KEY";
+    private static final String CHROME_ROLE_EXTRA_KEY = "AccessibilityNodeInfo.chromeRole";
 
     @Nullable
     public static String getSupplementalDescription(AccessibilityNodeInfo nodeInfo) {
@@ -168,6 +169,18 @@ public class AxNodeInfoHelper {
         return charSequenceToNullableString(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 ? nodeInfo.getContainerTitle()
                 : getExtraCharSequence(nodeInfo, CONTAINER_TITLE_EXTRA_KEY));
+    }
+
+    /**
+     * @return the Chrome role of a web node whose names are emulated, or null
+     */
+    @Nullable
+    private static String getEmulatedWebRole(AccessibilityNodeInfo nodeInfo) {
+        if (!Settings.get(EmulateLegacyWebNames.class).getValue()) {
+            return null;
+        }
+        CharSequence role = getExtraCharSequence(nodeInfo, CHROME_ROLE_EXTRA_KEY);
+        return charSequenceToNullableString(role);
     }
 
     @Nullable
@@ -185,7 +198,40 @@ public class AxNodeInfoHelper {
         if (nodeInfo.getRangeInfo() != null) {
             return Float.toString(nodeInfo.getRangeInfo().getCurrent());
         }
-        return charSequenceToString(LegacyWebNames.getText(nodeInfo), replaceNull);
+        CharSequence text = nodeInfo.getText();
+        String role = getEmulatedWebRole(nodeInfo);
+        if (role != null) {
+            text = LegacyWebNames.mapText(role, nodeInfo.isEditable(), text,
+                    getSupplementalDescription(nodeInfo), getContainerTitle(nodeInfo));
+        }
+        return charSequenceToString(text, replaceNull);
+    }
+
+    @Nullable
+    public static String getHint(AccessibilityNodeInfo nodeInfo) {
+        String hint = charSequenceToNullableString(nodeInfo.getHintText());
+        String role = getEmulatedWebRole(nodeInfo);
+        return role == null ? hint : LegacyWebNames.mapHint(role, nodeInfo.isEditable(),
+                nodeInfo.getText(), hint, getSupplementalDescription(nodeInfo));
+    }
+
+    @Nullable
+    public static String getContentDescription(AccessibilityNodeInfo nodeInfo) {
+        String legacyName = getLegacyContentDescription(nodeInfo);
+        return legacyName == null
+                ? charSequenceToNullableString(nodeInfo.getContentDescription())
+                : legacyName;
+    }
+
+    /**
+     * @return the web element name which belongs to the content description instead of
+     * the node's one, or null
+     */
+    @Nullable
+    public static String getLegacyContentDescription(AccessibilityNodeInfo nodeInfo) {
+        String role = getEmulatedWebRole(nodeInfo);
+        return role == null ? null
+                : LegacyWebNames.mapContentDescription(role, getSupplementalDescription(nodeInfo));
     }
 
     /**

@@ -32,7 +32,7 @@ public class UiSelectorHelper {
             Attribute.PACKAGE, Attribute.CLASS,
             // For proper selector matching it is important to not replace nulls with empty strings
             Attribute.ORIGINAL_TEXT,
-            Attribute.CONTENT_DESC, Attribute.RESOURCE_ID, Attribute.CHECKABLE,
+            Attribute.RESOURCE_ID, Attribute.CHECKABLE,
             Attribute.CHECKED, Attribute.CLICKABLE, Attribute.ENABLED, Attribute.FOCUSABLE,
             Attribute.FOCUSED, Attribute.LONG_CLICKABLE, Attribute.PASSWORD, Attribute.SCROLLABLE,
             Attribute.SELECTED, Attribute.INDEX
@@ -55,7 +55,10 @@ public class UiSelectorHelper {
      */
     public static UiSelector toUiSelector(AccessibilityNodeInfo node) {
         UiElementSnapshot uiElementSnapshot = UiElementSnapshot.take(node, 0, MATCHING_ATTRIBUTES_SET);
-        return new UiSelectorHelper(new UiSelector(), uiElementSnapshot).selector;
+        UiSelector selector = new UiSelectorHelper(new UiSelector(), uiElementSnapshot).selector;
+        // Matched against the raw node, while the page source value may be emulated
+        CharSequence description = node.getContentDescription();
+        return description == null ? selector : selector.description(description.toString());
     }
 
     private void addSearchCriteria(Attribute key, @Nullable Object value) {
@@ -72,9 +75,6 @@ public class UiSelectorHelper {
                 break;
             case ORIGINAL_TEXT:
                 selector = selector.text((String) value);
-                break;
-            case CONTENT_DESC:
-                selector = selector.description((String) value);
                 break;
             case RESOURCE_ID:
                 selector = selector.resourceId((String) value);
