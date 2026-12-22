@@ -60,7 +60,7 @@ public class DefaultResultSequence extends ResultSequence {
 	 */
 	public void add(AnyType item) {
 		assert item != null;
-		EvaluationLimits.checkSequenceLength(_seq.size() + 1);
+		EvaluationLimits.chargeItems(1);
 		_seq.add(item);
 	}
 
@@ -70,7 +70,7 @@ public class DefaultResultSequence extends ResultSequence {
 	 */
 	public void concat(ResultSequence rs) {
 		for (Iterator i = rs.iterator(); i.hasNext();) {
-			EvaluationLimits.checkSequenceLength(_seq.size() + 1);
+			EvaluationLimits.chargeItems(1);
 			_seq.add(i.next());
 		}
 	}

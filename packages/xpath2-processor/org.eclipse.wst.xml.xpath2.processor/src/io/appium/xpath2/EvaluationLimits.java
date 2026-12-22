@@ -26,10 +26,15 @@ import java.util.regex.Pattern;
  * }
  * }</pre>
  *
+ * <p>Memory is a budget of estimated bytes that everything created by the evaluation is charged
+ * against: sequence items, strings and numbers. It is not the size of what is alive, since the
+ * processor cannot tell when a value is released, so it is an upper bound of it. See the
+ * {@code ITEM_BYTES}, {@code STRING_BYTES} and {@code NUMBER_BYTES} constants for the estimates.
+ *
  * <p>Without a scope nothing is limited. Once a limit is hit the scope stays failed: every further
  * check throws again, in case a caller of the processor swallows the exception.
  * Expression code never runs more than a few thousand steps between two checks, except inside the
- * JDK itself (sorting, big number arithmetic), which is bounded by the size limits.
+ * JDK itself (sorting, big number arithmetic), which is bounded by the size of a number.
  */
 public final class EvaluationLimits {
     private static final ThreadLocal<State> ACTIVE = new ThreadLocal<>();
@@ -37,21 +42,22 @@ public final class EvaluationLimits {
     private static final int CLOCK_MASK = 15;
     private static final int CHAR_CLOCK_MASK = 1023;
 
+    // Estimated bytes on the JVM of a sequence slot with the wrapper of its item, of a string besides
+    // its characters, and of an xs:integer/xs:decimal besides its digits (measured: 750 per integer)
+    private static final long ITEM_BYTES = 64;
+    private static final long STRING_BYTES = 48;
+    private static final long NUMBER_BYTES = 700;
+    // A number takes long to multiply or divide when it is longer, whatever the budget is
+    private static final long MAX_NUMBER_BITS = 1_000_000;
+    // Matches of regular expressions that are left running after their time is up
+    private static final int MAX_ABANDONED_MATCHES = 2;
+
     private final long timeoutMillis;
-    private final int maxSequenceLength;
-    private final int maxStringBytes;
-    private final int maxNumberDigits;
-    private final int maxAbandonedMatches;
-    private final long maxNumberBits;
+    private final long maxMemoryBytes;
 
     private EvaluationLimits(Builder builder) {
         this.timeoutMillis = builder.timeoutMillis;
-        this.maxSequenceLength = builder.maxSequenceLength;
-        this.maxStringBytes = builder.maxStringBytes;
-        this.maxNumberDigits = builder.maxNumberDigits;
-        this.maxAbandonedMatches = builder.maxAbandonedMatches;
-        // A decimal digit takes 3.32 bits
-        this.maxNumberBits = maxNumberDigits * 332L / 100 + 1;
+        this.maxMemoryBytes = builder.maxMemoryBytes;
     }
 
     /** Limits with the default of every option. */
@@ -66,10 +72,7 @@ public final class EvaluationLimits {
     /** Every option is positive, and has a default that suits a process with a heap of 100+ MB. */
     public static final class Builder {
         private long timeoutMillis = 10_000;
-        private int maxSequenceLength = 100_000;
-        private int maxStringBytes = 2_000_000;
-        private int maxNumberDigits = 100_000;
-        private int maxAbandonedMatches = 2;
+        private long maxMemoryBytes = 64L * 1024 * 1024;
 
         private Builder() {
         }
@@ -81,36 +84,12 @@ public final class EvaluationLimits {
         }
 
         /**
-         * Most items one sequence may hold. An item takes about 150 bytes, so the default of 100,000
-         * is about 15 MB per sequence.
+         * Memory the evaluation may use, in estimated bytes of everything it creates. An
+         * {@code xs:integer} costs about 750 bytes, a string of 100 characters about 250, and a slot of
+         * a sequence 64. Defaults to 64 MB.
          */
-        public Builder maxSequenceLength(int value) {
-            maxSequenceLength = (int) positive("maxSequenceLength", value);
-            return this;
-        }
-
-        /**
-         * Most bytes one string may take, counted as two per character, the worst case of the
-         * UTF-16 text of a string. Defaults to 2,000,000, that is 1,000,000 characters.
-         */
-        public Builder maxStringBytes(int value) {
-            maxStringBytes = (int) positive("maxStringBytes", value);
-            return this;
-        }
-
-        /** Most digits an {@code xs:integer} or {@code xs:decimal} may hold. Defaults to 100,000. */
-        public Builder maxNumberDigits(int value) {
-            maxNumberDigits = (int) positive("maxNumberDigits", value);
-            return this;
-        }
-
-        /**
-         * Most matches of regular expressions that may be left running after their time is up, on the
-         * platforms where a match cannot be interrupted (see {@link #interruptibly}). Further regular
-         * expressions are refused until those end. Defaults to 2.
-         */
-        public Builder maxAbandonedMatches(int value) {
-            maxAbandonedMatches = (int) positive("maxAbandonedMatches", value);
+        public Builder maxMemoryBytes(long value) {
+            maxMemoryBytes = positive("maxMemoryBytes", value);
             return this;
         }
 
@@ -175,6 +154,7 @@ public final class EvaluationLimits {
         final State previous;
         volatile LimitExceededException failure;
         int ticks;
+        long chargedBytes;
 
         State(EvaluationLimits limits, long deadlineNanos, State previous) {
             this.limits = limits;
@@ -209,38 +189,88 @@ public final class EvaluationLimits {
         }
     }
 
-    /** Called before a sequence grows to {@code length} items. */
-    public static void checkSequenceLength(int length) {
-        State s = ACTIVE.get();
-        if (s != null) {
-            s.tick(CLOCK_MASK);
-            if (length > s.limits.maxSequenceLength) {
-                throw s.fail(String.format("A sequence holds more than %s items", s.limits.maxSequenceLength));
-            }
+    private static String memoryMessage(State s) {
+        return String.format("The evaluation needs more than %s bytes of memory", s.limits.maxMemoryBytes);
+    }
+
+    private static void charge(State s, long bytes) {
+        s.tick(CLOCK_MASK);
+        s.chargedBytes += bytes;
+        if (s.chargedBytes > s.limits.maxMemoryBytes) {
+            throw s.fail(memoryMessage(s));
         }
     }
 
-    /** Called with the number of characters of a string that is about to be created. */
+    /** The memory charged so far, to give back what a part of the evaluation only used for a while. */
+    public static long mark() {
+        State s = ACTIVE.get();
+        return s == null ? 0 : s.chargedBytes;
+    }
+
+    /**
+     * Gives back what was charged since {@code mark}, except for the slots of {@code keptItems} items
+     * that stay in a result. For an intermediate value that is dropped, so that a query that goes through
+     * many of them is not charged for the sum of them.
+     */
+    public static void release(long mark, long keptItems) {
+        State s = ACTIVE.get();
+        if (s != null) {
+            s.chargedBytes = Math.min(s.chargedBytes, mark + keptItems * ITEM_BYTES);
+        }
+    }
+
+    /** Called when {@code count} items are added to sequences. */
+    public static void chargeItems(long count) {
+        State s = ACTIVE.get();
+        if (s != null) {
+            charge(s, count * ITEM_BYTES);
+        }
+    }
+
+    /** Called when a string of {@code chars} characters is created. */
+    public static void chargeString(long chars) {
+        State s = ACTIVE.get();
+        if (s != null) {
+            charge(s, STRING_BYTES + chars * 2);
+        }
+    }
+
+    /** Called when a number is created. */
+    public static BigDecimal chargeNumber(BigDecimal value) {
+        State s = ACTIVE.get();
+        if (s != null) {
+            if (value.unscaledValue().bitLength() > MAX_NUMBER_BITS
+                    || Math.abs((long) value.scale()) > MAX_NUMBER_BITS) {
+                throw s.fail(String.format("A number holds more than %s bits", MAX_NUMBER_BITS));
+            }
+            charge(s, NUMBER_BYTES + value.unscaledValue().bitLength() / 8);
+        }
+        return value;
+    }
+
+    /**
+     * Called before a string that is built piece by piece grows to {@code chars} characters. Nothing is
+     * charged, as the string is when it is created.
+     */
     public static void checkStringLength(long chars) {
         State s = ACTIVE.get();
         if (s != null) {
             s.tick(CLOCK_MASK);
-            if (chars * 2 > s.limits.maxStringBytes) {
-                throw s.fail(String.format("A string takes more than %s bytes", s.limits.maxStringBytes));
+            if (s.chargedBytes + STRING_BYTES + chars * 2 > s.limits.maxMemoryBytes) {
+                throw s.fail(memoryMessage(s));
             }
         }
     }
 
-    public static BigDecimal checkNumber(BigDecimal value) {
+    /** Called before a range of {@code items} integers, which is created when it is read. */
+    public static void checkRangeLength(long items) {
         State s = ACTIVE.get();
         if (s != null) {
             s.tick(CLOCK_MASK);
-            if (value.unscaledValue().bitLength() > s.limits.maxNumberBits
-                    || Math.abs((long) value.scale()) > s.limits.maxNumberDigits) {
-                throw s.fail(String.format("A number holds more than %s digits", s.limits.maxNumberDigits));
+            if (s.chargedBytes + items * (ITEM_BYTES + NUMBER_BYTES) > s.limits.maxMemoryBytes) {
+                throw s.fail(memoryMessage(s));
             }
         }
-        return value;
     }
 
     /**
@@ -309,7 +339,7 @@ public final class EvaluationLimits {
      * Runs a regular expression match. Where the regex engine reads the text through the
      * {@link CharSequence} (the JDK), the guard of {@link #guard} interrupts it. Where it copies the
      * text and matches natively (Android), nothing can interrupt it, so the match runs on a worker
-     * thread, which is left behind when the time is up. At most {@link Builder#maxAbandonedMatches(int)}
+     * thread, which is left behind when the time is up. At most two
      * such matches may be left running, further ones are refused until those end, so a hostile
      * expression costs a couple of busy threads at most, instead of the whole process.
      */
@@ -319,7 +349,7 @@ public final class EvaluationLimits {
             return work.run();
         }
         s.tick(0);
-        if (ABANDONED_MATCHES.get() >= s.limits.maxAbandonedMatches) {
+        if (ABANDONED_MATCHES.get() >= MAX_ABANDONED_MATCHES) {
             throw s.fail("Regular expressions are unavailable, as earlier matches take too long");
         }
         final AtomicInteger status = new AtomicInteger(); // 0: running, 1: done, 2: left behind

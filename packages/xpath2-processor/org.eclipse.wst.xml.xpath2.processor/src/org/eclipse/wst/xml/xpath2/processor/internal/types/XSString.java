@@ -49,7 +49,7 @@ public class XSString extends CtrType implements CmpEq, CmpGt, CmpLt {
 	 */
 	public XSString(String x) {
 		if (x != null) {
-			EvaluationLimits.checkStringLength(x.length());
+			EvaluationLimits.chargeString(x.length());
 		}
 		_value = x;
 	}

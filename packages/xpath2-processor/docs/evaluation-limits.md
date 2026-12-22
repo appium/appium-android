@@ -5,8 +5,7 @@ An expression from an untrusted client can take any amount of time and memory: n
 ```java
 EvaluationLimits limits = EvaluationLimits.builder()
         .timeoutMillis(10_000)
-        .maxSequenceLength(100_000)
-        .maxStringBytes(2_000_000)
+        .maxMemoryBytes(64L * 1024 * 1024)
         .build();
 try (EvaluationLimits.Scope ignored = limits.enter()) {
     ResultSequence rs = expression.evaluate(dynamicContext, contextItems);
@@ -18,21 +17,34 @@ try (EvaluationLimits.Scope ignored = limits.enter()) {
 
 ## Options
 
-Every option is positive. `EvaluationLimits.defaults()` is the builder with none of them set.
+Both options are positive. `EvaluationLimits.defaults()` is the builder with none of them set.
 
 | Option | Default | Bounds |
 |--|--|--|
 | `timeoutMillis` | 10,000 | Wall clock time of the evaluation |
-| `maxSequenceLength` | 100,000 | Items of one sequence. An item takes about 150 bytes, so pick it for the heap of the process |
-| `maxStringBytes` | 2,000,000 | Bytes of one string, counted as two per character (the worst case of its UTF-16 text) |
-| `maxNumberDigits` | 100,000 | Digits of an `xs:integer` or `xs:decimal` |
-| `maxAbandonedMatches` | 2 | Regular expression matches left running, see below |
+| `maxMemoryBytes` | 64 MB | Estimated bytes of everything the evaluation creates, see below |
+
+## Memory
+
+The memory is a budget, not a measure of the heap. The processor cannot tell when a value is released, so everything the evaluation creates is charged against the budget as it is created, which makes it an upper bound of the memory that is alive. The estimates are measured on a JVM:
+
+| Created | Charged |
+|--|--|
+| A slot of a sequence, with the wrapper of its item | 64 bytes |
+| A string | 48 bytes, and 2 per character (the worst case of its UTF-16 text) |
+| An `xs:integer`, `xs:decimal` | 700 bytes, and 1 per 8 bits of the number. An `xs:integer` takes about 750 bytes |
+
+A value is given back where the processor knows it is dropped: the value of a predicate once it is tested, and the nodes an axis step went through once its predicates are applied. A query like `//node[@text = (...)]` is therefore charged for the nodes it returns, and not for the sum of the temporary values of all the nodes it goes through.
+
+A number is bounded to 1,000,000 bits whatever the budget is, as the time to multiply or divide it grows with its length and cannot be interrupted.
+
+Pick the budget for the heap of the process, the default suits an Android app with 192 MB. `maxMemoryBytes` is not a total of what the process may use: the evaluated document, and the result that the caller keeps, come on top.
 
 ## What is checked
 
 - **Time** is checked at the evaluator loops (variable bindings, steps, predicates, function calls), at every sequence, string and number that is created, and in the loops of `fn:distinct-values`, `fn:index-of` and `fn:deep-equal`.
-- **Memory** is bounded by the size limits above. `fn:concat`, `fn:string-join` and `fn:replace` check as they build, so a huge transient string is never allocated.
-- **Regular expressions.** The JDK engine is interrupted through the `CharSequence` it reads. The Android engine copies the text and matches natively, so a match cannot be stopped there. With a scope active it runs on a worker thread that is left behind when the time is up. At most `maxAbandonedMatches` such matches may be left running, further regular expressions are refused until they end. An expression costs a couple of busy threads at worst, and a regex call takes about 70 µs more.
+- **Memory** is charged where sequences, strings and numbers are created. `fn:concat`, `fn:string-join` and `fn:replace` check as they build, so a huge transient string is never allocated, and a range (`1 to 2000000000`) is checked before it is read.
+- **Regular expressions.** The JDK engine is interrupted through the `CharSequence` it reads. The Android engine copies the text and matches natively, so a match cannot be stopped there. With a scope active it runs on a worker thread that is left behind when the time is up. At most two such matches may be left running, further regular expressions are refused until they end. An expression costs a couple of busy threads at worst, and a regex call takes about 70 µs more.
 - Once a limit is hit, the scope stays failed: every further check throws again, in case a caller swallows the exception.
 - **Not covered:** `StackOverflowError` of a deeply nested expression. It is an `Error` that the caller has to handle.
 

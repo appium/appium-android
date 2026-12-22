@@ -45,19 +45,19 @@ public class ResultBuffer {
 	}
 	
 	public ResultBuffer add(Item at) {
-		EvaluationLimits.checkSequenceLength(values.size() + 1);
+		EvaluationLimits.chargeItems(1);
 		values.add(at);
 		return this;
 	}
 
 	public ResultBuffer append(Item at) {
-		EvaluationLimits.checkSequenceLength(values.size() + 1);
+		EvaluationLimits.chargeItems(1);
 		values.add(at);
 		return this;
 	}
 
 	public ResultBuffer concat(ResultSequence rs) {
-		EvaluationLimits.checkSequenceLength(values.size() + rs.size());
+		EvaluationLimits.chargeItems(rs.size());
 		values.addAll(collectionWrapper(rs));
 		return this;
 	}

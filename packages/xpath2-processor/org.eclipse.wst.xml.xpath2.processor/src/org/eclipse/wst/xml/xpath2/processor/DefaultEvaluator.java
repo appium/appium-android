@@ -2056,11 +2056,15 @@ public class DefaultEvaluator implements XPathVisitor, Evaluator {
 			// do the predicate
 			// XXX saxon doesn't allow for predicates to have
 			// commas... but XPath 2.0 spec seems to do
+			long mark = EvaluationLimits.mark();
 			ResultSequence res = do_expr(exprs.iterator());
+			boolean truth = predicate_truth(res);
+			// The value of the predicate is not kept
+			EvaluationLimits.release(mark, 0);
 
 			// if predicate is true, the context item is definitely
 			// in the sequence
-			if (predicate_truth(res))
+			if (truth)
 				rs.add(focus().context_item());
 
 			if (!focus.advance_cp())
@@ -2083,6 +2087,14 @@ public class DefaultEvaluator implements XPathVisitor, Evaluator {
 	 */
 	public Object visit(AxisStep e) {
 		EvaluationLimits.checkTime();
+		long mark = EvaluationLimits.mark();
+		ResultSequence rs = (ResultSequence) visitAxisStep(e);
+		// What stays is the result, not the nodes that the predicates went through
+		EvaluationLimits.release(mark, rs.size());
+		return rs;
+	}
+
+	private ResultSequence visitAxisStep(AxisStep e) {
 		ResultSequence rs = (ResultSequence) e.step().accept(this);
 
 		// the context positions of a reverse axis step count in reverse

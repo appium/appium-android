@@ -47,7 +47,7 @@ public class RangeResultSequence extends ResultSequence {
 	 *            is the integer position of the end of range.
 	 */
 	public RangeResultSequence(int start, int end) {
-		EvaluationLimits.checkSequenceLength((int) Math.min((long) end - start + 1, Integer.MAX_VALUE));
+		EvaluationLimits.checkRangeLength((int) Math.min((long) end - start + 1, Integer.MAX_VALUE));
 		_size = (end - start) + 1;
 
 		assert _size >= 0;

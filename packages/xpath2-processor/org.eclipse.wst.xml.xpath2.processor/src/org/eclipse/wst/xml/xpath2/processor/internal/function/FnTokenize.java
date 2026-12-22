@@ -122,7 +122,7 @@ public class FnTokenize extends AbstractRegExFunction {
 				String token = src.substring(startpos, matcher.start());
 				startpos = matcher.end();
 				tokens.add(token);
-				EvaluationLimits.checkSequenceLength(tokens.size());
+				EvaluationLimits.chargeItems(1);
 			}
 			if (startpos < endpos) {
 				String token = src.substring(startpos, endpos);

@@ -61,7 +61,7 @@ public class XSDecimal extends NumericType {
 	 *            Number to be stored
 	 */
 	public XSDecimal(BigDecimal x) {
-		_value = EvaluationLimits.checkNumber(x);
+		_value = EvaluationLimits.chargeNumber(x);
 	}
 	
 	public XSDecimal(String x) {
