@@ -52,7 +52,7 @@ public class ElementsCacheOverflowPolicy extends AbstractSetting<String> {
     @Override
     public void update(Object newValue) {
         // apply() errors are only logged, so an unknown value must be rejected here
-        if (newValue instanceof String && !isKnown((String) newValue)) {
+        if (!(newValue instanceof String) || !isKnown((String) newValue)) {
             throw new InvalidArgumentException(String.format(
                     "The '%s' setting must be either '%s' or '%s'. Got: '%s'",
                     SETTING_NAME, TRUNCATE, THROW, newValue));

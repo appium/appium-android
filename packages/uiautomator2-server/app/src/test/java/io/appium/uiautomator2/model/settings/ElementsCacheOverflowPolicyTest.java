@@ -72,6 +72,11 @@ public class ElementsCacheOverflowPolicyTest {
     }
 
     @Test(expected = InvalidArgumentException.class)
+    public void shouldRejectNull() {
+        policy.update(null);
+    }
+
+    @Test(expected = InvalidArgumentException.class)
     public void shouldRejectNonString() {
         policy.update(true);
     }
