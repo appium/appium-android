@@ -130,11 +130,13 @@ describe('android manifest', function () {
   });
 
   afterEach(async function () {
-    sandbox.verify();
-    sandbox.restore();
-    if (tmpRoot) {
-      await fs.rimraf(tmpRoot);
-      tmpRoot = undefined;
+    try {
+      sandbox.verifyAndRestore();
+    } finally {
+      if (tmpRoot) {
+        await fs.rimraf(tmpRoot);
+        tmpRoot = undefined;
+      }
     }
   });
 
@@ -311,7 +313,7 @@ describe('android manifest', function () {
       assert.strictEqual(await adb.targetSdkVersionUsingPKG(APP_PACKAGE, ''), 33);
     });
 
-    it('should use the installed update rather than the hidden system package', async function () {
+    it('should use the first targetSdk match of the dumpsys output', async function () {
       const output = [
         'Packages:',
         '    versionCode=27 minSdk=26 targetSdk=35',
@@ -586,6 +588,8 @@ describe('android manifest', function () {
         'AndroidManifest.xml': 'compiled manifest',
         'classes.dex': 'dex',
       });
+      assert.strictEqual(openedTempDirs.length, 1);
+      assert.strictEqual(await fs.exists(openedTempDirs[0]), false);
     });
 
     it('should remove the temporary folder if repacking fails', async function () {
