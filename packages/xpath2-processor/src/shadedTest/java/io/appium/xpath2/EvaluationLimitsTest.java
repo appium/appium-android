@@ -516,6 +516,64 @@ public class EvaluationLimitsTest {
     }
 
     @Test
+    public void aFailureReachesTheOuterScopeThroughAScopeThatWasClosedFirst() throws Exception {
+        EvaluationLimits.Scope outer = LIMITS.enter();
+        EvaluationLimits.Scope middle = LIMITS.enter();
+        EvaluationLimits.Scope inner = LIMITS.enter();
+        try {
+            try {
+                run("1 to 2000000000");
+                fail("Not stopped");
+            } catch (EvaluationLimits.LimitExceededException expected) {
+                // the inner scope has failed
+            }
+            middle.close();
+            inner.close();
+            assertTrue(outer.isExceeded());
+        } finally {
+            inner.close();
+            middle.close();
+            outer.close();
+        }
+        assertFalse(EvaluationLimits.isActive());
+    }
+
+    @Test
+    public void aRangeOfMoreThanTheIntegersOfAnIntIsRefusedWhateverTheBudgetIs() throws Exception {
+        EvaluationLimits huge = EvaluationLimits.builder().maxMemoryBytes(Long.MAX_VALUE).build();
+        try (EvaluationLimits.Scope scope = huge.enter()) {
+            run("count(-2147483647 to 2147483647)");
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("2147483647 items"));
+        }
+    }
+
+    @Test
+    public void aLongRegularExpressionIsRefusedBeforeItIsCompiled() throws Exception {
+        assertStopped(doubling("a", 14, "matches('a', $s14)"), "longer than");
+        assertStopped(doubling("a", 14, "replace('a', $s14, 'b')"), "longer than");
+        assertStopped(doubling("a", 14, "count(tokenize('a', $s14))"), "longer than");
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("matches('abc', 'b+c')"));
+        }
+    }
+
+    @Test
+    public void translateIsCheckedWhileItBuilds() throws Exception {
+        EvaluationLimits small = EvaluationLimits.builder().timeoutMillis(TIMEOUT_MS).maxMemoryBytes(3_000_000).build();
+        try (EvaluationLimits.Scope scope = small.enter()) {
+            run(doubling("abcdefghij", 17, "string-length(translate($s17, 'abc', 'xyz'))"));
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("memory"));
+        }
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("translate('abcabc', 'abc', 'xy') = 'xyxy'"));
+        }
+    }
+
+    @Test
     public void hugeOptionsDoNotOverflow() throws Exception {
         EvaluationLimits huge = EvaluationLimits.builder().timeoutMillis(Long.MAX_VALUE)
                 .maxMemoryBytes(Long.MAX_VALUE).build();

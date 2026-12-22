@@ -39,6 +39,7 @@ public final class LimitChecks {
     // The most comparisons of a text search, and the longest text that is normalized
     private static final long MAX_SEARCH_WORK = 1_000_000_000L;
     private static final long MAX_NORMALIZE_CHARS = 50_000;
+    private static final int MAX_REGEX_CHARS = 10_000;
     // The longest text of a date, time or duration that is parsed: a valid one is much shorter
     private static final int MAX_TEMPORAL_CHARS = 1_000;
     // The longest wait of a match for a slot of the process
@@ -254,6 +255,9 @@ public final class LimitChecks {
     public static void checkRangeLength(long items) {
         Frame f = current();
         if (f != null) {
+            if (items > Integer.MAX_VALUE) {
+                throw f.fail("A range has more than 2147483647 items");
+            }
             f.checkRoom(mul(items, ITEM_BYTES + NUMBER_BYTES));
         }
     }
@@ -266,6 +270,17 @@ public final class LimitChecks {
             long work = searchedChars > textChars ? 0 : mul(textChars - searchedChars + 1, searchedChars);
             if (work > MAX_SEARCH_WORK) {
                 throw f.fail(String.format("Searching %s characters for %s takes too long", textChars, searchedChars));
+            }
+        }
+    }
+
+    /** Called before a regular expression is compiled, which takes time and memory in its length. */
+    public static void checkRegexLength(String pattern) {
+        Frame f = current();
+        if (f != null) {
+            f.tick(0);
+            if (pattern.length() > MAX_REGEX_CHARS) {
+                throw f.fail(String.format("A regular expression is longer than %s characters", MAX_REGEX_CHARS));
             }
         }
     }
@@ -478,9 +493,14 @@ public final class LimitChecks {
             closed = true;
             OPEN_SCOPES.decrementAndGet();
             if (previous != null) {
-                previous.chargedBytes = add(previous.chargedBytes, chargedBytes);
-                if (failure != null && previous.failure == null) {
-                    previous.failure = failure;
+                // To the nearest scope that is still open, if some between are closed already
+                Frame target = previous;
+                while (target.closed && target.previous != null) {
+                    target = target.previous;
+                }
+                target.chargedBytes = add(target.chargedBytes, chargedBytes);
+                if (failure != null && target.failure == null) {
+                    target.failure = failure;
                 }
             }
             if (ACTIVE.get() == this) {

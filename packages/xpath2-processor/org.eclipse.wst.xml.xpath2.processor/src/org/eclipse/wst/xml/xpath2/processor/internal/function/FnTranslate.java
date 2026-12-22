@@ -124,9 +124,12 @@ public class FnTranslate extends Function {
 		long mark = LimitChecks.mark();
 		Map replacements = buildReplacementMap(mapstr, transstr);
 
+		LimitChecks.checkStringLength(str.length());
 		StringBuffer sb = new StringBuffer(str.length());
 		CodePointIterator strIter = new StringCodePointIterator(str);
 		for (int input = strIter.current(); input != CodePointIterator.DONE; input = strIter.next()) {
+			// The output is checked before it grows, and the clock is read
+			LimitChecks.checkStringLength(sb.length() + 2L);
 			Integer inputCodepoint = Integer.valueOf(input);
 			if (replacements.containsKey(inputCodepoint)) {
 				Integer replaceWith = (Integer)replacements.get(inputCodepoint);
@@ -160,6 +163,7 @@ public class FnTranslate extends Function {
 		int mapFrom = mapIter.current();
 		int mapTo = transIter.current();
 		while (mapFrom != CodePointIterator.DONE) {
+			LimitChecks.checkTime();
 			Integer codepointFrom = Integer.valueOf(mapFrom);
 			if (! replacements.containsKey(codepointFrom)) {
 				// only overwrite if it doesn't exist already

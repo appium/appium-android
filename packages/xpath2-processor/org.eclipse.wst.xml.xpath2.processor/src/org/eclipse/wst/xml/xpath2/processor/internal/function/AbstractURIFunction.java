@@ -121,6 +121,8 @@ public abstract class AbstractURIFunction extends Function {
 		AnyType aat = (AnyType) arg1.item(0);
 		String str = aat.getStringValue();
 
+		// The buffer of the bytes takes up to 3 per character
+		LimitChecks.checkStringLength(3L * str.length() / 2);
 		ByteBuffer buffer = UTF_8.encode(str);
 		// The result has at most 3 characters for a byte that is escaped, 1 for another
 		int capacity = 16;

@@ -100,6 +100,7 @@ public class FnReplace extends Function {
 			return new XSString(LimitChecks.<String, RuntimeException>interruptibly(() -> {
 				// The loop of String.replaceAll, which cannot be stopped or bounded
 				long references = replacement.chars().filter(c -> c == '$').count();
+				LimitChecks.checkRegexLength(pattern);
 				Matcher matcher = Pattern.compile(pattern).matcher(LimitChecks.guard(text));
 				StringBuffer result = new StringBuffer();
 				int copied = 0; // the end of the text that is in the result

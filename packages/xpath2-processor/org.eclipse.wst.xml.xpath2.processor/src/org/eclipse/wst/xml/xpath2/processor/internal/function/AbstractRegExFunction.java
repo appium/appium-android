@@ -43,6 +43,7 @@ public abstract class AbstractRegExFunction extends Function {
 	}
 	
 	private static Matcher compileAndExecute(String pattern, String flags, String src) {
+		LimitChecks.checkRegexLength(pattern);
 		int flag = Pattern.UNIX_LINES;
 		boolean hasUnicodeProperty =
 				pattern.indexOf("\\p{") >= 0 || pattern.indexOf("\\P{") >= 0;
