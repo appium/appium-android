@@ -35,7 +35,7 @@ public class XSUnsignedByte extends XSUnsignedShort {
 	 * Initializes a representation of 0
 	 */
 	public XSUnsignedByte() {
-	  this(BigInteger.valueOf(0));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 	
 	/**

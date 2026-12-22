@@ -35,7 +35,7 @@ public class XSNegativeInteger extends XSNonPositiveInteger {
 	 * Initializes a representation of -1
 	 */
 	public XSNegativeInteger() {
-	  this(BigInteger.valueOf(-1));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(-1)));
 	}
 	
 	/**

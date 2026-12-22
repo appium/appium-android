@@ -34,7 +34,7 @@ public class XSLong extends XSInteger {
 	 * Initializes a representation of 0
 	 */
 	public XSLong() {
-	  this(BigInteger.valueOf(0));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 	
 	/**

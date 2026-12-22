@@ -18,6 +18,9 @@ package org.eclipse.wst.xml.xpath2.processor.internal.function;
 import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.Collection;
 import java.util.Iterator;
 
@@ -76,24 +79,16 @@ public class OpExcept extends Function {
 		ResultSequence one = (ResultSequence) iter.next();
 		ResultSequence two = (ResultSequence) iter.next();
 
-		// XXX lame
+		// The nodes of the second operand, by identity
+		Set second = Collections.newSetFromMap(new IdentityHashMap());
+		for (Iterator j = two.iterator(); j.hasNext();) {
+			LimitChecks.checkTime();
+			second.add(((NodeType) j.next()).node_value());
+		}
 		for (Iterator i = one.iterator(); i.hasNext();) {
 			LimitChecks.checkTime();
 			NodeType node = (NodeType) i.next();
-			boolean found = false;
-
-			// death
-			for (Iterator j = two.iterator(); j.hasNext();) {
-				LimitChecks.checkTime();
-				NodeType node2 = (NodeType) j.next();
-
-				if (node.node_value() == node2.node_value()) {
-					found = true;
-					break;
-				}
-
-			}
-			if (!found)
+			if (! second.contains(node.node_value()))
 				rs.add(node);
 		}
 		rs = NodeType.linarize(rs);

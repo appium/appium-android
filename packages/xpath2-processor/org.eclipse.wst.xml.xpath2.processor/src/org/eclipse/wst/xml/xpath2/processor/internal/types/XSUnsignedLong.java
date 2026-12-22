@@ -35,7 +35,7 @@ public class XSUnsignedLong extends XSNonNegativeInteger {
 	 * Initializes a representation of 0
 	 */
 	public XSUnsignedLong() {
-	  this(BigInteger.valueOf(0));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 	
 	/**

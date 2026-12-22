@@ -51,7 +51,7 @@ public class XSDecimal extends NumericType {
 	 * Initiates a representation of 0.0
 	 */
 	public XSDecimal() {
-		this(BigDecimal.valueOf(0));
+		this(LimitChecks.uncharged(BigDecimal.valueOf(0)));
 	}
 
 	/**
@@ -506,7 +506,7 @@ public class XSDecimal extends NumericType {
 	 * @return A XSDecimal representing the closest long of the number stored.
 	 */
 	public NumericType round_half_to_even(int precision) {
-		LimitChecks.checkDigits(precision);
+		precision = LimitChecks.boundDecimalPrecision(precision, _value.precision() - _value.scale(), _value.scale());
 		BigDecimal round = _value.setScale(precision, BigDecimal.ROUND_HALF_EVEN);
 		return new XSDecimal(round);
 	}

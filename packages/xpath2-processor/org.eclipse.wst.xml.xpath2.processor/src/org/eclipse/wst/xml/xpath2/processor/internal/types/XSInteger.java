@@ -47,7 +47,7 @@ public class XSInteger extends XSDecimal {
 	 * Initializes a representation of 0
 	 */
 	public XSInteger() {
-		this(BigInteger.valueOf(0));
+		this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 
 	/**
@@ -161,7 +161,7 @@ public class XSInteger extends XSDecimal {
 		
 		if (aat instanceof XSDecimal || aat instanceof XSFloat ||
 				aat instanceof XSDouble) {
-				BigDecimal bigDec =  new BigDecimal(LimitChecks.checkNumberText(aat.getStringValue()));
+				BigDecimal bigDec =  new BigDecimal(aat.getStringValue());
 				return bigDec.toBigInteger();
 		}
 		

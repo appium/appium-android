@@ -99,11 +99,12 @@ public class FnReplace extends Function {
 			final String text = str1;
 			return new XSString(LimitChecks.<String, RuntimeException>interruptibly(() -> {
 				// The loop of String.replaceAll, which cannot be stopped or bounded
+				long references = replacement.chars().filter(c -> c == '$').count();
 				Matcher matcher = Pattern.compile(pattern).matcher(LimitChecks.guard(text));
 				StringBuffer result = new StringBuffer();
 				while (matcher.find()) {
 					if (LimitChecks.isActive()) {
-						LimitChecks.checkStringLength((long) result.length() + expandedLength(matcher, replacement));
+						LimitChecks.checkStringLength(result.length() + expansionBound(matcher, replacement, references));
 					}
 					matcher.appendReplacement(result, replacement);
 				}
@@ -128,38 +129,16 @@ public class FnReplace extends Function {
 		}
 	}
 	
-	// The length that appendReplacement adds, to check it before a huge string is made
-	private static long expandedLength(Matcher matcher, String replacement) {
-		long length = 0;
-		int groups = matcher.groupCount();
-		for (int i = 0; i < replacement.length(); i++) {
-			char c = replacement.charAt(i);
-			if (c == '\\' && i + 1 < replacement.length()) {
-				i++;
-				length++;
-			} else if (c == '$' && i + 1 < replacement.length()) {
-				char next = replacement.charAt(i + 1);
-				if (next == '{') {
-					// A named group is at most as long as the match
-					length += matcher.end() - matcher.start();
-					int close = replacement.indexOf('}', i);
-					i = close < 0 ? replacement.length() : close;
-				} else if (Character.isDigit(next)) {
-					int group = next - '0';
-					i++;
-					while (i + 1 < replacement.length() && Character.isDigit(replacement.charAt(i + 1))
-							&& group * 10 + (replacement.charAt(i + 1) - '0') <= groups) {
-						group = group * 10 + (replacement.charAt(++i) - '0');
-					}
-					if (group <= groups && matcher.group(group) != null) {
-						length += matcher.group(group).length();
-					}
-				}
-			} else {
-				length++;
+	// The most that appendReplacement adds for one match, whichever way the platform reads the replacement:
+	// every '$' may stand for the longest group
+	private static long expansionBound(Matcher matcher, String replacement, long references) {
+		long longest = 0;
+		for (int group = 0; group <= matcher.groupCount(); group++) {
+			if (matcher.start(group) != -1) {
+				longest = Math.max(longest, matcher.end(group) - matcher.start(group));
 			}
 		}
-		return length;
+		return replacement.length() + references * longest;
 	}
 
 	private static boolean isFlagValid(String flag) {

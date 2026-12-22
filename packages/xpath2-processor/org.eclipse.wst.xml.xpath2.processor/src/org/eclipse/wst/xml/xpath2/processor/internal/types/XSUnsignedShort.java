@@ -35,7 +35,7 @@ public class XSUnsignedShort extends XSUnsignedInt {
 	 * Initializes a representation of 0
 	 */
 	public XSUnsignedShort() {
-	  this(BigInteger.valueOf(0));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 	
 	/**

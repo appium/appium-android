@@ -90,17 +90,6 @@ public abstract class AbstractCollationEqualFunction extends Function {
 	
 	protected static boolean hasValue(ResultBuffer rs, AnyAtomicType item,
 			DynamicContext context, String collationURI) throws DynamicError {
-		// The strings made to compare are dropped at once, so they are not charged
-		long mark = LimitChecks.mark();
-		try {
-			return hasValueUncharged(rs, item, context, collationURI);
-		} finally {
-			LimitChecks.release(mark, 0);
-		}
-	}
-
-	private static boolean hasValueUncharged(ResultBuffer rs, AnyAtomicType item,
-			DynamicContext context, String collationURI) throws DynamicError {
 		XSString itemStr = new XSString(item.getStringValue());
 
 		for (Iterator i = rs.iterator(); i.hasNext();) {
@@ -132,14 +121,24 @@ public abstract class AbstractCollationEqualFunction extends Function {
 			}
 
 			if (needsStringComparison(item, at)) {
-				XSString xstr1 = new XSString(at.getStringValue());
-				if (FnCompare.compare_string(collationURI, xstr1, itemStr,
-						context).equals(BigInteger.ZERO)) {
+				if (sameString(collationURI, at, itemStr, context)) {
 					return true;
 				}
 			}
 		}
 		return false;
+	}
+
+	/** Compares the text of a value with a string, without charging for the string it makes to do so. */
+	protected static boolean sameString(String collationURI, AnyType item, XSString other,
+			DynamicContext context) throws DynamicError {
+		long mark = LimitChecks.mark();
+		try {
+			return FnCompare.compare_string(collationURI, new XSString(item.getStringValue()), other, context)
+					.equals(BigInteger.ZERO);
+		} finally {
+			LimitChecks.release(mark, 0);
+		}
 	}
 
 	protected static boolean isDuration(AnyAtomicType item, AnyType at) {

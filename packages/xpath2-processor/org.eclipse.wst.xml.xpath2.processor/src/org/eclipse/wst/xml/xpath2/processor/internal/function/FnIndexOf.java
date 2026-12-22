@@ -130,6 +130,7 @@ public class FnIndexOf extends AbstractCollationEqualFunction {
 		AnyAtomicType at = (AnyAtomicType)arg2.first();
 
 		get_comparable(at);
+		XSString itemStr = new XSString(at.getStringValue());
 
 		int index = 1;
 
@@ -170,12 +171,7 @@ public class FnIndexOf extends AbstractCollationEqualFunction {
 			} else 
 			
 			if (needsStringComparison(cmptype, at)) {
-				long mark = LimitChecks.mark();
-				XSString xstr1 = new XSString(cmptype.getStringValue());
-				XSString itemStr = new XSString(at.getStringValue());
-				boolean same = FnCompare.compare_string(collationUri, xstr1, itemStr, dc).equals(BigInteger.ZERO);
-				LimitChecks.release(mark, 0);
-				if (same) {
+				if (sameString(collationUri, cmptype, itemStr, dc)) {
 					rb.add(new XSInteger(BigInteger.valueOf(index)));
 				}
 			} 

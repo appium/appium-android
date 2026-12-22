@@ -35,7 +35,7 @@ public class XSNonNegativeInteger extends XSInteger {
 	 * Initializes a representation of 0
 	 */
 	public XSNonNegativeInteger() {
-	  this(BigInteger.valueOf(0));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 	
 	/**

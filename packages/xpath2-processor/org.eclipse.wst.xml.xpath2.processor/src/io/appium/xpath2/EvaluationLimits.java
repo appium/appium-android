@@ -1,7 +1,6 @@
 package io.appium.xpath2;
 
 import io.appium.xpath2.internal.LimitChecks;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Bounds the time and memory that evaluating an expression may take, so that an expression from an
@@ -28,13 +27,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Expression code never runs more than a few thousand steps between two checks, except inside the
  * JDK itself (sorting, big number arithmetic), which is bounded by the size of a number.
  *
- * <p>Instances are immutable and thread safe. Keep one per consumer: matches of regular expressions
- * that cannot be stopped (on Android) are counted per instance, and refused beyond four at a time.
+ * <p>Instances are immutable and thread safe, so keep one in a constant. Where a regular expression
+ * cannot be stopped (on Android), the process leaves at most four matches running, and refuses
+ * regular expressions for every user of it until they end.
  */
 public final class EvaluationLimits {
     private final long timeoutMillis;
     private final long maxMemoryBytes;
-    private final AtomicInteger liveMatches = new AtomicInteger();
 
     private EvaluationLimits(Builder builder) {
         this.timeoutMillis = builder.timeoutMillis;
@@ -56,7 +55,7 @@ public final class EvaluationLimits {
      * both: the earlier deadline, and the memory that the outer scope has left.
      */
     public Scope enter() {
-        return new Scope(LimitChecks.enter(timeoutMillis, maxMemoryBytes, liveMatches));
+        return new Scope(LimitChecks.enter(timeoutMillis, maxMemoryBytes));
     }
 
     /** Whether the current thread is evaluating within a scope. */
@@ -81,7 +80,7 @@ public final class EvaluationLimits {
         /**
          * Memory the evaluation may use, in estimated bytes of everything it creates. An
          * {@code xs:integer} costs about 750 bytes, a string of 100 characters about 250, and a slot of
-         * a sequence 64. Defaults to 64 MB, which suits a process with a heap of 100+ MB.
+         * a sequence 64. Defaults to 64 MB, which suits an Android app with a heap of 192 MB.
          */
         public Builder maxMemoryBytes(long value) {
             maxMemoryBytes = positive("maxMemoryBytes", value);

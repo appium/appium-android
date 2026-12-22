@@ -148,7 +148,7 @@ public class FnTranslate extends Function {
 	 */
 	private static Map buildReplacementMap(String mapstr, String transstr) {
 		// Build mapping (map from codepoint -> codepoint)
-		Map replacements = new HashMap(mapstr.length() * 4);
+		Map replacements = new HashMap();
 
 		CodePointIterator mapIter = new StringCodePointIterator(mapstr);
 		CodePointIterator transIter = new StringCodePointIterator(transstr);

@@ -15,6 +15,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -90,6 +92,7 @@ public class FnContains extends Function {
 			return XSBoolean.FALSE;
 		}
 
+		LimitChecks.checkSearch(str1len, str2len);
 		return XSBoolean.valueOf(str1.indexOf(str2) != -1);
 	}
 

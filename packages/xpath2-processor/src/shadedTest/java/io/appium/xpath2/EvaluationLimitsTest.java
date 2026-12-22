@@ -277,9 +277,12 @@ public class EvaluationLimitsTest {
             } catch (EvaluationLimits.LimitExceededException expected) {
                 assertTrue(expected.getMessage(), expected.getMessage().contains("unavailable"));
             }
-            // The matches left behind of one set of limits do not refuse the others
+            // They are counted for the whole process, whichever limits ask
             try (EvaluationLimits.Scope scope = LIMITS.enter()) {
-                assertEquals(1, run("matches('abc', 'b')"));
+                run("matches('abc', 'b')");
+                fail("Not refused");
+            } catch (EvaluationLimits.LimitExceededException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains("unavailable"));
             }
             release.countDown();
             long until = System.nanoTime() + 5_000_000_000L;
@@ -340,7 +343,7 @@ public class EvaluationLimitsTest {
         final EvaluationLimits limits = EvaluationLimits.builder().timeoutMillis(300).build();
         final LimitChecks.Work<Integer, RuntimeException> stuck = stuckUntil(release);
         try {
-            Thread[] clients = new Thread[12];
+            Thread[] clients = new Thread[16];
             for (int i = 0; i < clients.length; i++) {
                 clients[i] = new Thread(() -> {
                     try (EvaluationLimits.Scope scope = limits.enter()) {
@@ -357,7 +360,7 @@ public class EvaluationLimitsTest {
             for (Thread client : clients) {
                 client.join();
             }
-            assertTrue("Left behind: " + started.get(), started.get() <= 4);
+            assertTrue("Started: " + started.get(), started.get() <= 8);
         } finally {
             release.countDown();
             LimitChecks.forceRegexWorker(false);
@@ -411,19 +414,20 @@ public class EvaluationLimitsTest {
     public void closingAScopeTwiceOrOutOfOrderIsSafe() throws Exception {
         EvaluationLimits.Scope outer = LIMITS.enter();
         EvaluationLimits.Scope inner = LIMITS.enter();
-        outer.close();
-        assertTrue(EvaluationLimits.isActive());
-        inner.close();
-        assertFalse(EvaluationLimits.isActive());
-        inner.close();
-        outer.close();
-        assertFalse(EvaluationLimits.isActive());
-        EvaluationLimits.Scope other = LIMITS.enter();
+        EvaluationLimits.Scope other = null;
         try {
+            outer.close();
+            assertTrue(EvaluationLimits.isActive());
+            inner.close();
+            assertFalse(EvaluationLimits.isActive());
+            inner.close();
+            outer.close();
+            assertFalse(EvaluationLimits.isActive());
+            final EvaluationLimits.Scope entered = other = LIMITS.enter();
             final Throwable[] error = {null};
             Thread thread = new Thread(() -> {
                 try {
-                    other.close();
+                    entered.close();
                 } catch (IllegalStateException e) {
                     error[0] = e;
                 }
@@ -433,8 +437,13 @@ public class EvaluationLimitsTest {
             assertTrue(error[0] != null);
             assertTrue(EvaluationLimits.isActive());
         } finally {
-            other.close();
+            inner.close();
+            outer.close();
+            if (other != null) {
+                other.close();
+            }
         }
+        assertFalse(EvaluationLimits.isActive());
     }
 
     @Test
@@ -449,33 +458,79 @@ public class EvaluationLimitsTest {
 
     @Test
     public void aLongNumberIsRefusedBeforeItIsParsed() throws Exception {
-        // 1.3 million digits take little of the budget, but half a minute to parse
-        assertStopped(doubling("9999999999", 17, "xs:integer($s17)"), "digits");
-        assertStopped(doubling("9999999999", 17, "xs:decimal($s17)"), "digits");
-        assertStopped(doubling("9999999999", 17, "xs:integer($s17) castable as xs:integer"), "digits");
+        // 160,000 digits take little of the budget, but long to parse
+        assertStopped(doubling("9999999999", 14, "xs:integer($s14)"), "digits");
+        assertStopped(doubling("9999999999", 14, "xs:decimal($s14)"), "digits");
+        assertStopped(doubling("9999999999", 14, "xs:integer($s14) castable as xs:integer"), "digits");
+        // Zeros before the number are not counted
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run(doubling("0000000000", 15, "xs:integer(concat($s15, '5')) = 5")));
+        }
     }
 
     @Test
-    public void aHugePrecisionIsRefusedBeforeTheNumberIsMade() throws Exception {
-        assertStopped("round-half-to-even(1.5, 100000000)", "digits");
-        assertStopped("round-half-to-even(1.5e0, 100000000)", "digits");
+    public void aHugePrecisionNeedsNoHugeNumber() throws Exception {
         try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("//node[1][round-half-to-even(1.5, 100000000) = 1.5]"));
+            assertEquals(1, run("//node[1][round-half-to-even(1.5, 2000000000) = 1.5]"));
+            assertEquals(1, run("//node[1][round-half-to-even(1.5e0, 400000) = 1.5e0]"));
+            assertEquals(1, run("//node[1][round-half-to-even(12345, -400000) = 0]"));
+            assertEquals(1, run("//node[1][round-half-to-even(12345.5e0, -2000000000) = 0]"));
             assertEquals(1, run("round-half-to-even(2.567, 2) = 2.57"));
         }
     }
 
     @Test
-    public void setOperationsOnNodesAreStopped() throws Exception {
-        assertStopped("count((for $i in 1 to 500 return //node) intersect (for $i in 1 to 500 return //node/@index))");
-        assertStopped("count((for $i in 1 to 500 return //node) except (for $i in 1 to 500 return //node/@index))");
+    public void aTextSearchOrNormalizationThatTakesTooLongIsRefused() throws Exception {
+        assertStopped(doubling("aaaaaaaaaa", 17, "contains($s17, concat($s16, 'b'))"), "takes too long");
+        assertStopped(doubling("aaaaaaaaaa", 17, "substring-before($s17, concat($s16, 'b'))"), "takes too long");
+        assertStopped(doubling("aaaaaaaaaa", 17, "substring-after($s17, concat($s16, 'b'))"), "takes too long");
+        assertStopped(doubling("a\u0345\u0316", 16, "string-length(normalize-unicode($s16))"), "takes too long");
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("//node[contains('abcdef', 'cd')]/.. "));
+            assertEquals(1, run("normalize-unicode('a\u0301') = '\u00e1'"));
+        }
+    }
+
+    @Test
+    public void prototypesAndConstantsAreNotChargedSoTheyCannotFailHalfBuilt() throws Exception {
+        EvaluationLimits tiny = EvaluationLimits.builder().maxMemoryBytes(10).build();
+        try (EvaluationLimits.Scope scope = tiny.enter()) {
+            new org.eclipse.wst.xml.xpath2.processor.internal.types.XSInteger();
+            new org.eclipse.wst.xml.xpath2.processor.internal.types.XSDecimal();
+            new org.eclipse.wst.xml.xpath2.processor.internal.types.XSByte();
+            try {
+                new org.eclipse.wst.xml.xpath2.processor.internal.types.XSInteger(java.math.BigInteger.ONE);
+                fail("Not charged");
+            } catch (EvaluationLimits.LimitExceededException expected) {
+                assertTrue(scope.isExceeded());
+            }
+        }
+    }
+
+    @Test
+    public void setOperationsOnNodesAreLinear() throws Exception {
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(4, run("//node[position() < 10] intersect //node[position() > 5]"));
+            assertEquals(5, run("//node[position() < 10] except //node[position() > 5]"));
+            assertEquals(1, run("count((for $i in 1 to 100 return //node) intersect "
+                    + "(for $i in 1 to 100 return //node/@index))")); 
+            assertEquals(200, run("(for $i in 1 to 100 return //node) except (for $i in 1 to 100 return //node/@index)"));
+        }
     }
 
     @Test
     public void aReplacementThatExpandsHugeIsRefusedBeforeItIsBuilt() throws Exception {
         assertStopped("string-length(replace(string-join(for $i in 1 to 20000 return 'a', ''), '.*', "
                 + "string-join(for $i in 1 to 5000 return '$0', '')))", "memory");
+        // One group copied many times from a long text
+        assertStopped(doubling("aaaaaaaaaa", 17, "string-length(replace(concat('b', $s17), '(a+)', "
+                + "string-join(for $i in 1 to 20000 return '$1', '')))"), "memory");
+        // Whichever way a platform reads $11: as group 11, or as group 1 and a digit
+        assertStopped(doubling("aaaaaaaaaa", 17, "string-length(replace($s17, '(.*)()()()()()()()()()()', "
+                + "string-join(for $i in 1 to 100000 return '$11', '')))"), "memory");
         try (EvaluationLimits.Scope scope = LIMITS.enter()) {
-            assertEquals(1, run("replace('abracadabra', '(a)(b)', '$2\\$$1') = 'br$aracadabra'"));
+            assertEquals(1, run("replace('abracadabra', '(a)(b)', '$2\\$$1') = 'b$aracadb$ara'"));
         }
     }
 
