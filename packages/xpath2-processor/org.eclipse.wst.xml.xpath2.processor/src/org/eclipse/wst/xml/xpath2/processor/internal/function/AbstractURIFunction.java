@@ -122,13 +122,17 @@ public abstract class AbstractURIFunction extends Function {
 		String str = aat.getStringValue();
 
 		ByteBuffer buffer = UTF_8.encode(str);
-		// The result is known before it is built: 3 characters for a byte that is escaped, 1 for another
-		long length = 0;
-		for (int i = 0; i < buffer.limit(); i++) {
-			length += needs_escape(buffer.get(i), escape_delimiters, escape_space) ? 3 : 1;
+		// The result has at most 3 characters for a byte that is escaped, 1 for another
+		int capacity = 16;
+		if (LimitChecks.isActive()) {
+			long length = 0;
+			for (int i = 0; i < buffer.limit(); i++) {
+				length += needs_escape(buffer.get(i), escape_delimiters, escape_space) ? 3 : 1;
+			}
+			LimitChecks.checkStringLength(length);
+			capacity = (int) Math.min(length, 1 << 28);
 		}
-		LimitChecks.checkStringLength(length);
-		StringBuffer sb = new StringBuffer((int) Math.min(length, Integer.MAX_VALUE));
+		StringBuffer sb = new StringBuffer(capacity);
 	
 		for (int i = 0; i < buffer.limit(); i++) {
 			byte x = buffer.get(i);

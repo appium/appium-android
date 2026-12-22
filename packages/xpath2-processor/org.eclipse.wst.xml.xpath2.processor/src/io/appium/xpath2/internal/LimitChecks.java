@@ -12,7 +12,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -40,6 +39,10 @@ public final class LimitChecks {
     // The most comparisons of a text search, and the longest text that is normalized
     private static final long MAX_SEARCH_WORK = 1_000_000_000L;
     private static final long MAX_NORMALIZE_CHARS = 50_000;
+    // The longest text of a date, time or duration that is parsed: a valid one is much shorter
+    private static final int MAX_TEMPORAL_CHARS = 1_000;
+    // The longest wait of a match for a slot of the process
+    private static final long MAX_SLOT_WAIT_NANOS = 2_000_000_000L;
     // Regex matches that run or are left behind in the whole process, and those left behind alone: a
     // match waits for a free slot, and is refused when that many are left behind
     private static final int MAX_LIVE_MATCHES = 8;
@@ -75,14 +78,20 @@ public final class LimitChecks {
                 ? MAX_TIMEOUT_NANOS : timeoutMillis * 1_000_000L;
         long deadline = System.nanoTime() + nanos;
         long budget = maxMemoryBytes;
+        long configured = maxMemoryBytes;
         if (previous != null) {
             if (previous.deadlineNanos - deadline < 0) {
                 deadline = previous.deadlineNanos;
                 timeoutMillis = previous.timeoutMillis;
             }
-            budget = Math.min(budget, Math.max(0, previous.maxBytes - previous.chargedBytes));
+            long left = Math.max(0, previous.maxBytes - previous.chargedBytes);
+            if (left < budget) {
+                // What the outer scope has left is the limit that is hit
+                budget = left;
+                configured = previous.configuredBytes;
+            }
         }
-        Frame frame = new Frame(timeoutMillis, budget, deadline, previous);
+        Frame frame = new Frame(timeoutMillis, budget, configured, deadline, previous);
         OPEN_SCOPES.incrementAndGet();
         ACTIVE.set(frame);
         return frame;
@@ -182,8 +191,21 @@ public final class LimitChecks {
                     || text.charAt(start) == '-' || Character.isWhitespace(text.charAt(start)))) {
                 start++;
             }
+            // The run that a number can be: digits, a point, an exponent with its sign
             int end = start;
-            while (end < text.length() && end - start <= MAX_PARSE_DIGITS && isNumberChar(text.charAt(end))) {
+            boolean point = false;
+            boolean exponent = false;
+            while (end < text.length() && end - start <= MAX_PARSE_DIGITS) {
+                char c = text.charAt(end);
+                if (c == '.' && !point && !exponent) {
+                    point = true;
+                } else if ((c == 'e' || c == 'E') && !exponent) {
+                    exponent = true;
+                } else if ((c == '+' || c == '-') && exponent && (text.charAt(end - 1) | 0x20) == 'e') {
+                    // the sign of the exponent
+                } else if (!Character.isDigit(c)) {
+                    break;
+                }
                 end++;
             }
             if (end - start > MAX_PARSE_DIGITS) {
@@ -193,9 +215,9 @@ public final class LimitChecks {
         return text;
     }
 
-    private static boolean isNumberChar(char c) {
-        return Character.isDigit(c) || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-'
-                || Character.isWhitespace(c);
+    /** Called before a date, time or duration is parsed, which takes quadratic time: it is not valid if long. */
+    public static boolean tooLongToParse(String text) {
+        return current() != null && text.length() > MAX_TEMPORAL_CHARS;
     }
 
     /**
@@ -275,8 +297,9 @@ public final class LimitChecks {
      * {@link CharSequence} (the JDK), the guard of {@link #guard} interrupts it. Where it copies the
      * text and matches natively (Android), nothing can interrupt it, so the match runs on a worker
      * thread with a scope of its own, which is left behind when the time is up. The process runs 8
-     * matches at once, and refuses them when 4 are left behind (a few more if they are left behind at
-     * once): a hostile expression costs a few busy threads at most, until the process restarts.
+     * matches at once, and refuses them while 4 are left behind (a few more if they are left behind at
+     * once): a hostile expression costs a few busy threads at most, for as long as they run, which for
+     * a catastrophic expression is until the process restarts.
      */
     public static <T, E extends Exception> T interruptibly(final Work<T, E> work) throws E {
         final Frame f = current();
@@ -288,8 +311,13 @@ public final class LimitChecks {
             throw f.fail(UNAVAILABLE);
         }
         reserveSlot(f);
+        if (ABANDONED_MATCHES.get() >= MAX_ABANDONED_MATCHES) {
+            // Matches were left behind while this one waited
+            LIVE_SLOTS.release();
+            throw f.fail(UNAVAILABLE);
+        }
         final Match<T> match = new Match<>(work, new Frame(f.timeoutMillis,
-                Math.max(0, f.maxBytes - f.chargedBytes), f.deadlineNanos, null));
+                Math.max(0, f.maxBytes - f.chargedBytes), f.configuredBytes, f.deadlineNanos, null));
         try {
             // The worker gives the slot back even if the work never started
             REGEX_WORKERS.execute(match::runOnWorker);
@@ -324,8 +352,10 @@ public final class LimitChecks {
 
     private static void reserveSlot(Frame f) {
         try {
-            if (!LIVE_SLOTS.tryAcquire(Math.max(f.deadlineNanos - System.nanoTime(), 1), TimeUnit.NANOSECONDS)) {
-                throw f.failTime();
+            long remaining = Math.max(f.deadlineNanos - System.nanoTime(), 1);
+            if (!LIVE_SLOTS.tryAcquire(Math.min(remaining, MAX_SLOT_WAIT_NANOS), TimeUnit.NANOSECONDS)) {
+                throw remaining <= MAX_SLOT_WAIT_NANOS ? f.failTime()
+                        : f.fail("Regular expressions are busy, with too many matches at once");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -346,10 +376,7 @@ public final class LimitChecks {
             Supplier<LimitExceededException> reason) throws E {
         if (match.state.compareAndSet(0, 2)) {
             ABANDONED_MATCHES.incrementAndGet();
-            Thread runner = match.runner.get();
-            if (runner != null) {
-                runner.setPriority(Thread.MIN_PRIORITY);
-            }
+            match.lowerPriority();
         }
         if (match.task.isDone() && !match.task.isCancelled()) {
             try {
@@ -416,6 +443,8 @@ public final class LimitChecks {
     public static final class Frame {
         private final long timeoutMillis;
         private final long maxBytes;
+        // The limit as it was set, for the message
+        private final long configuredBytes;
         private final long deadlineNanos;
         private final Frame previous;
         private final Thread owner = Thread.currentThread();
@@ -425,9 +454,10 @@ public final class LimitChecks {
         private long chargedBytes;
         private boolean skipNextNumber;
 
-        Frame(long timeoutMillis, long maxBytes, long deadlineNanos, Frame previous) {
+        Frame(long timeoutMillis, long maxBytes, long configuredBytes, long deadlineNanos, Frame previous) {
             this.timeoutMillis = timeoutMillis;
             this.maxBytes = maxBytes;
+            this.configuredBytes = configuredBytes;
             this.deadlineNanos = deadlineNanos;
             this.previous = previous;
         }
@@ -478,7 +508,7 @@ public final class LimitChecks {
         }
 
         LimitExceededException failMemory() {
-            return fail(String.format("The evaluation needs more than %s bytes of memory", maxBytes));
+            return fail(String.format("The evaluation needs more than %s bytes of memory", configuredBytes));
         }
 
         void tick(int mask) {
@@ -502,53 +532,6 @@ public final class LimitChecks {
             tick(CLOCK_MASK);
             if (add(chargedBytes, bytes) > maxBytes) {
                 throw failMemory();
-            }
-        }
-    }
-
-    // A match on a worker thread, with the scope the worker runs it in
-    private static final class Match<T> {
-        // 0: running, 1: done, 2: left behind
-        final AtomicInteger state = new AtomicInteger();
-        final AtomicReference<Thread> runner = new AtomicReference<>();
-        final Frame frame;
-        final FutureTask<T> task;
-
-        <E extends Exception> Match(final Work<T, E> work, Frame frame) {
-            this.frame = frame;
-            this.task = new FutureTask<>(new Callable<T>() {
-                @Override
-                public T call() throws Exception {
-                    // The worker is a scope that is open, for the checks to see it
-                    OPEN_SCOPES.incrementAndGet();
-                    ACTIVE.set(Match.this.frame);
-                    try {
-                        return work.run();
-                    } finally {
-                        ACTIVE.remove();
-                        OPEN_SCOPES.decrementAndGet();
-                    }
-                }
-            });
-        }
-
-        void runOnWorker() {
-            Thread self = Thread.currentThread();
-            // Normal, unless the match is left behind, and the thread is reused
-            self.setPriority(Thread.NORM_PRIORITY);
-            runner.set(self);
-            if (state.get() == 2) {
-                self.setPriority(Thread.MIN_PRIORITY);
-            }
-            try {
-                if (state.get() != 2) {
-                    task.run();
-                }
-            } finally {
-                if (!state.compareAndSet(0, 1)) {
-                    ABANDONED_MATCHES.decrementAndGet();
-                }
-                LIVE_SLOTS.release();
             }
         }
     }
@@ -589,6 +572,71 @@ public final class LimitChecks {
         }
     }
 
+    // A match on a worker thread, with the scope the worker runs it in
+    private static final class Match<T> {
+        // 0: running, 1: done, 2: left behind
+        final AtomicInteger state = new AtomicInteger();
+        // The thread while it runs the match, guarded by the match
+        private Thread runner;
+        final Frame frame;
+        final FutureTask<T> task;
+
+        <E extends Exception> Match(final Work<T, E> work, Frame frame) {
+            this.frame = frame;
+            this.task = new FutureTask<>(new Callable<T>() {
+                @Override
+                public T call() throws Exception {
+                    // The worker is a scope that is open, for the checks to see it
+                    OPEN_SCOPES.incrementAndGet();
+                    ACTIVE.set(Match.this.frame);
+                    try {
+                        return work.run();
+                    } finally {
+                        ACTIVE.remove();
+                        OPEN_SCOPES.decrementAndGet();
+                    }
+                }
+            });
+        }
+
+        // To the owner, when it leaves the match behind: only while the thread still runs this match
+        synchronized void lowerPriority() {
+            if (runner != null) {
+                runner.setPriority(Thread.MIN_PRIORITY);
+            }
+        }
+
+        private synchronized void start(Thread self) {
+            // The thread is reused, and runs at normal priority unless the match is left behind
+            if (self.getPriority() != Thread.NORM_PRIORITY) {
+                self.setPriority(Thread.NORM_PRIORITY);
+            }
+            runner = self;
+            if (state.get() == 2) {
+                self.setPriority(Thread.MIN_PRIORITY);
+            }
+        }
+
+        private synchronized void stop() {
+            runner = null;
+        }
+
+        void runOnWorker() {
+            start(Thread.currentThread());
+            try {
+                if (state.get() != 2) {
+                    task.run();
+                }
+            } finally {
+                stop();
+                if (!state.compareAndSet(0, 1)) {
+                    ABANDONED_MATCHES.decrementAndGet();
+                }
+                LIVE_SLOTS.release();
+            }
+        }
+    }
+
     private static Frame current() {
         return OPEN_SCOPES.get() == 0 ? null : ACTIVE.get();
     }
@@ -601,6 +649,9 @@ public final class LimitChecks {
     }
 
     private static long mul(long a, long b) {
+        if (a == 0 || b == 0) {
+            return 0;
+        }
         return a > Long.MAX_VALUE / b ? Long.MAX_VALUE : a * b;
     }
 }

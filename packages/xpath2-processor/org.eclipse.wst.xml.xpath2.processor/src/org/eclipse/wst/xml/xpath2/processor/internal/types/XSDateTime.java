@@ -19,6 +19,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.TimeZone;
@@ -126,6 +127,9 @@ Cloneable {
 	 *         month and element 3 is the day
 	 */
 	public static int[] parse_date(String str) {
+		if (LimitChecks.tooLongToParse(str)) {
+			return null;
+		}
 		int state = 0; // 0 expect year or minus
 		// 1 getting year
 		// 2 getting month
@@ -234,6 +238,9 @@ Cloneable {
 	 *         minute and element 3 is the seconds
 	 */
 	public static double[] parse_time(String str) {
+		if (LimitChecks.tooLongToParse(str)) {
+			return null;
+		}
 		int state = 0; // 0 getting minute
 		// 1 getting hour
 		// 2 getting seconds [the whole part]
@@ -396,6 +403,9 @@ Cloneable {
 	 *         timezone)
 	 */
 	public static XSDateTime parseDateTime(String str) {
+		if (LimitChecks.tooLongToParse(str)) {
+			return null;
+		}
 		// oh no... not again
 
 		// ok its three things:

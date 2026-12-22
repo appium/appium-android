@@ -616,6 +616,84 @@ public class EvaluationLimitsTest {
     }
 
     @Test
+    public void longTextOfADateOrDurationIsNotParsed() throws Exception {
+        String digits = "1234567890";
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            for (String type : new String[] {"xs:gYear", "xs:gDay", "xs:gMonth", "xs:gYearMonth", "xs:gMonthDay",
+                    "xs:date", "xs:dateTime", "xs:time", "xs:yearMonthDuration", "xs:dayTimeDuration"}) {
+                long started = System.nanoTime();
+                assertEquals(type, 1, run(doubling(digits, 9, "not($s9 castable as " + type + ")")));
+                assertEquals(type, 1, run(doubling("P" + digits, 9, "not($s9 castable as " + type + ")")));
+                assertEquals(type, 1, run(doubling("2020-01-01T00:00:00." + digits, 9,
+                        "not($s9 castable as " + type + ")")));
+                assertTrue(type, (System.nanoTime() - started) / 1_000_000 < 3000);
+            }
+            assertEquals(1, run("xs:date('2020-01-02') = xs:date('2020-01-02')"));
+            assertEquals(1, run("xs:yearMonthDuration('P1Y2M') = xs:yearMonthDuration('P14M')"));
+            assertEquals(1, run("xs:time('01:02:03.5') = xs:time('01:02:03.5')"));
+        }
+    }
+
+    @Test
+    public void hexBinaryChecksTheCopiesOfItsText() throws Exception {
+        EvaluationLimits small = EvaluationLimits.builder().timeoutMillis(TIMEOUT_MS).maxMemoryBytes(8_000_000).build();
+        try (EvaluationLimits.Scope scope = small.enter()) {
+            run(doubling("abcdef0123", 17, "string-length(xs:hexBinary($s17))"));
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("memory"));
+        }
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("xs:hexBinary('0aFf') = xs:hexBinary('0AFF')"));
+            assertEquals(1, run("not('xyz' castable as xs:hexBinary)"));
+        }
+    }
+
+    @Test
+    public void textThatIsNotARunOfANumberIsNotALimitError() throws Exception {
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run(doubling("12 7 3 9 ", 12, "not($s12 castable as xs:integer)")));
+            assertEquals(1, run(doubling("2024-01-01 ", 12, "not($s12 castable as xs:decimal)")));
+            assertEquals(1, run(doubling("1.5.", 13, "not($s13 castable as xs:decimal)")));
+        }
+        assertStopped(doubling("9999999999", 12, "xs:decimal(concat($s12, '.5')) = 1"), "digits");
+    }
+
+    @Test
+    public void aHeldDecimalIsCastToDecimalWithoutParsing() throws Exception {
+        StringBuilder squares = new StringBuilder("for $d0 in xs:integer('9999999999') return ");
+        for (int i = 1; i <= 13; i++) {
+            squares.append("for $d").append(i).append(" in $d").append(i - 1).append(" * $d").append(i - 1)
+                    .append(" return ");
+        }
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run(squares + "xs:decimal($d13 * 1.0) = $d13"));
+            assertEquals(1, run(squares + "xs:decimal($d13) = $d13"));
+        }
+    }
+
+    @Test
+    public void aSearchForNothingIsFree() throws Exception {
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            LimitChecks.checkSearch(10, 0);
+            LimitChecks.checkSearch(0, 0);
+            LimitChecks.checkSearch(10, 20);
+        }
+    }
+
+    @Test
+    public void aWorkerThatRunsOutOfMemoryReportsTheLimitThatWasSet() throws Exception {
+        LimitChecks.forceRegexWorker(true);
+        EvaluationLimits small = EvaluationLimits.builder().timeoutMillis(TIMEOUT_MS).maxMemoryBytes(2_000_000).build();
+        try (EvaluationLimits.Scope scope = small.enter()) {
+            run(doubling("a", 17, "string-length(replace($s17, 'a', 'bbbbbbbbbb'))"));
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("2000000 bytes"));
+        }
+    }
+
+    @Test
     public void escapingTheCharactersOfAUriIsCheckedBeforeItIsBuilt() throws Exception {
         // 4M characters of 3 bytes each become 37M characters
         String bytes3 = "\u0800\u0800\u0800\u0800\u0800\u0800\u0800\u0800";
