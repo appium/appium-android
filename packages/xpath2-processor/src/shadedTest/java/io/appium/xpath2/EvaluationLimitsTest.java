@@ -598,6 +598,24 @@ public class EvaluationLimitsTest {
     }
 
     @Test
+    public void tokensAreChargedAsTheyAreCut() throws Exception {
+        // 260,000 tokens of one character: about 30 MB, on 1 MB of text
+        EvaluationLimits small = EvaluationLimits.builder().timeoutMillis(TIMEOUT_MS).maxMemoryBytes(8_000_000).build();
+        try (EvaluationLimits.Scope scope = small.enter()) {
+            run(doubling("a,", 17, "count(tokenize($s17, ','))"));
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("memory"));
+        }
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("count(tokenize('a,b,c', ',')) = 3"));
+            assertEquals(1, run("translate('abcabc', 'abc', 'xy') = 'xyxy'"));
+            assertEquals(1, run("index-of(('a', 'b', 'a'), 'a') = (1, 3)"));
+            assertEquals(2, run("//node[position() < 5] intersect //node[position() > 2]"));
+        }
+    }
+
+    @Test
     public void escapingTheCharactersOfAUriIsCheckedBeforeItIsBuilt() throws Exception {
         // 4M characters of 3 bytes each become 37M characters
         String bytes3 = "\u0800\u0800\u0800\u0800\u0800\u0800\u0800\u0800";

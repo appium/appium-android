@@ -16,6 +16,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -119,6 +120,8 @@ public class FnTranslate extends Function {
 		String mapstr = ((XSString) arg2.first()).value();
 		String transstr = ((XSString) arg3.first()).value();
 
+		// The map only lives for the call
+		long mark = LimitChecks.mark();
 		Map replacements = buildReplacementMap(mapstr, transstr);
 
 		StringBuffer sb = new StringBuffer(str.length());
@@ -135,6 +138,7 @@ public class FnTranslate extends Function {
 			}
 		}
 
+		LimitChecks.release(mark, 0);
 		return new XSString(sb.toString());
 	}
 
@@ -161,6 +165,7 @@ public class FnTranslate extends Function {
 				// only overwrite if it doesn't exist already
 				Integer replacement = mapTo != CodePointIterator.DONE ? Integer.valueOf(mapTo) : null;
 				replacements.put(codepointFrom, replacement);
+				LimitChecks.chargeItems(1);
 			}
 			mapFrom = mapIter.next();
 			mapTo = transIter.next();

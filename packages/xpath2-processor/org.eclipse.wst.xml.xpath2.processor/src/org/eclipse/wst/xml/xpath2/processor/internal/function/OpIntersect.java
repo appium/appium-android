@@ -81,10 +81,13 @@ public class OpIntersect extends Function {
 		ResultSequence two = (ResultSequence) iter.next();
 
 		// The nodes of the second operand, by identity
+		// The set only lives for the call: it is charged like the slots of a sequence
+		long mark = LimitChecks.mark();
 		Set second = Collections.newSetFromMap(new IdentityHashMap());
 		for (Iterator j = two.iterator(); j.hasNext();) {
 			LimitChecks.checkTime();
 			second.add(((NodeType) j.next()).node_value());
+			LimitChecks.chargeItems(1);
 		}
 		for (Iterator i = one.iterator(); i.hasNext();) {
 			LimitChecks.checkTime();
@@ -94,7 +97,9 @@ public class OpIntersect extends Function {
 		}
 		rs = NodeType.linarize(rs);
 
-		return rs.getSequence();
+		ResultSequence result = rs.getSequence();
+		LimitChecks.release(mark, result.size());
+		return result;
 	}
 
 	/**

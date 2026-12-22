@@ -95,12 +95,7 @@ public class FnTokenize extends AbstractRegExFunction {
 		}
 
 		try {
-			ArrayList ret = tokenize(pattern, flags, str1);
-
-			for (Iterator retIter = ret.iterator(); retIter.hasNext();) {
-			   rs.add(new XSString((String)retIter.next()));	
-			}
-			
+			tokenize(pattern, flags, str1, rs);
 		} catch (PatternSyntaxException err) {
 			throw DynamicError.regex_error(null);
 		}
@@ -108,10 +103,11 @@ public class FnTokenize extends AbstractRegExFunction {
 		return rs.getSequence();
 	}
 	
-	private static ArrayList tokenize(final String pattern, final String flags, final String src) throws DynamicError {
-		return LimitChecks.<ArrayList, DynamicError>interruptibly(() -> {
+	// Each token is made into a string, which is charged, as it is cut: no uncharged list of them
+	private static void tokenize(final String pattern, final String flags, final String src,
+			final ResultBuffer rs) throws DynamicError {
+		LimitChecks.<Object, DynamicError>interruptibly(() -> {
 			Matcher matcher = regex(pattern, flags, src);
-			ArrayList tokens = new ArrayList();
 			int startpos = 0;
 			int endpos = src.length();
 			while (matcher.find()) {
@@ -121,14 +117,13 @@ public class FnTokenize extends AbstractRegExFunction {
 				}
 				String token = src.substring(startpos, matcher.start());
 				startpos = matcher.end();
-				tokens.add(token);
-				LimitChecks.chargeItems(1);
+				rs.add(new XSString(token));
 			}
 			if (startpos < endpos) {
 				String token = src.substring(startpos, endpos);
-				tokens.add(token);
+				rs.add(new XSString(token));
 			}
-			return tokens;
+			return null;
 		});
 	}
 

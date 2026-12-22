@@ -130,7 +130,10 @@ public class FnIndexOf extends AbstractCollationEqualFunction {
 		AnyAtomicType at = (AnyAtomicType)arg2.first();
 
 		get_comparable(at);
+		// The string is only compared with
+		long mark = LimitChecks.mark();
 		XSString itemStr = new XSString(at.getStringValue());
+		LimitChecks.release(mark, 0);
 
 		int index = 1;
 
