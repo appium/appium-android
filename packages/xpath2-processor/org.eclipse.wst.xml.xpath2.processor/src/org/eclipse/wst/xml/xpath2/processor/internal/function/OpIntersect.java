@@ -18,11 +18,11 @@ package org.eclipse.wst.xml.xpath2.processor.internal.function;
 import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.Set;
-import java.util.Collection;
 import java.util.Iterator;
+import java.util.Set;
 
 import org.eclipse.wst.xml.xpath2.api.ResultBuffer;
 import org.eclipse.wst.xml.xpath2.api.ResultSequence;

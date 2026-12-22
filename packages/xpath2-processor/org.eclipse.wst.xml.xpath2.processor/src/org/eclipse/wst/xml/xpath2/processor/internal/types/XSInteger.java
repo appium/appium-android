@@ -159,10 +159,12 @@ public class XSInteger extends XSDecimal {
 			}
 		}
 		
-		if (aat instanceof XSDecimal || aat instanceof XSFloat ||
-				aat instanceof XSDouble) {
-				BigDecimal bigDec =  new BigDecimal(aat.getStringValue());
-				return bigDec.toBigInteger();
+		if (aat instanceof XSDecimal) {
+			return ((XSDecimal) aat).getValue().toBigInteger();
+		}
+		if (aat instanceof XSFloat || aat instanceof XSDouble) {
+			BigDecimal bigDec =  new BigDecimal(aat.getStringValue());
+			return bigDec.toBigInteger();
 		}
 		
 		return new BigInteger(LimitChecks.checkNumberText(aat.getStringValue()));

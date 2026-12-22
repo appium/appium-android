@@ -136,6 +136,9 @@ public class FnReplace extends Function {
 	// The most that appendReplacement adds for one match, whichever way the platform reads the replacement:
 	// every '$' may stand for the longest group
 	private static long expansionBound(Matcher matcher, String replacement, long references) {
+		if (references == 0) {
+			return replacement.length();
+		}
 		long longest = 0;
 		for (int group = 0; group <= matcher.groupCount(); group++) {
 			if (matcher.start(group) != -1) {

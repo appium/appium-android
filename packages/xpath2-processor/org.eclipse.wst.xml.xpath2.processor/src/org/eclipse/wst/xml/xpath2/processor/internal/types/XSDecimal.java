@@ -98,9 +98,6 @@ public class XSDecimal extends NumericType {
 			return "0";
 		}
 		
-		// strip trailing zeros
-		_value = new BigDecimal((_value.toString()).replaceFirst("0*", ""));
-		
 		return format.xpathFormat(_value);
 	}
 

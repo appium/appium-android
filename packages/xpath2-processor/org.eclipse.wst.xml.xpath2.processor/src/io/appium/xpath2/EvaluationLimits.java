@@ -28,8 +28,8 @@ import io.appium.xpath2.internal.LimitChecks;
  * JDK itself (sorting, big number arithmetic), which is bounded by the size of a number.
  *
  * <p>Instances are immutable and thread safe, so keep one in a constant. Where a regular expression
- * cannot be stopped (on Android), the process leaves at most four matches running, and refuses
- * regular expressions for every user of it until they end.
+ * cannot be stopped (on Android), the process refuses regular expressions for every user of it
+ * once four matches are left behind (a few more if they are left behind at once), until it restarts.
  */
 public final class EvaluationLimits {
     private final long timeoutMillis;

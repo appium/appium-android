@@ -17,6 +17,7 @@ import org.eclipse.wst.xml.xpath2.api.ResultSequence;
 import org.eclipse.wst.xml.xpath2.processor.Engine;
 import org.eclipse.wst.xml.xpath2.processor.util.DynamicContextBuilder;
 import org.eclipse.wst.xml.xpath2.processor.util.StaticContextBuilder;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.w3c.dom.Document;
@@ -35,6 +36,17 @@ public class EvaluationLimitsTest {
         }
         doc = DocumentLoader.parse(new ByteArrayInputStream(xml.append("</hierarchy>")
                 .toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    // The workers that were left behind end when released, and the next test must not meet them
+    @After
+    public void waitForRegexWorkers() throws Exception {
+        LimitChecks.forceRegexWorker(false);
+        long until = System.nanoTime() + 5_000_000_000L;
+        while (!LimitChecks.regexWorkersIdle()) {
+            assertTrue("Regex workers did not end", System.nanoTime() < until);
+            Thread.sleep(10);
+        }
     }
 
     /** Evaluates and reads the whole result, returning the number of items. */
@@ -336,6 +348,63 @@ public class EvaluationLimitsTest {
     }
 
     @Test
+    public void aMatchThatIsLeftBehindStillStopsAfterItsScopeIsClosed() throws Exception {
+        LimitChecks.forceRegexWorker(true);
+        final CountDownLatch release = new CountDownLatch(1);
+        final CountDownLatch ended = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicReference<String> outcome = new java.util.concurrent.atomic.AtomicReference<>();
+        EvaluationLimits limits = EvaluationLimits.builder().timeoutMillis(200).build();
+        try (EvaluationLimits.Scope scope = limits.enter()) {
+            LimitChecks.interruptibly(() -> {
+                try {
+                    stuckUntil(release).run();
+                    // Nobody is waiting any more, and no other scope is open
+                    outcome.set(LimitChecks.isActive() ? "active" : "inactive");
+                    LimitChecks.checkStringLength(1L << 40);
+                    outcome.set("grew");
+                } catch (EvaluationLimits.LimitExceededException expected) {
+                    outcome.set(outcome.get() + " stopped");
+                } finally {
+                    ended.countDown();
+                }
+                return 1;
+            });
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            // the match is left behind
+        }
+        release.countDown();
+        assertTrue(ended.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals("active stopped", outcome.get());
+    }
+
+    @Test
+    public void matchesThatEndAreNotRefusedWhenMoreRunThanTheProcessAllows() throws Exception {
+        LimitChecks.forceRegexWorker(true);
+        final EvaluationLimits limits = EvaluationLimits.builder().timeoutMillis(10_000).build();
+        final java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+        Thread[] clients = new Thread[16];
+        for (int i = 0; i < clients.length; i++) {
+            clients[i] = new Thread(() -> {
+                try (EvaluationLimits.Scope scope = limits.enter()) {
+                    LimitChecks.interruptibly(() -> {
+                        Thread.sleep(50);
+                        return 1;
+                    });
+                    done.incrementAndGet();
+                } catch (Exception unexpected) {
+                    unexpected.printStackTrace();
+                }
+            });
+            clients[i].start();
+        }
+        for (Thread client : clients) {
+            client.join();
+        }
+        assertEquals(clients.length, done.get());
+    }
+
+    @Test
     public void concurrentMatchesDoNotLeaveMoreThanTheLimitBehind() throws Exception {
         LimitChecks.forceRegexWorker(true);
         final CountDownLatch release = new CountDownLatch(1);
@@ -462,6 +531,12 @@ public class EvaluationLimitsTest {
         assertStopped(doubling("9999999999", 14, "xs:integer($s14)"), "digits");
         assertStopped(doubling("9999999999", 14, "xs:decimal($s14)"), "digits");
         assertStopped(doubling("9999999999", 14, "xs:integer($s14) castable as xs:integer"), "digits");
+        // A long text that is not a number is not a number, whatever the limit is
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run(doubling("abcdefghij", 12, "not($s12 castable as xs:integer)")));
+            assertEquals(1, run(doubling("abcdefghij", 12, "not(concat('1', $s12) castable as xs:decimal)")));
+        }
+        assertStopped(doubling("9999999999", 12, "concat($s12, 'x') castable as xs:integer"), "digits");
         // Zeros before the number are not counted
         try (EvaluationLimits.Scope scope = LIMITS.enter()) {
             assertEquals(1, run(doubling("0000000000", 15, "xs:integer(concat($s15, '5')) = 5")));
@@ -505,6 +580,47 @@ public class EvaluationLimitsTest {
             } catch (EvaluationLimits.LimitExceededException expected) {
                 assertTrue(scope.isExceeded());
             }
+        }
+    }
+
+    @Test
+    public void aSetOperationOnValuesThatAreNotNodesIsATypeErrorNotAClassCast() throws Exception {
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            for (String xpath : new String[] {"() intersect (1)", "() except ('a')"}) {
+                try {
+                    run(xpath);
+                    fail(xpath);
+                } catch (org.eclipse.wst.xml.xpath2.processor.DynamicError expected) {
+                    // as it is without limits
+                }
+            }
+        }
+    }
+
+    @Test
+    public void escapingTheCharactersOfAUriIsCheckedBeforeItIsBuilt() throws Exception {
+        // 4M characters of 3 bytes each become 37M characters
+        String bytes3 = "\u0800\u0800\u0800\u0800\u0800\u0800\u0800\u0800";
+        assertStopped(doubling(bytes3, 19, "string-length(encode-for-uri($s19))"), "memory");
+        assertStopped(doubling(bytes3, 19, "string-length(iri-to-uri($s19))"), "memory");
+        assertStopped(doubling(bytes3, 19, "string-length(escape-html-uri($s19))"), "memory");
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("encode-for-uri('a b') = 'a%20b'"));
+            assertEquals(1, run("string-length(encode-for-uri('\u0800')) = 9"));
+        }
+    }
+
+    @Test
+    public void aLongNumberThatIsHeldIsNotParsedAgain() throws Exception {
+        StringBuilder squares = new StringBuilder("for $d0 in xs:integer('9999999999') return ");
+        for (int i = 1; i <= 13; i++) {
+            squares.append("for $d").append(i).append(" in $d").append(i - 1).append(" * $d").append(i - 1)
+                    .append(" return ");
+        }
+        // 80,000 digits, held as a number: converting it needs no text
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run(squares + "xs:integer($d13 * 1.0) = $d13"));
+            assertEquals(1, run(squares + "string-length(string($d13 * 1.0)) > 80000"));
         }
     }
 

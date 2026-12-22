@@ -90,7 +90,18 @@ public abstract class AbstractCollationEqualFunction extends Function {
 	
 	protected static boolean hasValue(ResultBuffer rs, AnyAtomicType item,
 			DynamicContext context, String collationURI) throws DynamicError {
-		XSString itemStr = new XSString(item.getStringValue());
+		// The string of the item is only a temporary
+		long mark = LimitChecks.mark();
+		try {
+			return findValue(rs, item, context, collationURI);
+		} finally {
+			LimitChecks.release(mark, 0);
+		}
+	}
+
+	private static boolean findValue(ResultBuffer rs, AnyAtomicType item,
+			DynamicContext context, String collationURI) throws DynamicError {
+		XSString itemStr = null;
 
 		for (Iterator i = rs.iterator(); i.hasNext();) {
 			LimitChecks.checkTime();
@@ -121,6 +132,9 @@ public abstract class AbstractCollationEqualFunction extends Function {
 			}
 
 			if (needsStringComparison(item, at)) {
+				if (itemStr == null) {
+					itemStr = new XSString(item.getStringValue());
+				}
 				if (sameString(collationURI, at, itemStr, context)) {
 					return true;
 				}
