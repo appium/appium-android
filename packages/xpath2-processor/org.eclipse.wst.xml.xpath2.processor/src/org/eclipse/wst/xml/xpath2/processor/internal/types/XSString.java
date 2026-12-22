@@ -17,7 +17,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.math.BigInteger;
 
@@ -49,7 +49,7 @@ public class XSString extends CtrType implements CmpEq, CmpGt, CmpLt {
 	 */
 	public XSString(String x) {
 		if (x != null) {
-			EvaluationLimits.chargeString(x.length());
+			LimitChecks.chargeString(x.length());
 		}
 		_value = x;
 	}

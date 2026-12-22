@@ -13,6 +13,8 @@
  *******************************************************************************/
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.math.BigInteger;
 import java.util.Iterator;
 
@@ -45,6 +47,15 @@ public abstract class AbstractCollationEqualFunction extends Function {
 
 
 	protected static boolean hasValue(AnyType itema, AnyType itemb, DynamicContext context, String collationURI) throws DynamicError {
+		long mark = LimitChecks.mark();
+		try {
+			return hasValueUncharged(itema, itemb, context, collationURI);
+		} finally {
+			LimitChecks.release(mark, 0);
+		}
+	}
+
+	private static boolean hasValueUncharged(AnyType itema, AnyType itemb, DynamicContext context, String collationURI) throws DynamicError {
 		XSString itemStr = new XSString(itema.getStringValue());
 		if (isBoolean(itema, itemb)) {
 			XSBoolean boolat = (XSBoolean) itema;
@@ -79,9 +90,21 @@ public abstract class AbstractCollationEqualFunction extends Function {
 	
 	protected static boolean hasValue(ResultBuffer rs, AnyAtomicType item,
 			DynamicContext context, String collationURI) throws DynamicError {
+		// The strings made to compare are dropped at once, so they are not charged
+		long mark = LimitChecks.mark();
+		try {
+			return hasValueUncharged(rs, item, context, collationURI);
+		} finally {
+			LimitChecks.release(mark, 0);
+		}
+	}
+
+	private static boolean hasValueUncharged(ResultBuffer rs, AnyAtomicType item,
+			DynamicContext context, String collationURI) throws DynamicError {
 		XSString itemStr = new XSString(item.getStringValue());
 
 		for (Iterator i = rs.iterator(); i.hasNext();) {
+			LimitChecks.checkTime();
 			AnyType at = (AnyType) i.next();
 
 			if (!(at instanceof CmpEq))

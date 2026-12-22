@@ -36,16 +36,24 @@ The memory is a budget, not a measure of the heap. The processor cannot tell whe
 
 A value is given back where the processor knows it is dropped: the value of a predicate once it is tested, and the nodes an axis step went through once its predicates are applied. A query like `//node[@text = (...)]` is therefore charged for the nodes it returns, and not for the sum of the temporary values of all the nodes it goes through.
 
-A number is bounded to 1,000,000 bits whatever the budget is, as the time to multiply or divide it grows with its length and cannot be interrupted.
+The strings that a comparison makes (`fn:distinct-values`, `fn:index-of`) are dropped at once, and are not charged.
+
+A number is bounded to 1,000,000 bits (about 301,000 digits) whatever the budget is, as the time to parse, multiply or divide it grows with its length and cannot be interrupted. The text of a number is checked before it is parsed (`xs:integer($s)`, `xs:decimal($s)`, `castable as`), and so is the precision of `fn:round-half-to-even`.
 
 Pick the budget for the heap of the process, the default suits an Android app with 192 MB. `maxMemoryBytes` is not a total of what the process may use: the evaluated document, and the result that the caller keeps, come on top.
 
 ## What is checked
 
-- **Time** is checked at the evaluator loops (variable bindings, steps, predicates, function calls), at every sequence, string and number that is created, and in the loops of `fn:distinct-values`, `fn:index-of` and `fn:deep-equal`.
-- **Memory** is charged where sequences, strings and numbers are created. `fn:concat`, `fn:string-join` and `fn:replace` check as they build, so a huge transient string is never allocated, and a range (`1 to 2000000000`) is checked before it is read.
-- **Regular expressions.** The JDK engine is interrupted through the `CharSequence` it reads. The Android engine copies the text and matches natively, so a match cannot be stopped there. With a scope active it runs on a worker thread that is left behind when the time is up. At most two such matches may be left running, further regular expressions are refused until they end. An expression costs a couple of busy threads at worst, and a regex call takes about 70 µs more.
+- **Time** is checked at the evaluator loops (variable bindings, steps, predicates, function calls), at every sequence, string and number that is created, and in the loops of `fn:distinct-values`, `fn:index-of`, `fn:deep-equal`, `intersect` and `except`.
+- **Memory** is charged where sequences, strings and numbers are created. `fn:concat` and `fn:string-join` check as they build, and `fn:replace` checks the length that a replacement expands to (the groups it refers to) before it appends it, so a huge transient string is never allocated, and a range (`1 to 2000000000`) is checked before it is read.
+- **Regular expressions.** The JDK engine is interrupted through the `CharSequence` it reads. The Android engine copies the text and matches natively, so a match cannot be stopped there. With a scope active it runs on a worker thread that is left behind when the time is up. One `EvaluationLimits` allows four matches at once, running or left behind, and refuses regular expressions beyond that until some end, so an expression costs a few busy threads at worst. A client that leaves four matches behind turns regular expressions off for every user of that instance until they end, so use one instance per consumer that you want to isolate. A regex call takes about 70 µs more (the hand-off to the worker), which adds up for a query that matches in a loop.
+- **Nested scopes** take the stricter of both: the earlier deadline, and the memory that the outer scope has left. A scope is closed on the thread that entered it, and closing it again does nothing.
+- If the evaluating thread is interrupted while it waits for a regular expression, the evaluation stops with a `LimitExceededException` and the thread keeps its interrupt flag.
 - Once a limit is hit, the scope stays failed: every further check throws again, in case a caller swallows the exception.
 - **Not covered:** `StackOverflowError` of a deeply nested expression. It is an `Error` that the caller has to handle.
 
 Covered by `EvaluationLimitsTest` in the shaded tests. See [Vendored sources](./vendoring.md) for the places of the processor that call the checks.
+
+## API
+
+Only `EvaluationLimits` (the builder, `enter()`, `Scope`, `LimitExceededException`, `isActive()`) is public API. The checks that the processor calls are in `io.appium.xpath2.internal.LimitChecks`, which is public only for the processor packages and may change at any time.

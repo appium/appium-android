@@ -13,6 +13,7 @@
 package org.eclipse.wst.xml.xpath2.processor.internal.types.builtin;
 
 import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;

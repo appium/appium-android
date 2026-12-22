@@ -14,7 +14,7 @@
 
 package org.eclipse.wst.xml.xpath2.api;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -45,19 +45,19 @@ public class ResultBuffer {
 	}
 	
 	public ResultBuffer add(Item at) {
-		EvaluationLimits.chargeItems(1);
+		LimitChecks.chargeItems(1);
 		values.add(at);
 		return this;
 	}
 
 	public ResultBuffer append(Item at) {
-		EvaluationLimits.chargeItems(1);
+		LimitChecks.chargeItems(1);
 		values.add(at);
 		return this;
 	}
 
 	public ResultBuffer concat(ResultSequence rs) {
-		EvaluationLimits.chargeItems(rs.size());
+		LimitChecks.chargeItems(rs.size());
 		values.addAll(collectionWrapper(rs));
 		return this;
 	}

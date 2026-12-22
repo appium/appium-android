@@ -22,7 +22,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.Collection;
 import java.util.Iterator;
@@ -94,7 +94,7 @@ public class FnDistinctValues extends AbstractCollationEqualFunction {
 		}
 
 		for (Iterator iter = arg1.iterator(); iter.hasNext();) {
-			EvaluationLimits.checkTime();
+			LimitChecks.checkTime();
 			AnyAtomicType atomizedItem = (AnyAtomicType) FnData.atomize((Item) iter.next());
 			if (!contains(rs, atomizedItem, context, collationURI))
 				rs.add(atomizedItem);

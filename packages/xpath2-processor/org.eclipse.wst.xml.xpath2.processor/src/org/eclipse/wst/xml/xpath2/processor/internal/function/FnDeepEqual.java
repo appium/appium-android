@@ -15,7 +15,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.math.BigInteger;
 import java.util.Collection;
@@ -120,7 +120,7 @@ public class FnDeepEqual extends AbstractCollationEqualFunction {
 		Iterator twoi = two.iterator();
 
 		while (onei.hasNext()) {
-			EvaluationLimits.checkTime();
+			LimitChecks.checkTime();
 			AnyType a = (AnyType) onei.next();
 			AnyType b = (AnyType) twoi.next();
 

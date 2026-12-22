@@ -13,7 +13,7 @@
  *******************************************************************************/
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,7 +33,7 @@ public abstract class AbstractRegExFunction extends Function {
 	
 	protected static boolean matches(String pattern, String flags, String src) {
 		final String regex = pattern.indexOf("-[") != -1 ? pattern.replaceAll("\\-\\[", "&&[^") : pattern;
-		return EvaluationLimits.<Boolean, RuntimeException>interruptibly(
+		return LimitChecks.<Boolean, RuntimeException>interruptibly(
 				() -> compileAndExecute(regex, flags, src).find());
 	}
 	
@@ -64,7 +64,7 @@ public abstract class AbstractRegExFunction extends Function {
 		}
 		
 		Pattern p = Pattern.compile(pattern, flag);
-		return p.matcher(EvaluationLimits.guard(src));
+		return p.matcher(LimitChecks.guard(src));
 	}
 
 }

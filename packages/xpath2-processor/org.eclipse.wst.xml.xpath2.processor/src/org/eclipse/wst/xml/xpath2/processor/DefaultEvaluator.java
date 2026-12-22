@@ -26,6 +26,7 @@
 package org.eclipse.wst.xml.xpath2.processor;
 
 import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -195,7 +196,7 @@ public class DefaultEvaluator implements XPathVisitor, Evaluator {
 	}
 
 	private void pushScope(QName var, org.eclipse.wst.xml.xpath2.api.ResultSequence value) {
-		EvaluationLimits.checkTime();
+		LimitChecks.checkTime();
 		_innerScope = new VariableScope(var, value, _innerScope);		
 	}
 
@@ -1115,7 +1116,7 @@ public class DefaultEvaluator implements XPathVisitor, Evaluator {
 
 		// execute step for all items in focus
 		while (true) {
-			EvaluationLimits.checkTime();
+			LimitChecks.checkTime();
 			results.add(se.accept(this));
 
 			// go to next
@@ -1582,7 +1583,7 @@ public class DefaultEvaluator implements XPathVisitor, Evaluator {
 	 * @return a new function or null
 	 */
 	public Object visit(FunctionCall e) {
-		EvaluationLimits.checkTime();
+		LimitChecks.checkTime();
 		ArrayList args = new ArrayList();
 
 		for (Iterator i = e.iterator(); i.hasNext();) {
@@ -2052,15 +2053,15 @@ public class DefaultEvaluator implements XPathVisitor, Evaluator {
 
 		// go through all elements
 		while (true) {
-			EvaluationLimits.checkTime();
+			LimitChecks.checkTime();
 			// do the predicate
 			// XXX saxon doesn't allow for predicates to have
 			// commas... but XPath 2.0 spec seems to do
-			long mark = EvaluationLimits.mark();
+			long mark = LimitChecks.mark();
 			ResultSequence res = do_expr(exprs.iterator());
 			boolean truth = predicate_truth(res);
 			// The value of the predicate is not kept
-			EvaluationLimits.release(mark, 0);
+			LimitChecks.release(mark, 0);
 
 			// if predicate is true, the context item is definitely
 			// in the sequence
@@ -2086,11 +2087,11 @@ public class DefaultEvaluator implements XPathVisitor, Evaluator {
 	 * @return a result sequence
 	 */
 	public Object visit(AxisStep e) {
-		EvaluationLimits.checkTime();
-		long mark = EvaluationLimits.mark();
+		LimitChecks.checkTime();
+		long mark = LimitChecks.mark();
 		ResultSequence rs = (ResultSequence) visitAxisStep(e);
 		// What stays is the result, not the nodes that the predicates went through
-		EvaluationLimits.release(mark, rs.size());
+		LimitChecks.release(mark, rs.size());
 		return rs;
 	}
 

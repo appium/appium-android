@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.concurrent.CountDownLatch;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import org.eclipse.wst.xml.xpath2.api.Item;
 import org.eclipse.wst.xml.xpath2.api.ResultSequence;
 import org.eclipse.wst.xml.xpath2.processor.Engine;
@@ -49,23 +51,32 @@ public class EvaluationLimitsTest {
     }
 
     private void assertStopped(String xpath) throws Exception {
+        assertStopped(xpath, "");
+    }
+
+    private void assertStopped(String xpath, String reason) throws Exception {
         long started = System.nanoTime();
         try (EvaluationLimits.Scope scope = LIMITS.enter()) {
             run(xpath);
             fail("Not stopped: " + xpath);
         } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue(xpath + ": " + expected.getMessage(), expected.getMessage().contains(reason));
             long tookMs = (System.nanoTime() - started) / 1_000_000;
             assertTrue(xpath + " took " + tookMs + "ms", tookMs < TIMEOUT_MS + 3000);
         }
     }
 
     private static String doubling(String seed, int levels) {
+        return doubling(seed, levels, "string-length($s" + levels + ")");
+    }
+
+    private static String doubling(String seed, int levels, String ret) {
         StringBuilder sb = new StringBuilder("for $s0 in '" + seed + "' return ");
         for (int i = 1; i <= levels; i++) {
             sb.append("for $s").append(i).append(" in concat($s").append(i - 1).append(",$s")
                     .append(i - 1).append(") return ");
         }
-        return sb.append("string-length($s").append(levels).append(")").toString();
+        return sb.append(ret).toString();
     }
 
     private static String cartesian(int vars, String ret) {
@@ -219,23 +230,22 @@ public class EvaluationLimitsTest {
 
     @Test
     public void regularExpressionsWorkOnAWorkerThread() throws Exception {
-        EvaluationLimits.forceRegexWorker(true);
+        LimitChecks.forceRegexWorker(true);
         try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals("xpath2-regex", LimitChecks.<String, RuntimeException>interruptibly(
+                    () -> Thread.currentThread().getName()));
             assertEquals(1, run("count(for $i in 1 to 200 return matches('abc', 'b')) = 200"));
             assertEquals(1, run("replace('abracadabra', 'a(.)', '$1') = 'brcdbr'"));
             assertEquals(1, run("count(tokenize('a,b,c', ',')) = 3"));
             assertEquals(1, run("matches('abc', 'x')  = false()"));
         } finally {
-            EvaluationLimits.forceRegexWorker(false);
+            LimitChecks.forceRegexWorker(false);
         }
     }
 
-    @Test
-    public void aMatchThatCannotBeInterruptedIsLeftBehindAndTheNumberOfThemIsLimited() throws Exception {
-        EvaluationLimits.forceRegexWorker(true);
-        final CountDownLatch release = new CountDownLatch(1);
-        // Like a native match, it does not react to an interrupt
-        EvaluationLimits.Work<Integer, RuntimeException> stuck = () -> {
+    /** Like a native match, it does not react to an interrupt. */
+    private static LimitChecks.Work<Integer, RuntimeException> stuckUntil(final CountDownLatch release) {
+        return () -> {
             while (release.getCount() > 0) {
                 try {
                     release.await();
@@ -245,29 +255,37 @@ public class EvaluationLimitsTest {
             }
             return 1;
         };
-        for (int i = 0; i < 2; i++) {
-            try (EvaluationLimits.Scope scope = EvaluationLimits.builder().timeoutMillis(300).build().enter()) {
-                EvaluationLimits.interruptibly(stuck);
-                fail("Not stopped");
-            } catch (EvaluationLimits.LimitExceededException expected) {
-                // left behind
+    }
+
+    @Test
+    public void matchesThatCannotBeInterruptedAreLeftBehindAndTheNumberOfThemIsLimited() throws Exception {
+        LimitChecks.forceRegexWorker(true);
+        final CountDownLatch release = new CountDownLatch(1);
+        try {
+            EvaluationLimits limits = EvaluationLimits.builder().timeoutMillis(200).build();
+            for (int i = 0; i < 4; i++) {
+                try (EvaluationLimits.Scope scope = limits.enter()) {
+                    LimitChecks.interruptibly(stuckUntil(release));
+                    fail("Not stopped");
+                } catch (EvaluationLimits.LimitExceededException expected) {
+                    assertTrue(expected.getMessage(), expected.getMessage().contains("took longer"));
+                }
             }
-        }
-        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
-            long started = System.nanoTime();
-            try {
+            try (EvaluationLimits.Scope scope = limits.enter()) {
                 run("matches('abc', 'b')");
                 fail("Not refused");
             } catch (EvaluationLimits.LimitExceededException expected) {
-                assertTrue((System.nanoTime() - started) / 1_000_000 < 200);
+                assertTrue(expected.getMessage(), expected.getMessage().contains("unavailable"));
             }
-        }
-        release.countDown();
-        try {
+            // The matches left behind of one set of limits do not refuse the others
+            try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+                assertEquals(1, run("matches('abc', 'b')"));
+            }
+            release.countDown();
             long until = System.nanoTime() + 5_000_000_000L;
             while (true) {
                 // A scope that failed stays failed, so each attempt has its own
-                try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+                try (EvaluationLimits.Scope scope = limits.enter()) {
                     assertEquals(1, run("matches('abc', 'b')"));
                     break;
                 } catch (EvaluationLimits.LimitExceededException e) {
@@ -276,7 +294,73 @@ public class EvaluationLimitsTest {
                 }
             }
         } finally {
-            EvaluationLimits.forceRegexWorker(false);
+            release.countDown();
+            LimitChecks.forceRegexWorker(false);
+        }
+    }
+
+    @Test
+    public void anInterruptedWaitStillCountsTheMatch() throws Exception {
+        LimitChecks.forceRegexWorker(true);
+        final CountDownLatch release = new CountDownLatch(1);
+        try {
+            EvaluationLimits limits = EvaluationLimits.builder().timeoutMillis(5000).build();
+            for (int i = 0; i < 4; i++) {
+                try (EvaluationLimits.Scope scope = limits.enter()) {
+                    // The match has started when its thread interrupts the one that waits
+                    final Thread waiting = Thread.currentThread();
+                    final LimitChecks.Work<Integer, RuntimeException> stuck = stuckUntil(release);
+                    LimitChecks.interruptibly(() -> {
+                        waiting.interrupt();
+                        return stuck.run();
+                    });
+                    fail("Not stopped");
+                } catch (EvaluationLimits.LimitExceededException expected) {
+                    assertTrue(expected.getMessage(), expected.getMessage().contains("interrupted"));
+                    assertTrue(Thread.interrupted());
+                }
+            }
+            try (EvaluationLimits.Scope scope = limits.enter()) {
+                run("matches('abc', 'b')");
+                fail("Not refused");
+            } catch (EvaluationLimits.LimitExceededException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains("unavailable"));
+            }
+        } finally {
+            release.countDown();
+            LimitChecks.forceRegexWorker(false);
+        }
+    }
+
+    @Test
+    public void concurrentMatchesDoNotLeaveMoreThanTheLimitBehind() throws Exception {
+        LimitChecks.forceRegexWorker(true);
+        final CountDownLatch release = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicInteger started = new java.util.concurrent.atomic.AtomicInteger();
+        final EvaluationLimits limits = EvaluationLimits.builder().timeoutMillis(300).build();
+        final LimitChecks.Work<Integer, RuntimeException> stuck = stuckUntil(release);
+        try {
+            Thread[] clients = new Thread[12];
+            for (int i = 0; i < clients.length; i++) {
+                clients[i] = new Thread(() -> {
+                    try (EvaluationLimits.Scope scope = limits.enter()) {
+                        LimitChecks.interruptibly(() -> {
+                            started.incrementAndGet();
+                            return stuck.run();
+                        });
+                    } catch (EvaluationLimits.LimitExceededException expected) {
+                        // stopped or refused
+                    }
+                });
+                clients[i].start();
+            }
+            for (Thread client : clients) {
+                client.join();
+            }
+            assertTrue("Left behind: " + started.get(), started.get() <= 4);
+        } finally {
+            release.countDown();
+            LimitChecks.forceRegexWorker(false);
         }
     }
 
@@ -297,6 +381,109 @@ public class EvaluationLimitsTest {
         assertStopped(cartesian(12, "1"));
         try (EvaluationLimits.Scope scope = LIMITS.enter()) {
             assertEquals(200, run("//node"));
+        }
+    }
+
+    @Test
+    public void aNestedScopeKeepsTheStricterLimits() throws Exception {
+        EvaluationLimits strict = EvaluationLimits.builder().timeoutMillis(300).build();
+        long started = System.nanoTime();
+        try (EvaluationLimits.Scope outer = strict.enter();
+                EvaluationLimits.Scope inner = EvaluationLimits.defaults().enter()) {
+            run(cartesian(12, "1"));
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 3000);
+        }
+        assertFalse(EvaluationLimits.isActive());
+        EvaluationLimits small = EvaluationLimits.builder().maxMemoryBytes(300_000).build();
+        try (EvaluationLimits.Scope outer = small.enter();
+                EvaluationLimits.Scope inner = EvaluationLimits.defaults().enter()) {
+            run("count(1 to 3000)");
+            run("1 to 3000");
+            fail("Not stopped");
+        } catch (EvaluationLimits.LimitExceededException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("memory"));
+        }
+    }
+
+    @Test
+    public void closingAScopeTwiceOrOutOfOrderIsSafe() throws Exception {
+        EvaluationLimits.Scope outer = LIMITS.enter();
+        EvaluationLimits.Scope inner = LIMITS.enter();
+        outer.close();
+        assertTrue(EvaluationLimits.isActive());
+        inner.close();
+        assertFalse(EvaluationLimits.isActive());
+        inner.close();
+        outer.close();
+        assertFalse(EvaluationLimits.isActive());
+        EvaluationLimits.Scope other = LIMITS.enter();
+        try {
+            final Throwable[] error = {null};
+            Thread thread = new Thread(() -> {
+                try {
+                    other.close();
+                } catch (IllegalStateException e) {
+                    error[0] = e;
+                }
+            });
+            thread.start();
+            thread.join();
+            assertTrue(error[0] != null);
+            assertTrue(EvaluationLimits.isActive());
+        } finally {
+            other.close();
+        }
+    }
+
+    @Test
+    public void hugeOptionsDoNotOverflow() throws Exception {
+        EvaluationLimits huge = EvaluationLimits.builder().timeoutMillis(Long.MAX_VALUE)
+                .maxMemoryBytes(Long.MAX_VALUE).build();
+        try (EvaluationLimits.Scope scope = huge.enter()) {
+            assertEquals(200, run("//node"));
+            assertEquals(1, run("count(for $i in 1 to 1000 return string($i)) = 1000"));
+        }
+    }
+
+    @Test
+    public void aLongNumberIsRefusedBeforeItIsParsed() throws Exception {
+        // 1.3 million digits take little of the budget, but half a minute to parse
+        assertStopped(doubling("9999999999", 17, "xs:integer($s17)"), "digits");
+        assertStopped(doubling("9999999999", 17, "xs:decimal($s17)"), "digits");
+        assertStopped(doubling("9999999999", 17, "xs:integer($s17) castable as xs:integer"), "digits");
+    }
+
+    @Test
+    public void aHugePrecisionIsRefusedBeforeTheNumberIsMade() throws Exception {
+        assertStopped("round-half-to-even(1.5, 100000000)", "digits");
+        assertStopped("round-half-to-even(1.5e0, 100000000)", "digits");
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("round-half-to-even(2.567, 2) = 2.57"));
+        }
+    }
+
+    @Test
+    public void setOperationsOnNodesAreStopped() throws Exception {
+        assertStopped("count((for $i in 1 to 500 return //node) intersect (for $i in 1 to 500 return //node/@index))");
+        assertStopped("count((for $i in 1 to 500 return //node) except (for $i in 1 to 500 return //node/@index))");
+    }
+
+    @Test
+    public void aReplacementThatExpandsHugeIsRefusedBeforeItIsBuilt() throws Exception {
+        assertStopped("string-length(replace(string-join(for $i in 1 to 20000 return 'a', ''), '.*', "
+                + "string-join(for $i in 1 to 5000 return '$0', '')))", "memory");
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("replace('abracadabra', '(a)(b)', '$2\\$$1') = 'br$aracadabra'"));
+        }
+    }
+
+    @Test
+    public void comparingValuesIsNotChargedForTheStringsItMakes() throws Exception {
+        try (EvaluationLimits.Scope scope = LIMITS.enter()) {
+            assertEquals(1, run("distinct-values(for $i in 1 to 2000 return concat('value', $i))[2000]"));
+            assertEquals(1, run("index-of(for $i in 1 to 20000 return concat('value', $i), 'value20000')"));
         }
     }
 }

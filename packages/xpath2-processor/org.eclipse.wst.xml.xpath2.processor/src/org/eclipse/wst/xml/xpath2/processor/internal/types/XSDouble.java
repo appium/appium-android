@@ -20,6 +20,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.math.BigDecimal;
 import java.util.Iterator;
 
@@ -527,6 +529,7 @@ public class XSDouble extends NumericType {
 	 */
 	public NumericType round_half_to_even(int precision) {
 		BigDecimal value = new BigDecimal(_value.doubleValue());
+		LimitChecks.checkDigits(precision);
 		BigDecimal round = value.setScale(precision, BigDecimal.ROUND_HALF_EVEN);
 		return new XSDouble(round.doubleValue());
 	}

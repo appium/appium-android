@@ -22,7 +22,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -61,12 +61,12 @@ public class XSDecimal extends NumericType {
 	 *            Number to be stored
 	 */
 	public XSDecimal(BigDecimal x) {
-		_value = EvaluationLimits.chargeNumber(x);
+		_value = LimitChecks.chargeNumber(x);
 	}
 	
 	public XSDecimal(String x) {
 		//_value = new BigDecimal(x, MathContext.DECIMAL128);
-		_value = new BigDecimal(x);
+		_value = LimitChecks.chargeNumber(new BigDecimal(LimitChecks.checkNumberText(x)));
 	}
 
 	/**
@@ -506,6 +506,7 @@ public class XSDecimal extends NumericType {
 	 * @return A XSDecimal representing the closest long of the number stored.
 	 */
 	public NumericType round_half_to_even(int precision) {
+		LimitChecks.checkDigits(precision);
 		BigDecimal round = _value.setScale(precision, BigDecimal.ROUND_HALF_EVEN);
 		return new XSDecimal(round);
 	}

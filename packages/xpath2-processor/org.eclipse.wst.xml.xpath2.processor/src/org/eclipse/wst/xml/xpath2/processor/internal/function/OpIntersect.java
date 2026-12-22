@@ -15,6 +15,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -77,11 +79,13 @@ public class OpIntersect extends Function {
 
 		// XXX lame
 		for (Iterator i = one.iterator(); i.hasNext();) {
+			LimitChecks.checkTime();
 			NodeType node = (NodeType) i.next();
 			boolean found = false;
 
 			// death
 			for (Iterator j = two.iterator(); j.hasNext();) {
+				LimitChecks.checkTime();
 				NodeType node2 = (NodeType) j.next();
 
 				if (node.node_value() == node2.node_value()) {

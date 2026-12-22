@@ -16,7 +16,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.math.BigInteger;
 import java.util.*;
@@ -47,7 +47,7 @@ public class RangeResultSequence extends ResultSequence {
 	 *            is the integer position of the end of range.
 	 */
 	public RangeResultSequence(int start, int end) {
-		EvaluationLimits.checkRangeLength((int) Math.min((long) end - start + 1, Integer.MAX_VALUE));
+		LimitChecks.checkRangeLength((int) Math.min((long) end - start + 1, Integer.MAX_VALUE));
 		_size = (end - start) + 1;
 
 		assert _size >= 0;

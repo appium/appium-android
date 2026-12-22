@@ -17,6 +17,7 @@
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
 import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -96,16 +97,18 @@ public class FnReplace extends Function {
 		
 		try {
 			final String text = str1;
-			return new XSString(EvaluationLimits.<String, RuntimeException>interruptibly(() -> {
+			return new XSString(LimitChecks.<String, RuntimeException>interruptibly(() -> {
 				// The loop of String.replaceAll, which cannot be stopped or bounded
-				Matcher matcher = Pattern.compile(pattern).matcher(EvaluationLimits.guard(text));
+				Matcher matcher = Pattern.compile(pattern).matcher(LimitChecks.guard(text));
 				StringBuffer result = new StringBuffer();
 				while (matcher.find()) {
+					if (LimitChecks.isActive()) {
+						LimitChecks.checkStringLength((long) result.length() + expandedLength(matcher, replacement));
+					}
 					matcher.appendReplacement(result, replacement);
-					EvaluationLimits.checkStringLength(result.length());
 				}
 				matcher.appendTail(result);
-				EvaluationLimits.checkStringLength(result.length());
+				LimitChecks.checkStringLength(result.length());
 				return result.toString();
 			}));
 		} catch (EvaluationLimits.LimitExceededException ex) {
@@ -125,6 +128,40 @@ public class FnReplace extends Function {
 		}
 	}
 	
+	// The length that appendReplacement adds, to check it before a huge string is made
+	private static long expandedLength(Matcher matcher, String replacement) {
+		long length = 0;
+		int groups = matcher.groupCount();
+		for (int i = 0; i < replacement.length(); i++) {
+			char c = replacement.charAt(i);
+			if (c == '\\' && i + 1 < replacement.length()) {
+				i++;
+				length++;
+			} else if (c == '$' && i + 1 < replacement.length()) {
+				char next = replacement.charAt(i + 1);
+				if (next == '{') {
+					// A named group is at most as long as the match
+					length += matcher.end() - matcher.start();
+					int close = replacement.indexOf('}', i);
+					i = close < 0 ? replacement.length() : close;
+				} else if (Character.isDigit(next)) {
+					int group = next - '0';
+					i++;
+					while (i + 1 < replacement.length() && Character.isDigit(replacement.charAt(i + 1))
+							&& group * 10 + (replacement.charAt(i + 1) - '0') <= groups) {
+						group = group * 10 + (replacement.charAt(++i) - '0');
+					}
+					if (group <= groups && matcher.group(group) != null) {
+						length += matcher.group(group).length();
+					}
+				}
+			} else {
+				length++;
+			}
+		}
+		return length;
+	}
+
 	private static boolean isFlagValid(String flag) {
 		char flags[] = {'s', 'm', 'i', 'x'};
 		

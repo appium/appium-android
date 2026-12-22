@@ -16,7 +16,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -109,7 +109,7 @@ public class FnTokenize extends AbstractRegExFunction {
 	}
 	
 	private static ArrayList tokenize(final String pattern, final String flags, final String src) throws DynamicError {
-		return EvaluationLimits.<ArrayList, DynamicError>interruptibly(() -> {
+		return LimitChecks.<ArrayList, DynamicError>interruptibly(() -> {
 			Matcher matcher = regex(pattern, flags, src);
 			ArrayList tokens = new ArrayList();
 			int startpos = 0;
@@ -122,7 +122,7 @@ public class FnTokenize extends AbstractRegExFunction {
 				String token = src.substring(startpos, matcher.start());
 				startpos = matcher.end();
 				tokens.add(token);
-				EvaluationLimits.chargeItems(1);
+				LimitChecks.chargeItems(1);
 			}
 			if (startpos < endpos) {
 				String token = src.substring(startpos, endpos);

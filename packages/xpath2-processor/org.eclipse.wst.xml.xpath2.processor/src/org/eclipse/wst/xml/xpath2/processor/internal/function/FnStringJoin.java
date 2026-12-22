@@ -14,7 +14,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
-import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -97,7 +97,7 @@ public class FnStringJoin extends Function {
 			
 			if (i.hasNext())
 				buf.append(separator);
-			EvaluationLimits.checkStringLength(buf.length());
+			LimitChecks.checkStringLength(buf.length());
 		}
 		
 		result = buf.toString();
