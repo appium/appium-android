@@ -238,27 +238,25 @@ public class ElementsCache {
     }
 
     /**
-     * Caches matches of a single lookup, at most as many as the cache limit allows.
+     * Caches matches of a single lookup. Only as many as the cache limit allows are taken,
+     * so that every returned model refers to a cached element.
      *
-     * @return models of all matches, including the ones that are not cached
+     * @return models of the cached matches
      */
     public List<Object> addAll(List<AccessibleUiObject> elements, @Nullable By by,
                                @Nullable String contextId) throws UiObjectNotFoundException {
-        final int cacheable = Math.min(elements.size(), cache.maxSize());
-        if (cacheable < elements.size()) {
-            Logger.warn(String.format("Found %s elements, but only the first %s of them can be " +
-                    "cached. The other ids are not usable. Consider a narrower selector",
-                    elements.size(), cacheable));
+        final int count = Math.min(elements.size(), cache.maxSize());
+        if (count < elements.size()) {
+            Logger.warn(String.format("Found %s elements, but the cache holds only %s. " +
+                    "Returning the first %s of them. Consider a narrower selector",
+                    elements.size(), count, count));
         }
-        // Wrappers of the matches that are not cached are not retained
-        List<Object> models = new ArrayList<>(elements.size());
-        List<AndroidElement> toCache = new ArrayList<>(cacheable);
-        for (AccessibleUiObject element : elements) {
+        List<Object> models = new ArrayList<>(count);
+        List<AndroidElement> toCache = new ArrayList<>(count);
+        for (AccessibleUiObject element : elements.subList(0, count)) {
             AndroidElement androidElement = toAndroidElement(element, false, by, contextId);
             models.add(androidElement.toModel());
-            if (toCache.size() < cacheable) {
-                toCache.add(androidElement);
-            }
+            toCache.add(androidElement);
         }
         putAll(toCache);
         return models;

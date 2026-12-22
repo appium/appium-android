@@ -173,21 +173,17 @@ public class ElementsCacheTests {
     }
 
     @Test
-    public void addAllReturnsAllIdsAndCachesOnlyTheFirstOnes() throws Exception {
+    public void addAllReturnsOnlyCachedElementsOfLargeLookup() throws Exception {
         List<AccessibleUiObject> matches = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
             matches.add(new AccessibleUiObject(mock(UiObject2.class), AccessibilityNodeInfo.obtain()));
         }
         List<Object> models = cache.addAll(matches, null, null);
-        assertEquals(25, models.size());
-        for (int i = 0; i < models.size(); i++) {
-            String id = idOf(models.get(i));
+        assertEquals(10, models.size());
+        for (Object model : models) {
+            String id = idOf(model);
             assertNotNull(id);
-            if (i < 10) {
-                assertNotNull(cache.get(id));
-            } else {
-                assertEvicted(id);
-            }
+            assertNotNull(cache.get(id));
         }
     }
 
