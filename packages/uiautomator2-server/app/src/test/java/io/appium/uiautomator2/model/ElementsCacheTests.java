@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.test.uiautomator.UiObject2;
 
+import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -30,7 +31,10 @@ import java.util.List;
 import java.util.Map;
 
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
+import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.model.api.ElementModel;
+import io.appium.uiautomator2.model.settings.ElementsCacheOverflowPolicy;
+import io.appium.uiautomator2.model.settings.Settings;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -46,6 +50,11 @@ import static org.mockito.Mockito.when;
 @Config(manifest = Config.NONE, sdk = 28)
 public class ElementsCacheTests {
     private final ElementsCache cache = new ElementsCache(10);
+
+    @After
+    public void resetPolicy() {
+        Settings.get(ElementsCacheOverflowPolicy.class).reset();
+    }
 
     private AndroidElement element(String id, boolean isSingleMatch, String contextId) {
         AndroidElement result = mock(AndroidElement.class);
@@ -172,13 +181,29 @@ public class ElementsCacheTests {
                 : new ElementModel((Map<String, Object>) model)).getUnifiedId();
     }
 
+    private static List<AccessibleUiObject> matches(int count) {
+        List<AccessibleUiObject> result = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            result.add(new AccessibleUiObject(mock(UiObject2.class), AccessibilityNodeInfo.obtain()));
+        }
+        return result;
+    }
+
+    @Test
+    public void addAllFailsOnLargeLookupIfConfiguredToThrow() {
+        Settings.get(ElementsCacheOverflowPolicy.class).update(ElementsCacheOverflowPolicy.THROW);
+        assertThrows(InvalidArgumentException.class, () -> cache.addAll(matches(11), null, null));
+    }
+
+    @Test
+    public void addAllCachesLookupThatFitsIfConfiguredToThrow() throws Exception {
+        Settings.get(ElementsCacheOverflowPolicy.class).update(ElementsCacheOverflowPolicy.THROW);
+        assertEquals(10, cache.addAll(matches(10), null, null).size());
+    }
+
     @Test
     public void addAllReturnsOnlyCachedElementsOfLargeLookup() throws Exception {
-        List<AccessibleUiObject> matches = new ArrayList<>();
-        for (int i = 0; i < 25; i++) {
-            matches.add(new AccessibleUiObject(mock(UiObject2.class), AccessibilityNodeInfo.obtain()));
-        }
-        List<Object> models = cache.addAll(matches, null, null);
+        List<Object> models = cache.addAll(matches(25), null, null);
         assertEquals(10, models.size());
         for (Object model : models) {
             String id = idOf(model);

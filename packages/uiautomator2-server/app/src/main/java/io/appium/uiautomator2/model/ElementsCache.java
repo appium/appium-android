@@ -32,9 +32,12 @@ import java.util.Objects;
 import java.util.Set;
 
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
+import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.StaleElementReferenceException;
 import io.appium.uiautomator2.core.AxNodeInfoHelper;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
+import io.appium.uiautomator2.model.settings.ElementsCacheOverflowPolicy;
+import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.utils.ByUiAutomatorFinder;
 import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.NodeInfoList;
@@ -239,14 +242,23 @@ public class ElementsCache {
 
     /**
      * Caches matches of a single lookup. Only as many as the cache limit allows are taken,
-     * so that every returned model refers to a cached element.
+     * so that every returned model refers to a cached element. Depending on
+     * {@link ElementsCacheOverflowPolicy}, more matches are either cut or fail the lookup.
      *
      * @return models of the cached matches
+     * @throws InvalidArgumentException if there are more matches than the cache holds and the policy
+     *                                  is to throw
      */
     public List<Object> addAll(List<AccessibleUiObject> elements, @Nullable By by,
                                @Nullable String contextId) throws UiObjectNotFoundException {
         final int count = Math.min(elements.size(), cache.maxSize());
         if (count < elements.size()) {
+            if (Settings.get(ElementsCacheOverflowPolicy.class).isThrow()) {
+                throw new InvalidArgumentException(String.format(
+                        "Found %s elements, but the cache holds only %s. Use a narrower selector " +
+                        "or set the elementsCacheOverflowPolicy setting to '%s'",
+                        elements.size(), count, ElementsCacheOverflowPolicy.TRUNCATE));
+            }
             Logger.warn(String.format("Found %s elements, but the cache holds only %s. " +
                     "Returning the first %s of them. Consider a narrower selector",
                     elements.size(), count, count));
