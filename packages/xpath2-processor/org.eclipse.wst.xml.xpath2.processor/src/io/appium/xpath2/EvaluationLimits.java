@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  * <p>The limits apply to the thread that enters the scope, for everything between {@link #enter()}
  * and {@link Scope#close()}, so the lazily evaluated result has to be read inside it as well:
  * <pre>{@code
- * try (EvaluationLimits.Scope ignored = EvaluationLimits.of(10_000, 100_000, 1_000_000).enter()) {
+ * EvaluationLimits limits = EvaluationLimits.builder().timeoutMillis(10_000).build();
+ * try (EvaluationLimits.Scope ignored = limits.enter()) {
  *     ResultSequence rs = expression.evaluate(context, items);
  *     // read rs here
  * } catch (EvaluationLimits.LimitExceededException e) {
@@ -38,25 +39,91 @@ public final class EvaluationLimits {
 
     private final long timeoutMillis;
     private final int maxSequenceLength;
-    private final int maxStringLength;
+    private final int maxStringBytes;
+    private final int maxNumberDigits;
+    private final int maxAbandonedMatches;
+    private final long maxNumberBits;
 
-    private EvaluationLimits(long timeoutMillis, int maxSequenceLength, int maxStringLength) {
-        if (timeoutMillis <= 0 || maxSequenceLength <= 0 || maxStringLength <= 0) {
-            throw new IllegalArgumentException("All the limits must be positive");
-        }
-        this.timeoutMillis = timeoutMillis;
-        this.maxSequenceLength = maxSequenceLength;
-        this.maxStringLength = maxStringLength;
+    private EvaluationLimits(Builder builder) {
+        this.timeoutMillis = builder.timeoutMillis;
+        this.maxSequenceLength = builder.maxSequenceLength;
+        this.maxStringBytes = builder.maxStringBytes;
+        this.maxNumberDigits = builder.maxNumberDigits;
+        this.maxAbandonedMatches = builder.maxAbandonedMatches;
+        // A decimal digit takes 3.32 bits
+        this.maxNumberBits = maxNumberDigits * 332L / 100 + 1;
     }
 
-    /**
-     * @param timeoutMillis     wall clock time the evaluation may take
-     * @param maxSequenceLength most items one sequence may hold. An item takes about 150 bytes
-     * @param maxStringLength   most characters one string may hold. Numbers are bounded to as many
-     *                          digits, as their string value would be
-     */
-    public static EvaluationLimits of(long timeoutMillis, int maxSequenceLength, int maxStringLength) {
-        return new EvaluationLimits(timeoutMillis, maxSequenceLength, maxStringLength);
+    /** Limits with the default of every option. */
+    public static EvaluationLimits defaults() {
+        return builder().build();
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** Every option is positive, and has a default that suits a process with a heap of 100+ MB. */
+    public static final class Builder {
+        private long timeoutMillis = 10_000;
+        private int maxSequenceLength = 100_000;
+        private int maxStringBytes = 2_000_000;
+        private int maxNumberDigits = 100_000;
+        private int maxAbandonedMatches = 2;
+
+        private Builder() {
+        }
+
+        /** Wall clock time the evaluation may take. Defaults to 10 seconds. */
+        public Builder timeoutMillis(long value) {
+            timeoutMillis = positive("timeoutMillis", value);
+            return this;
+        }
+
+        /**
+         * Most items one sequence may hold. An item takes about 150 bytes, so the default of 100,000
+         * is about 15 MB per sequence.
+         */
+        public Builder maxSequenceLength(int value) {
+            maxSequenceLength = (int) positive("maxSequenceLength", value);
+            return this;
+        }
+
+        /**
+         * Most bytes one string may take, counted as two per character, the worst case of the
+         * UTF-16 text of a string. Defaults to 2,000,000, that is 1,000,000 characters.
+         */
+        public Builder maxStringBytes(int value) {
+            maxStringBytes = (int) positive("maxStringBytes", value);
+            return this;
+        }
+
+        /** Most digits an {@code xs:integer} or {@code xs:decimal} may hold. Defaults to 100,000. */
+        public Builder maxNumberDigits(int value) {
+            maxNumberDigits = (int) positive("maxNumberDigits", value);
+            return this;
+        }
+
+        /**
+         * Most matches of regular expressions that may be left running after their time is up, on the
+         * platforms where a match cannot be interrupted (see {@link #interruptibly}). Further regular
+         * expressions are refused until those end. Defaults to 2.
+         */
+        public Builder maxAbandonedMatches(int value) {
+            maxAbandonedMatches = (int) positive("maxAbandonedMatches", value);
+            return this;
+        }
+
+        public EvaluationLimits build() {
+            return new EvaluationLimits(this);
+        }
+
+        private static long positive(String name, long value) {
+            if (value <= 0) {
+                throw new IllegalArgumentException(name + " must be positive, but it is " + value);
+            }
+            return value;
+        }
     }
 
     /** Starts the evaluation clock for the current thread. Scopes may be nested. */
@@ -153,13 +220,13 @@ public final class EvaluationLimits {
         }
     }
 
-    /** Called with the length of a string that is about to be created. */
-    public static void checkStringLength(long length) {
+    /** Called with the number of characters of a string that is about to be created. */
+    public static void checkStringLength(long chars) {
         State s = ACTIVE.get();
         if (s != null) {
             s.tick(CLOCK_MASK);
-            if (length > s.limits.maxStringLength) {
-                throw s.fail(String.format("A string holds more than %s characters", s.limits.maxStringLength));
+            if (chars * 2 > s.limits.maxStringBytes) {
+                throw s.fail(String.format("A string takes more than %s bytes", s.limits.maxStringBytes));
             }
         }
     }
@@ -168,10 +235,9 @@ public final class EvaluationLimits {
         State s = ACTIVE.get();
         if (s != null) {
             s.tick(CLOCK_MASK);
-            // A decimal digit takes up to 3.33 bits
-            if (value.unscaledValue().bitLength() > 4L * s.limits.maxStringLength
-                    || Math.abs((long) value.scale()) > s.limits.maxStringLength) {
-                throw s.fail(String.format("A number holds more than %s digits", s.limits.maxStringLength));
+            if (value.unscaledValue().bitLength() > s.limits.maxNumberBits
+                    || Math.abs((long) value.scale()) > s.limits.maxNumberDigits) {
+                throw s.fail(String.format("A number holds more than %s digits", s.limits.maxNumberDigits));
             }
         }
         return value;
@@ -224,7 +290,6 @@ public final class EvaluationLimits {
         T run() throws E;
     }
 
-    private static final int MAX_ABANDONED_MATCHES = 2;
     private static final AtomicInteger ABANDONED_MATCHES = new AtomicInteger();
     private static volatile Boolean regexHonorsCharSequence;
     private static volatile boolean regexWorkerForced;
@@ -244,9 +309,9 @@ public final class EvaluationLimits {
      * Runs a regular expression match. Where the regex engine reads the text through the
      * {@link CharSequence} (the JDK), the guard of {@link #guard} interrupts it. Where it copies the
      * text and matches natively (Android), nothing can interrupt it, so the match runs on a worker
-     * thread, which is left behind when the time is up. At most two such matches may be left
-     * running, further ones are refused until those end, so a hostile expression costs at most a
-     * couple of busy threads instead of the whole process.
+     * thread, which is left behind when the time is up. At most {@link Builder#maxAbandonedMatches(int)}
+     * such matches may be left running, further ones are refused until those end, so a hostile
+     * expression costs a couple of busy threads at most, instead of the whole process.
      */
     public static <T, E extends Exception> T interruptibly(final Work<T, E> work) throws E {
         final State s = ACTIVE.get();
@@ -254,7 +319,7 @@ public final class EvaluationLimits {
             return work.run();
         }
         s.tick(0);
-        if (ABANDONED_MATCHES.get() >= MAX_ABANDONED_MATCHES) {
+        if (ABANDONED_MATCHES.get() >= s.limits.maxAbandonedMatches) {
             throw s.fail("Regular expressions are unavailable, as earlier matches take too long");
         }
         final AtomicInteger status = new AtomicInteger(); // 0: running, 1: done, 2: left behind

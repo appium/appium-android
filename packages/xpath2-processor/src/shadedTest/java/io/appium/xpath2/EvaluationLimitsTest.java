@@ -22,7 +22,8 @@ import org.w3c.dom.Document;
 /** An expression that needs too much time or memory is stopped, and the others are not affected. */
 public class EvaluationLimitsTest {
     private static final long TIMEOUT_MS = 1500;
-    private static final EvaluationLimits LIMITS = EvaluationLimits.of(TIMEOUT_MS, 100_000, 1_000_000);
+    private static final EvaluationLimits LIMITS = EvaluationLimits.builder()
+            .timeoutMillis(TIMEOUT_MS).maxSequenceLength(100_000).maxStringBytes(2_000_000).build();
     private Document doc;
 
     @Before
@@ -97,7 +98,7 @@ public class EvaluationLimitsTest {
     @Test
     public void aScopeIsLeftOnClose() throws Exception {
         try (EvaluationLimits.Scope outer = LIMITS.enter()) {
-            try (EvaluationLimits.Scope inner = EvaluationLimits.of(10, 10, 10).enter()) {
+            try (EvaluationLimits.Scope inner = EvaluationLimits.builder().timeoutMillis(10).maxSequenceLength(10).build().enter()) {
                 assertTrue(EvaluationLimits.isActive());
             }
             assertEquals(200, run("//node"));
@@ -121,6 +122,50 @@ public class EvaluationLimitsTest {
                 + "'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'))");
         assertStopped("for $s in string-join(for $i in 1 to 90000 return 'a', '') return "
                 + "string-length(concat($s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s,$s))");
+    }
+
+    @Test
+    public void aStringIsMeasuredInBytes() throws Exception {
+        EvaluationLimits limits = EvaluationLimits.builder().maxStringBytes(2000).build();
+        try (EvaluationLimits.Scope scope = limits.enter()) {
+            assertEquals(1, run("string-length(string-join(for $i in 1 to 1000 return 'a', '')) = 1000"));
+            try {
+                run("string-length(string-join(for $i in 1 to 1001 return 'a', ''))");
+                fail("Not stopped");
+            } catch (EvaluationLimits.LimitExceededException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains("2000 bytes"));
+            }
+        }
+    }
+
+    @Test
+    public void aNumberIsMeasuredInDigits() throws Exception {
+        EvaluationLimits limits = EvaluationLimits.builder().maxNumberDigits(100).build();
+        try (EvaluationLimits.Scope scope = limits.enter()) {
+            assertEquals(1, run("(99999999999999999999 * 99999999999999999999) > 1"));
+            try {
+                run("for $a in 99999999999999999999 return for $b in $a * $a return $b * $b * $b");
+                fail("Not stopped");
+            } catch (EvaluationLimits.LimitExceededException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains("100 digits"));
+            }
+        }
+    }
+
+    @Test
+    public void everyOptionMustBePositive() {
+        try {
+            EvaluationLimits.builder().timeoutMillis(0);
+            fail("Not rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("timeoutMillis"));
+        }
+        try {
+            EvaluationLimits.builder().maxSequenceLength(-1);
+            fail("Not rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("maxSequenceLength"));
+        }
     }
 
     @Test
@@ -181,7 +226,7 @@ public class EvaluationLimitsTest {
             return 1;
         };
         for (int i = 0; i < 2; i++) {
-            try (EvaluationLimits.Scope scope = EvaluationLimits.of(300, 100, 100).enter()) {
+            try (EvaluationLimits.Scope scope = EvaluationLimits.builder().timeoutMillis(300).build().enter()) {
                 EvaluationLimits.interruptibly(stuck);
                 fail("Not stopped");
             } catch (EvaluationLimits.LimitExceededException expected) {
