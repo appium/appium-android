@@ -16,6 +16,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.EvaluationLimits;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -230,7 +232,9 @@ public class FsPlus extends Function {
 			assert false;
 		} catch (InvocationTargetException err) {
 			Throwable ex = err.getTargetException();
-			if (ex instanceof DynamicError) {
+			if (ex instanceof EvaluationLimits.LimitExceededException) {
+				throw (EvaluationLimits.LimitExceededException) ex;
+			} else if (ex instanceof DynamicError) {
 				throw (DynamicError) ex;
 			} else {
 				throw new RuntimeException(ex);

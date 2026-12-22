@@ -17,6 +17,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.EvaluationLimits;
+
 import java.math.BigInteger;
 
 import org.eclipse.wst.xml.xpath2.api.DynamicContext;
@@ -46,6 +48,9 @@ public class XSString extends CtrType implements CmpEq, CmpGt, CmpLt {
 	 *            The String to initialise to
 	 */
 	public XSString(String x) {
+		if (x != null) {
+			EvaluationLimits.checkStringLength(x.length());
+		}
 		_value = x;
 	}
 

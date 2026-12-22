@@ -22,6 +22,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.EvaluationLimits;
+
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Iterator;
@@ -59,7 +61,7 @@ public class XSDecimal extends NumericType {
 	 *            Number to be stored
 	 */
 	public XSDecimal(BigDecimal x) {
-		_value = x;
+		_value = EvaluationLimits.checkNumber(x);
 	}
 	
 	public XSDecimal(String x) {

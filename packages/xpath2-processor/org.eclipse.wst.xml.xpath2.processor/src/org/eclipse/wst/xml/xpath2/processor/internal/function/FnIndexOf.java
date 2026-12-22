@@ -16,6 +16,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.EvaluationLimits;
+
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -132,6 +134,7 @@ public class FnIndexOf extends AbstractCollationEqualFunction {
 		int index = 1;
 
 		for (Iterator i = arg1.iterator(); i.hasNext();) {
+			EvaluationLimits.checkTime();
 			AnyType cmptype = (AnyType) i.next();
 			get_comparable(cmptype);
 

@@ -20,6 +20,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.EvaluationLimits;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -417,6 +419,8 @@ public class FsEq extends Function {
 		} catch (InvocationTargetException err) {
 			Throwable ex = err.getTargetException();
 
+			if (ex instanceof EvaluationLimits.LimitExceededException)
+				throw (EvaluationLimits.LimitExceededException) ex;
 			if (ex instanceof DynamicError)
 				throw (DynamicError) ex;
 

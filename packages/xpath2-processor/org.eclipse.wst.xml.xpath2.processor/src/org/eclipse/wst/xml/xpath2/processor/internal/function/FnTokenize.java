@@ -16,6 +16,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.EvaluationLimits;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -106,25 +108,28 @@ public class FnTokenize extends AbstractRegExFunction {
 		return rs.getSequence();
 	}
 	
-	private static ArrayList tokenize(String pattern, String flags, String src) throws DynamicError {
-		Matcher matcher = regex(pattern, flags, src);
-		ArrayList tokens = new ArrayList();
-		int startpos = 0;
-		int endpos = src.length();
-		while (matcher.find()) {
-			String delim = matcher.group();
-			if (delim.length() == 0) {
-				throw DynamicError.regex_match_zero_length(null);
+	private static ArrayList tokenize(final String pattern, final String flags, final String src) throws DynamicError {
+		return EvaluationLimits.<ArrayList, DynamicError>interruptibly(() -> {
+			Matcher matcher = regex(pattern, flags, src);
+			ArrayList tokens = new ArrayList();
+			int startpos = 0;
+			int endpos = src.length();
+			while (matcher.find()) {
+				String delim = matcher.group();
+				if (delim.length() == 0) {
+					throw DynamicError.regex_match_zero_length(null);
+				}
+				String token = src.substring(startpos, matcher.start());
+				startpos = matcher.end();
+				tokens.add(token);
+				EvaluationLimits.checkSequenceLength(tokens.size());
 			}
-			String token = src.substring(startpos, matcher.start());
-			startpos = matcher.end();
-			tokens.add(token);
-		}
-		if (startpos < endpos) {
-			String token = src.substring(startpos, endpos);
-			tokens.add(token);
-		}
-		return tokens;
+			if (startpos < endpos) {
+				String token = src.substring(startpos, endpos);
+				tokens.add(token);
+			}
+			return tokens;
+		});
 	}
 
 	/**

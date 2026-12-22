@@ -32,6 +32,26 @@ The published jar is self-contained: Xerces and java-cup-runtime are bundled wit
 - `./gradlew shadedTest` runs smoke tests against the shaded jar only.
 - The jar carries the `META-INF/LICENSE` and `NOTICE` of Apache Xerces (Apache-2.0), which is bundled along with java-cup-runtime (CUP license) and the DOM interfaces of `xml-apis`.
 
+## Limiting the time and memory of an expression
+
+An expression from an untrusted client can take any amount of time and memory (`for $a in 1 to 10, $b in 1 to 10, ...`, nested predicates, string and number doubling, `(.*a){25}b`). Nothing is limited by default. To bound an evaluation, enter an `io.appium.xpath2.EvaluationLimits` scope on the evaluating thread, and read the lazy result inside it:
+
+```java
+EvaluationLimits limits = EvaluationLimits.of(10_000 /* ms */, 100_000 /* items */, 1_000_000 /* chars */);
+try (EvaluationLimits.Scope ignored = limits.enter()) {
+    ResultSequence rs = expression.evaluate(dynamicContext, contextItems);
+    // read rs here
+} catch (EvaluationLimits.LimitExceededException e) {
+    // report an invalid selector
+}
+```
+
+- Time is checked at the evaluator loops (variable bindings, steps, predicates, function calls), at every sequence, string and number that is created, and in the loops of `fn:distinct-values`, `fn:index-of` and `fn:deep-equal`.
+- Memory is bounded by the number of items in a sequence and the number of characters in a string, and in a number (`xs:integer` / `xs:decimal`, in digits). An item takes about 150 bytes, so pick the sequence limit for the heap of the process.
+- A match of a regular expression is interrupted through the `CharSequence` it reads, which only the JDK engine does. The Android engine matches natively and cannot be interrupted, so there the match runs on a worker thread, which is left behind when the time is up. At most two matches may be left running, further regular expressions are refused until those end, so an expression costs a couple of busy threads at worst, and a regex call takes about 70 µs more.
+- `StackOverflowError` from a deeply nested expression is not covered, it is an `Error` that the caller has to handle.
+- Local changes: the checks are `EvaluationLimits.check*` calls in `DefaultEvaluator`, `ResultBuffer`, `DefaultResultSequence`, `RangeResultSequence`, `XSString`, `XSDecimal`, `FnConcat`, `FnStringJoin`, `FnReplace`, `FnTokenize`, `AbstractRegExFunction`, `FnDistinctValues`, `FnIndexOf` and `FnDeepEqual`. The reflective call sites in `FsPlus`, `FsEq` and `BuiltinTypeDefinition` rethrow `LimitExceededException` instead of wrapping it. Re-apply them when re-vendoring. Covered by `EvaluationLimitsTest` in the shaded tests.
+
 ## Releases
 
 1. Lerna bumps `package.json` and, through the `version` script, `xpath2Version` in `gradle.properties`.

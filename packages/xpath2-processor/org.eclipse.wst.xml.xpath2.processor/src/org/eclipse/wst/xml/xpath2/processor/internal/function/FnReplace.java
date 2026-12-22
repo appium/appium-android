@@ -16,9 +16,13 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.EvaluationLimits;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import org.eclipse.wst.xml.xpath2.api.ResultSequence;
@@ -87,11 +91,25 @@ public class FnReplace extends Function {
 				throw new DynamicError("FORX0001", "Invalid regular expression. flags");
 			}
 		}
-		String pattern = ((XSString) arg2.first()).value();
-		String replacement = ((XSString) arg3.first()).value();
+		final String pattern = ((XSString) arg2.first()).value();
+		final String replacement = ((XSString) arg3.first()).value();
 		
 		try {
-			return new XSString(str1.replaceAll(pattern, replacement));
+			final String text = str1;
+			return new XSString(EvaluationLimits.<String, RuntimeException>interruptibly(() -> {
+				// The loop of String.replaceAll, which cannot be stopped or bounded
+				Matcher matcher = Pattern.compile(pattern).matcher(EvaluationLimits.guard(text));
+				StringBuffer result = new StringBuffer();
+				while (matcher.find()) {
+					matcher.appendReplacement(result, replacement);
+					EvaluationLimits.checkStringLength(result.length());
+				}
+				matcher.appendTail(result);
+				EvaluationLimits.checkStringLength(result.length());
+				return result.toString();
+			}));
+		} catch (EvaluationLimits.LimitExceededException ex) {
+			throw ex;
 		} catch (PatternSyntaxException err) {
 			throw DynamicError.regex_error(null);
 		} catch (IllegalArgumentException ex) {
