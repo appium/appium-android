@@ -184,9 +184,8 @@ public class ElementsCache {
     @VisibleForTesting
     void putAll(List<AndroidElement> elements) {
         synchronized (cache) {
-            // Reverse order, so the last matches are evicted first
-            for (int i = elements.size() - 1; i >= 0; i--) {
-                put(elements.get(i));
+            for (AndroidElement element : elements) {
+                put(element);
             }
         }
     }
