@@ -107,8 +107,9 @@ public class FnConcat extends Function {
 
 			Item at = arg.first();
 			
-			buf.append(at.getStringValue());
-			LimitChecks.checkStringLength(buf.length());
+			String value = at.getStringValue();
+			LimitChecks.checkStringLength((long) buf.length() + value.length());
+			buf.append(value);
 
 		}
 		result = buf.toString();

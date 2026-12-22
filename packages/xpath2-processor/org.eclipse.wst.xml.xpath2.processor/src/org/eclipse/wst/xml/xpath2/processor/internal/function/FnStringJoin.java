@@ -93,11 +93,12 @@ public class FnStringJoin extends Function {
 		StringBuffer buf = new StringBuffer();
 		for (Iterator i = arg1.iterator(); i.hasNext();) {
 			XSString item = (XSString) i.next();
-			buf.append(item.value());
-			
-			if (i.hasNext())
+			String value = item.value();
+			boolean more = i.hasNext();
+			LimitChecks.checkStringLength((long) buf.length() + value.length() + (more ? separator.length() : 0));
+			buf.append(value);
+			if (more)
 				buf.append(separator);
-			LimitChecks.checkStringLength(buf.length());
 		}
 		
 		result = buf.toString();

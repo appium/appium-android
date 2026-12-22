@@ -535,6 +535,27 @@ public class EvaluationLimitsTest {
     }
 
     @Test
+    public void textThatIsNotMatchedIsCheckedBeforeItIsCopied() throws Exception {
+        // The text and the strings it was doubled from take 1.3 MB of 1.7 MB, and a copy of the text would not fit
+        EvaluationLimits small = EvaluationLimits.builder().maxMemoryBytes(1_700_000).build();
+        String[] queries = {
+            doubling("aaaaaaaaaa", 15, "string-length(replace($s15, 'a$', 'c'))"),
+            doubling("aaaaaaaaaa", 15, "string-length(replace($s15, '^a', 'c'))"),
+            doubling("aaaaaaaaaa", 15, "string-length(replace($s15, 'x', 'c'))"),
+            doubling("aaaaaaaaaa", 15, "string-length(concat($s15, $s15))"),
+            doubling("aaaaaaaaaa", 15, "string-length(string-join(($s15, $s15), ','))"),
+        };
+        for (String query : queries) {
+            try (EvaluationLimits.Scope scope = small.enter()) {
+                run(query);
+                fail("Not stopped: " + query);
+            } catch (EvaluationLimits.LimitExceededException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains("memory"));
+            }
+        }
+    }
+
+    @Test
     public void comparingValuesIsNotChargedForTheStringsItMakes() throws Exception {
         try (EvaluationLimits.Scope scope = LIMITS.enter()) {
             assertEquals(1, run("distinct-values(for $i in 1 to 2000 return concat('value', $i))[2000]"));
