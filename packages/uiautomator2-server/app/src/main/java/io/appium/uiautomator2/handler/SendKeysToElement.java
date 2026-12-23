@@ -38,6 +38,9 @@ import static io.appium.uiautomator2.utils.ModelUtils.toModel;
  * Send keys to a given element.
  */
 public class SendKeysToElement extends SafeRequestHandler {
+    // Mask characters of Chrome, Android, Compose and Flutter (default and common custom ones)
+    private static final String MASK_CHARS = "\u2022\u25CF*";
+
 
     public SendKeysToElement(String mappedUri) {
         super(mappedUri);
@@ -58,9 +61,6 @@ public class SendKeysToElement extends SafeRequestHandler {
         element.setProgress(value);
         return true;
     }
-
-    // Mask characters of Chrome, Android, Compose and Flutter (default and common custom ones)
-    private static final String MASK_CHARS = "\u2022\u25CF*";
 
     // Chrome reports a password field as dots while an accessibility service is on. Android
     // may also leave the last typed character visible, so the last one is not checked.

@@ -35,6 +35,7 @@ import io.appium.uiautomator2.utils.Device;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -164,7 +165,7 @@ public class SendKeysToElementTests {
 
             verify(element, never()).clear();
             verify(element).setText("def");
-            org.mockito.Mockito.clearInvocations(element);
+            clearInvocations(element);
         }
     }
 
