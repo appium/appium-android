@@ -74,4 +74,21 @@ public class LegacyWebNamesTests {
         assertEquals("text", LegacyWebNames.mapText("button", false, "text", null, null));
         assertEquals("hint", LegacyWebNames.mapHint("textField", false, null, "hint", ""));
     }
+
+    @Test
+    public void emptyNumberFieldKeepsNameInText() {
+        for (boolean editable : new boolean[]{true, false}) {
+            assertEquals("Qty", LegacyWebNames.mapText("spinButton", editable, "", "Qty", null));
+            assertEquals("hint",
+                    LegacyWebNames.mapHint("spinButton", editable, "", "hint", "Qty"));
+        }
+    }
+
+    @Test
+    public void numberFieldWithValueIsValueControl() {
+        for (boolean editable : new boolean[]{true, false}) {
+            assertEquals("7", LegacyWebNames.mapText("spinButton", editable, "7", "Qty", null));
+            assertEquals("Qty", LegacyWebNames.mapHint("spinButton", editable, "7", null, "Qty"));
+        }
+    }
 }

@@ -76,6 +76,10 @@ final class LegacyWebNames {
 
     private static boolean isValueControl(String role, boolean isEditable,
                                           @Nullable CharSequence text, @Nullable String name) {
+        // 149 put the name of an empty number field to its text; with a value it is a value control
+        if ("spinButton".equals(role)) {
+            return !isNullOrEmpty(text);
+        }
         return isEditable || VALUE_CONTROL_ROLES.contains(role) || isFileInput(role, text, name);
     }
 
