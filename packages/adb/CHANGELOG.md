@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [18.0.6](https://github.com/appium/appium-android/compare/appium-adb@18.0.5...appium-adb@18.0.6) (2026-12-22)
+
+### Bug Fixes
+
+* **adb:** detect when adbd cannot run as root ([#271](https://github.com/appium/appium-android/issues/271)) ([73cac3c](https://github.com/appium/appium-android/commit/73cac3ce925571bdd3ce6ab6830723adc29e7803))
+
+
+## [18.0.5](https://github.com/appium/appium-android/compare/appium-adb@18.0.4...appium-adb@18.0.5) (2026-12-21)
+
+### Bug Fixes
+
+* **adb:** parse aapt and aapt2 output with LF or CRLF ([#263](https://github.com/appium/appium-android/issues/263)) ([c411895](https://github.com/appium/appium-android/commit/c4118955e86760acf98603fd7f4755d4aa679b3f))
+
+
+## [18.0.4](https://github.com/appium/appium-android/compare/appium-adb@18.0.3...appium-adb@18.0.4) (2026-12-21)
+
+### Bug Fixes
+
+* **adb:** pull base.apk of apps installed from split APKs ([#270](https://github.com/appium/appium-android/issues/270)) ([22b8e97](https://github.com/appium/appium-android/commit/22b8e97bf60d0cb44e9c71368eb46f501432fd4d))
+
+
 ## [18.0.3](https://github.com/appium/appium-android/compare/appium-adb@18.0.2...appium-adb@18.0.3) (2026-12-21)
 
 ### Bug Fixes

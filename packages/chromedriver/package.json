@@ -1,6 +1,6 @@
 {
   "name": "appium-chromedriver",
-  "version": "11.2.12",
+  "version": "11.2.13",
   "description": "Node.js wrapper around chromedriver.",
   "keywords": [
     "android",

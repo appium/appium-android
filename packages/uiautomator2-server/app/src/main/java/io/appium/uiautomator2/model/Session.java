@@ -28,7 +28,7 @@ import io.appium.uiautomator2.utils.actions_scheduler.ScheduledActionsManager;
 
 public class Session {
     public static final String NO_ID = "None";
-    public static final int MAX_CACHE_SIZE = 500;
+    public static final int MAX_CACHE_SIZE = 1024;
 
     private final Map<String, Object> capabilities = new HashMap<>();
     private final String sessionId;

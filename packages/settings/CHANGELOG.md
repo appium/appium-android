@@ -3,6 +3,30 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.2.31](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.30...io.appium.settings@9.2.31) (2026-12-22)
+
+**Note:** Version bump only for package io.appium.settings
+
+
+
+
+
+## [9.2.30](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.29...io.appium.settings@9.2.30) (2026-12-21)
+
+**Note:** Version bump only for package io.appium.settings
+
+
+
+
+
+## [9.2.29](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.28...io.appium.settings@9.2.29) (2026-12-21)
+
+**Note:** Version bump only for package io.appium.settings
+
+
+
+
+
 ## [9.2.28](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.27...io.appium.settings@9.2.28) (2026-12-21)
 
 **Note:** Version bump only for package io.appium.settings

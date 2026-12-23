@@ -1,4 +1,3 @@
-import os from 'node:os';
 import path from 'node:path';
 
 import {fs, util, timing} from '@appium/support';
@@ -443,7 +442,7 @@ export async function extractStringsFromApk(
     configMarker = await formatConfigMarker(
       async () => {
         const {stdout} = await exec((this.binaries as StringRecord).aapt as string, ['d', 'configurations', appPath]);
-        return util.uniq(stdout.split(os.EOL));
+        return util.uniq(stdout.split(/\r?\n/));
       },
       language,
       '(default)',
@@ -465,7 +464,7 @@ export async function extractStringsFromApk(
     configMarker = await formatConfigMarker(
       async () => {
         const {stdout} = await exec((this.binaries as StringRecord).aapt2 as string, ['d', 'configurations', appPath]);
-        return util.uniq(stdout.split(os.EOL));
+        return util.uniq(stdout.split(/\r?\n/));
       },
       language,
       '',
@@ -547,7 +546,7 @@ export async function getApkInfo(this: ADB, appPath: string): Promise<AppInfo | 
  * given marker then an empty mapping is returned.
  */
 export function parseAapt2Strings(rawOutput: string, configMarker: string): StringRecord {
-  const allLines = rawOutput.split(os.EOL);
+  const allLines = rawOutput.split(/\r?\n/);
   function extractContent(startIdx: number): [string | null, number] {
     let idx = startIdx;
     const startCharPos = allLines[startIdx].indexOf('"');
@@ -667,7 +666,7 @@ export function parseAaptStrings(rawOutput: string, configMarker: string): Strin
   let isInPluralGroup = false;
   // The pattern matches any quoted content including escaped quotes
   const quotedStringPattern = /"[^"\\]*(?:\\.[^"\\]*)*"/;
-  for (const line of rawOutput.split(os.EOL)) {
+  for (const line of rawOutput.split(/\r?\n/)) {
     const trimmedLine = line.trim();
     if (util.isEmpty(trimmedLine)) {
       continue;

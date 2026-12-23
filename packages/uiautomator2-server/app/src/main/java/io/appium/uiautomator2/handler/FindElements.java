@@ -18,7 +18,6 @@ package io.appium.uiautomator2.handler;
 
 import androidx.test.uiautomator.UiObjectNotFoundException;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -27,7 +26,6 @@ import io.appium.uiautomator2.handler.request.SafeRequestHandler;
 import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AccessibleUiObject;
-import io.appium.uiautomator2.model.AndroidElement;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 import io.appium.uiautomator2.model.By;
 import io.appium.uiautomator2.model.ElementsCache;
@@ -83,11 +81,7 @@ public class FindElements extends SafeRequestHandler {
 
         Logger.info(String.format(
                 "Caching %s", pluralize(elements.size(), "found element")));
-        List<Object> result = new ArrayList<>();
-        for (AccessibleUiObject element : elements) {
-            AndroidElement androidElement = elementsCache.add(element, false, by, contextId);
-            result.add(androidElement.toModel());
-        }
+        List<Object> result = elementsCache.addAll(elements, by, contextId);
         Logger.info(String.format("Cached %s", pluralize(result.size(), "element")));
         return new AppiumResponse(getSessionId(request), result);
     }
