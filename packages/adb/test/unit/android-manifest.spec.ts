@@ -247,6 +247,7 @@ describe('android manifest', function () {
         apkActivity: 'io.appium.android.apis.ApiDemos',
       });
       sinon.assert.notCalled(extractBaseApk);
+      assert.deepStrictEqual(execCalls[0].slice(0, 2), [AAPT2, ['dump', 'badging', APK]]);
     });
 
     it('should read the manifest of the base split of an .apks bundle', async function () {
@@ -265,13 +266,14 @@ describe('android manifest', function () {
       const extractBaseApk = sandbox.stub(adb, 'extractBaseApk');
       assert.strictEqual(await adb.targetSdkVersionFromManifest(APK), 33);
       sinon.assert.notCalled(extractBaseApk);
+      assert.deepStrictEqual(execCalls[0].slice(0, 2), [AAPT2, ['dump', 'badging', APK]]);
     });
 
     it('should read the target SDK version of the base split of an .apks bundle', async function () {
       const extractBaseApk = sandbox.stub(adb, 'extractBaseApk').resolves(BASE_SPLIT);
       assert.strictEqual(await adb.targetSdkVersionFromManifest(APKS), 33);
       sinon.assert.calledOnceWithExactly(extractBaseApk, APKS);
-      assert.deepStrictEqual(execCalls[0][1], ['dump', 'badging', BASE_SPLIT]);
+      assert.deepStrictEqual(execCalls[0].slice(0, 2), [AAPT2, ['dump', 'badging', BASE_SPLIT]]);
     });
 
     it('should name the given .apks bundle if the manifest has no target SDK version', async function () {
@@ -334,6 +336,7 @@ describe('android manifest', function () {
       const extractBaseApk = sandbox.stub(adb, 'extractBaseApk');
       assert.strictEqual(await adb.hasInternetPermissionFromManifest(APK), true);
       sinon.assert.notCalled(extractBaseApk);
+      assert.deepStrictEqual(execCalls[0].slice(0, 2), [AAPT2, ['dump', 'badging', APK]]);
     });
 
     it('should be false if the .apk requests other permissions only', async function () {
@@ -345,7 +348,7 @@ describe('android manifest', function () {
       const extractBaseApk = sandbox.stub(adb, 'extractBaseApk').resolves(BASE_SPLIT);
       assert.strictEqual(await adb.hasInternetPermissionFromManifest(APKS), true);
       sinon.assert.calledOnceWithExactly(extractBaseApk, APKS);
-      assert.deepStrictEqual(execCalls[0][1], ['dump', 'badging', BASE_SPLIT]);
+      assert.deepStrictEqual(execCalls[0].slice(0, 2), [AAPT2, ['dump', 'badging', BASE_SPLIT]]);
     });
   });
 
@@ -445,7 +448,7 @@ describe('android manifest', function () {
       );
     });
 
-    it('should fail with the original error if neither aapt2 nor aapt can be found', async function () {
+    it('should rethrow the aapt lookup error if neither aapt2 nor aapt can be found', async function () {
       const aaptError = missingBinaryError('aapt');
       adb.initAapt2 = async () => {
         throw missingBinaryError('aapt2');
