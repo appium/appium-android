@@ -128,8 +128,67 @@ public class SendKeysToElementTests {
 
         SendKeysToElement.setText(element, createModel("def", false));
 
+        verify(element).getAttribute("password");
         verify(element, never()).clear();
         verify(element).setText("def");
+    }
+
+    @Test
+    public void shouldNotCheckMaskedPasswordWhenReplacing() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("\u2022\u2022\u2022");
+
+        SendKeysToElement.setText(element, createModel("def", true));
+
+        verify(element, never()).getAttribute(anyString());
+        verify(element).setText("def");
+    }
+
+    @Test
+    public void shouldNotChangeMaskedPasswordWhenNothingIsSent() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("\u2022\u2022\u2022");
+        when(element.getAttribute("password")).thenReturn("true");
+
+        SendKeysToElement.setText(element, createModel("", false));
+
+        verify(element, never()).setText(anyString());
+        verify(uiDevice, never()).pressEnter();
+    }
+
+    @Test
+    public void shouldRecognizeOtherMaskCharacters() throws UiObjectNotFoundException {
+        for (String masked : new String[]{"\u25CF\u25CF", "***"}) {
+            when(element.getText()).thenReturn(masked);
+            when(element.getAttribute("password")).thenReturn("true");
+
+            SendKeysToElement.setText(element, createModel("def", false));
+
+            verify(element, never()).clear();
+            verify(element).setText("def");
+            org.mockito.Mockito.clearInvocations(element);
+        }
+    }
+
+    @Test
+    public void shouldRecognizeMaskedPasswordWithVisibleLastCharacter()
+            throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("\u2022\u2022c");
+        when(element.getAttribute("password")).thenReturn("true");
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element, never()).clear();
+        verify(element).setText("def");
+    }
+
+    @Test
+    public void shouldNotCheckPasswordOfTextWithVisibleCharacterInTheMiddle()
+            throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("\u2022a\u2022", "");
+
+        SendKeysToElement.setText(element, createModel("d", false));
+
+        verify(element, never()).getAttribute(anyString());
+        verify(element).setText("\u2022a\u2022d");
     }
 
     @Test

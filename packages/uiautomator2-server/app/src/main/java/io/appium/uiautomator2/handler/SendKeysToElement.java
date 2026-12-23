@@ -59,11 +59,20 @@ public class SendKeysToElement extends SafeRequestHandler {
         return true;
     }
 
-    // Chrome reports the text of a password field as dots while an accessibility service is on
+    // Mask characters of Chrome, Android, Compose and Flutter (default and common custom ones)
+    private static final String MASK_CHARS = "\u2022\u25CF*";
+
+    // Chrome reports a password field as dots while an accessibility service is on. Android
+    // may also leave the last typed character visible, so the last one is not checked.
     private static boolean isMaskedPassword(AndroidElement element, String text)
             throws UiObjectNotFoundException {
-        if (isEmpty(text) || !text.chars().allMatch(c -> c == '\u2022' || c == '\u25CF')) {
+        if (isEmpty(text) || MASK_CHARS.indexOf(text.charAt(0)) < 0) {
             return false;
+        }
+        for (int i = 1; i < text.length() - 1; i++) {
+            if (text.charAt(i) != text.charAt(0)) {
+                return false;
+            }
         }
         return Boolean.parseBoolean(element.getAttribute("password"));
     }
@@ -83,8 +92,9 @@ public class SendKeysToElement extends SafeRequestHandler {
         if (!replace) {
             String currentText = element.getText();
             if (isMaskedPassword(element, currentText)) {
-                // The real password is not readable: appending to the dots would type them
-                Logger.debug("The password is masked. Not prepending it to the new text.");
+                // The old password is unreadable, so "append" is not possible: replace it
+                Logger.warn("The text of the password field is masked, so it cannot be " +
+                        "appended to. The new text replaces the old one.");
                 keepMaskedText = text.isEmpty();
             } else if (!isEmpty(currentText)) {
                 element.clear();
