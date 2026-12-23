@@ -59,6 +59,15 @@ public class SendKeysToElement extends SafeRequestHandler {
         return true;
     }
 
+    // Chrome reports the text of a password field as dots while an accessibility service is on
+    private static boolean isMaskedPassword(AndroidElement element, String text)
+            throws UiObjectNotFoundException {
+        if (isEmpty(text) || !text.chars().allMatch(c -> c == '\u2022' || c == '\u25CF')) {
+            return false;
+        }
+        return Boolean.parseBoolean(element.getAttribute("password"));
+    }
+
     static void setText(AndroidElement element, SendKeysModel model) throws UiObjectNotFoundException {
         String text = model.text;
         boolean replace = model.replace != null && model.replace;
@@ -70,9 +79,14 @@ public class SendKeysToElement extends SafeRequestHandler {
             Logger.debug("Will press Enter after setting text");
         }
 
+        boolean keepMaskedText = false;
         if (!replace) {
             String currentText = element.getText();
-            if (!isEmpty(currentText)) {
+            if (isMaskedPassword(element, currentText)) {
+                // The real password is not readable: appending to the dots would type them
+                Logger.debug("The password is masked. Not prepending it to the new text.");
+                keepMaskedText = text.isEmpty();
+            } else if (!isEmpty(currentText)) {
                 element.clear();
                 if (!isEmpty(element.getText())) {
                     // clear could have failed, or we could have a hint in the field
@@ -83,7 +97,7 @@ public class SendKeysToElement extends SafeRequestHandler {
                 text = currentText + text;
             }
         }
-        if (!element.setText(text)) {
+        if (!keepMaskedText && !element.setText(text)) {
             throw new InvalidElementStateException(String.format("Cannot set the element to '%s'. " +
                     "Did you interact with the correct element?", model.text));
         }
