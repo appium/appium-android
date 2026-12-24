@@ -190,11 +190,11 @@ public class XSDecimal extends NumericType {
 			}
 		}
 		// A number that is held is not written out and parsed again
-		if (aat instanceof XSDecimal) {
-			return new XSDecimal(((XSDecimal) aat).getValue());
-		}
 		if (aat instanceof XSInteger) {
 			return new XSDecimal(new BigDecimal(((XSInteger) aat).int_value()));
+		}
+		if (aat instanceof XSDecimal) {
+			return new XSDecimal(((XSDecimal) aat).getValue());
 		}
 		return new XSDecimal(aat.getStringValue());
 	}

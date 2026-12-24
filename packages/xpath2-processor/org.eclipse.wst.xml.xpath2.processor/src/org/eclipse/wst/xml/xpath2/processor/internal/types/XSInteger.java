@@ -159,6 +159,10 @@ public class XSInteger extends XSDecimal {
 			}
 		}
 		
+		// An integer holds its own value, which the decimal it extends may not follow
+		if (aat instanceof XSInteger) {
+			return ((XSInteger) aat).int_value();
+		}
 		if (aat instanceof XSDecimal) {
 			return ((XSDecimal) aat).getValue().toBigInteger();
 		}
