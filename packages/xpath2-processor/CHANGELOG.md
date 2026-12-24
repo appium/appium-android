@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.1.0](https://github.com/appium/appium-android/compare/@appium/xpath2-processor@2.0.11...@appium/xpath2-processor@2.1.0) (2026-12-24)
+
+### Features
+
+* **xpath2-processor:** add evaluation limits for time and memory ([#279](https://github.com/appium/appium-android/issues/279)) ([83cdd88](https://github.com/appium/appium-android/commit/83cdd88036e12a8b2eaca35553bbb41cebe7deea))
+
+
 ## [2.0.11](https://github.com/appium/appium-android/compare/@appium/xpath2-processor@2.0.10...@appium/xpath2-processor@2.0.11) (2026-12-14)
 
 ### Miscellaneous Chores
