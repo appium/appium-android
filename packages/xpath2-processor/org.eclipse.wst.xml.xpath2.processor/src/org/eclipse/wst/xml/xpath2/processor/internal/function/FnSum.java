@@ -43,7 +43,7 @@ import org.eclipse.wst.xml.xpath2.processor.internal.utils.TypePromoter;
  */
 public class FnSum extends Function {
 
-	static private XSInteger ZERO = new XSInteger(BigInteger.ZERO);
+	static private XSInteger ZERO = new XSInteger();
 
 	/**
 	 * Constructor for FnSum.

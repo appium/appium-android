@@ -16,6 +16,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.math.BigInteger;
 
 import org.eclipse.wst.xml.xpath2.api.Item;
@@ -33,7 +35,7 @@ public class XSNegativeInteger extends XSNonPositiveInteger {
 	 * Initializes a representation of -1
 	 */
 	public XSNegativeInteger() {
-	  this(BigInteger.valueOf(-1));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(-1)));
 	}
 	
 	/**
@@ -82,7 +84,7 @@ public class XSNegativeInteger extends XSNonPositiveInteger {
 		Item aat = arg.first();
 
 		try {
-			BigInteger bigInt = new BigInteger(aat.getStringValue());
+			BigInteger bigInt = new BigInteger(LimitChecks.checkNumberText(aat.getStringValue()));
 			
 			// doing the range checking
 			// min value is, -INF

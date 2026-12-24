@@ -16,6 +16,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -93,12 +95,7 @@ public class FnTokenize extends AbstractRegExFunction {
 		}
 
 		try {
-			ArrayList ret = tokenize(pattern, flags, str1);
-
-			for (Iterator retIter = ret.iterator(); retIter.hasNext();) {
-			   rs.add(new XSString((String)retIter.next()));	
-			}
-			
+			tokenize(pattern, flags, str1, rs);
 		} catch (PatternSyntaxException err) {
 			throw DynamicError.regex_error(null);
 		}
@@ -106,25 +103,28 @@ public class FnTokenize extends AbstractRegExFunction {
 		return rs.getSequence();
 	}
 	
-	private static ArrayList tokenize(String pattern, String flags, String src) throws DynamicError {
-		Matcher matcher = regex(pattern, flags, src);
-		ArrayList tokens = new ArrayList();
-		int startpos = 0;
-		int endpos = src.length();
-		while (matcher.find()) {
-			String delim = matcher.group();
-			if (delim.length() == 0) {
-				throw DynamicError.regex_match_zero_length(null);
+	// Each token is made into a string, which is charged, as it is cut: no uncharged list of them
+	private static void tokenize(final String pattern, final String flags, final String src,
+			final ResultBuffer rs) throws DynamicError {
+		LimitChecks.<Object, DynamicError>interruptibly(() -> {
+			Matcher matcher = regex(pattern, flags, src);
+			int startpos = 0;
+			int endpos = src.length();
+			while (matcher.find()) {
+				String delim = matcher.group();
+				if (delim.length() == 0) {
+					throw DynamicError.regex_match_zero_length(null);
+				}
+				String token = src.substring(startpos, matcher.start());
+				startpos = matcher.end();
+				rs.add(new XSString(token));
 			}
-			String token = src.substring(startpos, matcher.start());
-			startpos = matcher.end();
-			tokens.add(token);
-		}
-		if (startpos < endpos) {
-			String token = src.substring(startpos, endpos);
-			tokens.add(token);
-		}
-		return tokens;
+			if (startpos < endpos) {
+				String token = src.substring(startpos, endpos);
+				rs.add(new XSString(token));
+			}
+			return null;
+		});
 	}
 
 	/**

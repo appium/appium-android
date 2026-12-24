@@ -14,6 +14,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.math.BigInteger;
 
 import org.eclipse.wst.xml.xpath2.api.Item;
@@ -31,7 +33,7 @@ public class XSShort extends XSInt {
 	 * Initializes a representation of 0
 	 */
 	public XSShort() {
-	  this(BigInteger.valueOf(0));
+	  this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 	
 	/**
@@ -80,7 +82,7 @@ public class XSShort extends XSInt {
 		Item aat = arg.first();
 
 		try {
-			BigInteger bigInt = new BigInteger(aat.getStringValue());
+			BigInteger bigInt = new BigInteger(LimitChecks.checkNumberText(aat.getStringValue()));
 			
 			// doing the range checking
 			BigInteger min = BigInteger.valueOf(-32768L);

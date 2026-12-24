@@ -20,6 +20,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Iterator;
@@ -45,7 +47,7 @@ public class XSInteger extends XSDecimal {
 	 * Initializes a representation of 0
 	 */
 	public XSInteger() {
-		this(BigInteger.valueOf(0));
+		this(LimitChecks.uncharged(BigInteger.valueOf(0)));
 	}
 
 	/**
@@ -66,7 +68,7 @@ public class XSInteger extends XSDecimal {
 	 *            Integer to be stored
 	 */
 	public XSInteger(String x) {
-		super(new BigDecimal(x));
+		super(new BigDecimal(LimitChecks.checkNumberText(x)));
 		_value = new BigInteger(x);
 	}
 
@@ -157,13 +159,19 @@ public class XSInteger extends XSDecimal {
 			}
 		}
 		
-		if (aat instanceof XSDecimal || aat instanceof XSFloat ||
-				aat instanceof XSDouble) {
-				BigDecimal bigDec =  new BigDecimal(aat.getStringValue());
-				return bigDec.toBigInteger();
+		// An integer holds its own value, which the decimal it extends may not follow
+		if (aat instanceof XSInteger) {
+			return ((XSInteger) aat).int_value();
+		}
+		if (aat instanceof XSDecimal) {
+			return ((XSDecimal) aat).getValue().toBigInteger();
+		}
+		if (aat instanceof XSFloat || aat instanceof XSDouble) {
+			BigDecimal bigDec =  new BigDecimal(aat.getStringValue());
+			return bigDec.toBigInteger();
 		}
 		
-		return new BigInteger(aat.getStringValue());
+		return new BigInteger(LimitChecks.checkNumberText(aat.getStringValue()));
 	}
 	
 	private boolean isCastable(Item aat) throws DynamicError {
@@ -184,7 +192,7 @@ public class XSInteger extends XSDecimal {
 	protected boolean isLexicalValue(String value) {
 		
 		try {
-			new BigInteger(value);
+			new BigInteger(LimitChecks.checkNumberText(value));
 		} catch (NumberFormatException ex) {
 			return false;
 		}

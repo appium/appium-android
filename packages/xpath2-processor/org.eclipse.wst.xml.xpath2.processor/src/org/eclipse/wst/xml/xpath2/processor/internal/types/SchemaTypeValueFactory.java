@@ -18,6 +18,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
@@ -51,59 +52,59 @@ public class SchemaTypeValueFactory {
 		
 		// decimal and it's subtypes		
 		if (typeDef == XSConstants.DECIMAL_DT) {      
-			return new XSDecimal(new BigDecimal(strValue));
+			return new XSDecimal(new BigDecimal(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.INTEGER_DT) {      
-			return new XSInteger(new BigInteger(strValue));
+			return new XSInteger(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.LONG_DT) {     
-			return new XSLong(new BigInteger(strValue));
+			return new XSLong(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.INT_DT) {      
-			return new XSInt(new BigInteger(strValue));
+			return new XSInt(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.SHORT_DT) {      
-			return new XSShort(new BigInteger(strValue));
+			return new XSShort(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.BYTE_DT) {      
-			return new XSByte(new BigInteger(strValue));
+			return new XSByte(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.NONNEGATIVEINTEGER_DT) {      
-			return new XSNonNegativeInteger(new BigInteger(strValue));
+			return new XSNonNegativeInteger(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.POSITIVEINTEGER_DT) {      
-			return new XSPositiveInteger(new BigInteger(strValue));
+			return new XSPositiveInteger(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.UNSIGNEDLONG_DT) {      
-			return new XSUnsignedLong(new BigInteger(strValue));
+			return new XSUnsignedLong(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.UNSIGNEDINT_DT) {      
-			return new XSUnsignedInt(new BigInteger(strValue));
+			return new XSUnsignedInt(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.UNSIGNEDSHORT_DT) {      
-			return new XSUnsignedShort(new BigInteger(strValue));
+			return new XSUnsignedShort(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.UNSIGNEDBYTE_DT) {      
-			return new XSUnsignedByte(new BigInteger(strValue));
+			return new XSUnsignedByte(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.NONPOSITIVEINTEGER_DT) {      
-			return new XSNonPositiveInteger(new BigInteger(strValue));
+			return new XSNonPositiveInteger(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		
 		if (typeDef == XSConstants.NEGATIVEINTEGER_DT) {      
-			return new XSNegativeInteger(new BigInteger(strValue));
+			return new XSNegativeInteger(new BigInteger(LimitChecks.checkNumberText(strValue)));
 		}
 		// end of, decimal types
 		

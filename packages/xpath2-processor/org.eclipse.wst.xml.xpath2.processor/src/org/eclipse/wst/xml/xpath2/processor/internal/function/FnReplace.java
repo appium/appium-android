@@ -16,9 +16,14 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import org.eclipse.wst.xml.xpath2.api.ResultSequence;
@@ -87,11 +92,33 @@ public class FnReplace extends Function {
 				throw new DynamicError("FORX0001", "Invalid regular expression. flags");
 			}
 		}
-		String pattern = ((XSString) arg2.first()).value();
-		String replacement = ((XSString) arg3.first()).value();
+		final String pattern = ((XSString) arg2.first()).value();
+		final String replacement = ((XSString) arg3.first()).value();
 		
 		try {
-			return new XSString(str1.replaceAll(pattern, replacement));
+			final String text = str1;
+			return new XSString(LimitChecks.<String, RuntimeException>interruptibly(() -> {
+				// The loop of String.replaceAll, which cannot be stopped or bounded
+				long references = replacement.chars().filter(c -> c == '$').count();
+				LimitChecks.checkRegexLength(pattern);
+				Matcher matcher = Pattern.compile(pattern).matcher(LimitChecks.guard(text));
+				StringBuffer result = new StringBuffer();
+				int copied = 0; // the end of the text that is in the result
+				while (matcher.find()) {
+					if (LimitChecks.isActive()) {
+						// The text between the matches is appended too
+						LimitChecks.checkStringLength(result.length() + (long) (matcher.start() - copied)
+								+ expansionBound(matcher, replacement, references));
+					}
+					matcher.appendReplacement(result, replacement);
+					copied = matcher.end();
+				}
+				LimitChecks.checkStringLength((long) result.length() + (text.length() - copied));
+				matcher.appendTail(result);
+				return result.toString();
+			}));
+		} catch (EvaluationLimits.LimitExceededException ex) {
+			throw ex;
 		} catch (PatternSyntaxException err) {
 			throw DynamicError.regex_error(null);
 		} catch (IllegalArgumentException ex) {
@@ -107,6 +134,21 @@ public class FnReplace extends Function {
 		}
 	}
 	
+	// The most that appendReplacement adds for one match, whichever way the platform reads the replacement:
+	// every '$' may stand for the longest group
+	private static long expansionBound(Matcher matcher, String replacement, long references) {
+		if (references == 0) {
+			return replacement.length();
+		}
+		long longest = 0;
+		for (int group = 0; group <= matcher.groupCount(); group++) {
+			if (matcher.start(group) != -1) {
+				longest = Math.max(longest, matcher.end(group) - matcher.start(group));
+			}
+		}
+		return replacement.length() + references * longest;
+	}
+
 	private static boolean isFlagValid(String flag) {
 		char flags[] = {'s', 'm', 'i', 'x'};
 		

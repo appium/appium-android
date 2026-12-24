@@ -12,6 +12,9 @@
  *******************************************************************************/
 package org.eclipse.wst.xml.xpath2.processor.internal.types.builtin;
 
+import io.appium.xpath2.EvaluationLimits;
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collections;
@@ -125,6 +128,8 @@ public class BuiltinTypeDefinition implements AtomicTypeDefinition  {
 			throw new RuntimeException(e);
 		}
 		catch (InvocationTargetException e) {
+			if (e.getCause() instanceof EvaluationLimits.LimitExceededException)
+				throw (EvaluationLimits.LimitExceededException) e.getCause();
 			throw new RuntimeException(e);
 		}
 	}
@@ -138,6 +143,8 @@ public class BuiltinTypeDefinition implements AtomicTypeDefinition  {
 			throw new RuntimeException(e);
 		}
 		catch (InvocationTargetException e) {
+			if (e.getCause() instanceof EvaluationLimits.LimitExceededException)
+				throw (EvaluationLimits.LimitExceededException) e.getCause();
 			throw new RuntimeException(e);
 		}
 	}

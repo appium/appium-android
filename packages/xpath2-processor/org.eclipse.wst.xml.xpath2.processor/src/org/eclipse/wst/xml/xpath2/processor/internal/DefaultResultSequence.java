@@ -15,6 +15,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -58,6 +60,7 @@ public class DefaultResultSequence extends ResultSequence {
 	 */
 	public void add(AnyType item) {
 		assert item != null;
+		LimitChecks.chargeItems(1);
 		_seq.add(item);
 	}
 
@@ -66,8 +69,10 @@ public class DefaultResultSequence extends ResultSequence {
 	 *            ResultSequence
 	 */
 	public void concat(ResultSequence rs) {
-		for (Iterator i = rs.iterator(); i.hasNext();)
+		for (Iterator i = rs.iterator(); i.hasNext();) {
+			LimitChecks.chargeItems(1);
 			_seq.add(i.next());
+		}
 	}
 
 	/**

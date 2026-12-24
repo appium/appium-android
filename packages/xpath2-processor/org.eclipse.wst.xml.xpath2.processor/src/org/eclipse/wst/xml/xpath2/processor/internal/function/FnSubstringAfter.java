@@ -16,6 +16,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -89,6 +91,7 @@ public class FnSubstringAfter extends Function {
 			return new XSString(str1);
 		}
 
+		LimitChecks.checkSearch(str1.length(), str2len);
 		int index = str1.indexOf(str2);
 		if (index == -1) {
 			return new XSString("");

@@ -18,6 +18,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
 import java.math.BigDecimal;
 
 import org.eclipse.wst.xml.xpath2.api.DynamicContext;
@@ -88,6 +89,9 @@ public class XSYearMonthDuration extends XSDuration implements CmpEq, CmpLt,
 	 *         supplied
 	 */
 	public static XSDuration parseYMDuration(String str) {
+		if (LimitChecks.tooLongToParse(str)) {
+			return null;
+		}
 		boolean negative = false;
 		int year = 0;
 		int month = 0;

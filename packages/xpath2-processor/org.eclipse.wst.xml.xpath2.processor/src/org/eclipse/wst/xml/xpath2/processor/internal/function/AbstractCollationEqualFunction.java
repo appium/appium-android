@@ -13,6 +13,8 @@
  *******************************************************************************/
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.math.BigInteger;
 import java.util.Iterator;
 
@@ -45,6 +47,15 @@ public abstract class AbstractCollationEqualFunction extends Function {
 
 
 	protected static boolean hasValue(AnyType itema, AnyType itemb, DynamicContext context, String collationURI) throws DynamicError {
+		long mark = LimitChecks.mark();
+		try {
+			return hasValueUncharged(itema, itemb, context, collationURI);
+		} finally {
+			LimitChecks.release(mark, 0);
+		}
+	}
+
+	private static boolean hasValueUncharged(AnyType itema, AnyType itemb, DynamicContext context, String collationURI) throws DynamicError {
 		XSString itemStr = new XSString(itema.getStringValue());
 		if (isBoolean(itema, itemb)) {
 			XSBoolean boolat = (XSBoolean) itema;
@@ -79,9 +90,21 @@ public abstract class AbstractCollationEqualFunction extends Function {
 	
 	protected static boolean hasValue(ResultBuffer rs, AnyAtomicType item,
 			DynamicContext context, String collationURI) throws DynamicError {
-		XSString itemStr = new XSString(item.getStringValue());
+		// The string of the item is only a temporary
+		long mark = LimitChecks.mark();
+		try {
+			return findValue(rs, item, context, collationURI);
+		} finally {
+			LimitChecks.release(mark, 0);
+		}
+	}
+
+	private static boolean findValue(ResultBuffer rs, AnyAtomicType item,
+			DynamicContext context, String collationURI) throws DynamicError {
+		XSString itemStr = null;
 
 		for (Iterator i = rs.iterator(); i.hasNext();) {
+			LimitChecks.checkTime();
 			AnyType at = (AnyType) i.next();
 
 			if (!(at instanceof CmpEq))
@@ -109,14 +132,27 @@ public abstract class AbstractCollationEqualFunction extends Function {
 			}
 
 			if (needsStringComparison(item, at)) {
-				XSString xstr1 = new XSString(at.getStringValue());
-				if (FnCompare.compare_string(collationURI, xstr1, itemStr,
-						context).equals(BigInteger.ZERO)) {
+				if (itemStr == null) {
+					itemStr = new XSString(item.getStringValue());
+				}
+				if (sameString(collationURI, at, itemStr, context)) {
 					return true;
 				}
 			}
 		}
 		return false;
+	}
+
+	/** Compares the text of a value with a string, without charging for the string it makes to do so. */
+	protected static boolean sameString(String collationURI, AnyType item, XSString other,
+			DynamicContext context) throws DynamicError {
+		long mark = LimitChecks.mark();
+		try {
+			return FnCompare.compare_string(collationURI, new XSString(item.getStringValue()), other, context)
+					.equals(BigInteger.ZERO);
+		} finally {
+			LimitChecks.release(mark, 0);
+		}
 	}
 
 	protected static boolean isDuration(AnyAtomicType item, AnyType at) {

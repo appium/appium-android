@@ -15,6 +15,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -136,6 +138,7 @@ public class FnNormalizeUnicode extends Function {
 		String argument = "";
 		if (! arg1.empty()) argument = ((XSString) arg1.first()).value();
 				
+		LimitChecks.checkNormalize(argument.length());
 		String normalized = normalizationType.equals("") ? argument : getNormalizer().normalize(argument, normalizationType);
 		return new XSString(normalized);
 	}

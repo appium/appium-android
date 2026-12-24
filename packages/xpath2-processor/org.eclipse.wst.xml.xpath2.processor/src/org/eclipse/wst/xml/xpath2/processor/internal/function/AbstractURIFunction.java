@@ -16,6 +16,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
@@ -120,8 +121,20 @@ public abstract class AbstractURIFunction extends Function {
 		AnyType aat = (AnyType) arg1.item(0);
 		String str = aat.getStringValue();
 
+		// The buffer of the bytes takes up to 3 per character
+		LimitChecks.checkStringLength(3L * str.length() / 2);
 		ByteBuffer buffer = UTF_8.encode(str);
-		StringBuffer sb = new StringBuffer();
+		// The result has at most 3 characters for a byte that is escaped, 1 for another
+		int capacity = 16;
+		if (LimitChecks.isActive()) {
+			long length = 0;
+			for (int i = 0; i < buffer.limit(); i++) {
+				length += needs_escape(buffer.get(i), escape_delimiters, escape_space) ? 3 : 1;
+			}
+			LimitChecks.checkStringLength(length);
+			capacity = (int) Math.min(length, 1 << 28);
+		}
+		StringBuffer sb = new StringBuffer(capacity);
 	
 		for (int i = 0; i < buffer.limit(); i++) {
 			byte x = buffer.get(i);

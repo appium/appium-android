@@ -18,6 +18,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
 import java.math.BigDecimal;
 
 import javax.xml.datatype.Duration;
@@ -146,6 +147,9 @@ public class XSDayTimeDuration extends XSDuration implements CmpEq, CmpLt,
 	 * @return New XSDayTimeDuration representing the duration of time supplied
 	 */
 	public static XSDuration parseDTDuration(String str) {
+		if (LimitChecks.tooLongToParse(str)) {
+			return null;
+		}
 		boolean negative = false;
 		int days = 0;
 		int hours = 0;

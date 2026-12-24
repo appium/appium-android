@@ -15,6 +15,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.util.Collection;
 import java.util.Iterator;
 
@@ -105,7 +107,9 @@ public class FnConcat extends Function {
 
 			Item at = arg.first();
 			
-			buf.append(at.getStringValue());
+			String value = at.getStringValue();
+			LimitChecks.checkStringLength((long) buf.length() + value.length());
+			buf.append(value);
 
 		}
 		result = buf.toString();

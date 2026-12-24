@@ -15,6 +15,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
 import org.apache.xerces.impl.dv.util.Base64;
 import org.apache.xerces.impl.dv.util.HexBin;
 import org.eclipse.wst.xml.xpath2.api.DynamicContext;
@@ -117,24 +118,21 @@ public class XSHexBinary extends CtrType implements CmpEq {
 			}
 		
 		if (aat instanceof XSUntypedAtomic || aat instanceof XSString) {
-			String[] nonHexValues = null;
-			try {
-				nonHexValues = str_value.split("[0-9a-fA-F]");
-			} catch (Exception ex) {
-				throw DynamicError.throw_type_error();
+			// As the splits on [0-9a-fA-F] and [0-1] told, without a piece for each character
+			boolean allHex = true;
+			boolean allBinary = true;
+			for (int i = 0; i < str_value.length(); i++) {
+				char c = str_value.charAt(i);
+				allHex &= ('0' <= c && c <= '9') || ('a' <= c && c <= 'f') || ('A' <= c && c <= 'F');
+				allBinary &= c == '0' || c == '1';
 			}
-			
-			String[] binValues = null;
-			try {
-				binValues = str_value.split("[0-1]");
-			} catch (Exception ex) {
-				throw DynamicError.throw_type_error();
-			}
-			
-			if (nonHexValues.length > 0 || binValues.length == 0) {
+			boolean empty = str_value.length() == 0;
+			if (!allHex || empty || (allBinary && !empty)) {
 				throw DynamicError.invalidForCastConstructor();
-			}			
+			}
 		}
+		// The copies of the text are made next
+		LimitChecks.checkStringLength(2L * str_value.length());
 
 		
 		byte[] decodedValue = null;
@@ -147,7 +145,9 @@ public class XSHexBinary extends CtrType implements CmpEq {
  		}
 		
 		if (decodedValue != null) {
-		  return new XSHexBinary(new String(decodedValue));
+		  String hex = new String(decodedValue);
+		  LimitChecks.chargeString(hex.length());
+		  return new XSHexBinary(hex);
 		}
 		else {
 		  // invalid hexBinary string

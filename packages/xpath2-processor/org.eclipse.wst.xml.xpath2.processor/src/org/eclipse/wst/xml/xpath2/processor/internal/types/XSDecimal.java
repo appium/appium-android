@@ -22,6 +22,8 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.types;
 
+import io.appium.xpath2.internal.LimitChecks;
+
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Iterator;
@@ -49,7 +51,7 @@ public class XSDecimal extends NumericType {
 	 * Initiates a representation of 0.0
 	 */
 	public XSDecimal() {
-		this(BigDecimal.valueOf(0));
+		this(LimitChecks.uncharged(BigDecimal.valueOf(0)));
 	}
 
 	/**
@@ -59,12 +61,12 @@ public class XSDecimal extends NumericType {
 	 *            Number to be stored
 	 */
 	public XSDecimal(BigDecimal x) {
-		_value = x;
+		_value = LimitChecks.chargeNumber(x);
 	}
 	
 	public XSDecimal(String x) {
 		//_value = new BigDecimal(x, MathContext.DECIMAL128);
-		_value = new BigDecimal(x);
+		_value = LimitChecks.chargeNumber(new BigDecimal(LimitChecks.checkNumberText(x)));
 	}
 
 	/**
@@ -95,9 +97,6 @@ public class XSDecimal extends NumericType {
 		if (zero()) {
 			return "0";
 		}
-		
-		// strip trailing zeros
-		_value = new BigDecimal((_value.toString()).replaceFirst("0*", ""));
 		
 		return format.xpathFormat(_value);
 	}
@@ -189,6 +188,13 @@ public class XSDecimal extends NumericType {
 			} else {
 				return new XSDecimal(new BigDecimal("0"));
 			}
+		}
+		// A number that is held is not written out and parsed again
+		if (aat instanceof XSInteger) {
+			return new XSDecimal(new BigDecimal(((XSInteger) aat).int_value()));
+		}
+		if (aat instanceof XSDecimal) {
+			return new XSDecimal(((XSDecimal) aat).getValue());
 		}
 		return new XSDecimal(aat.getStringValue());
 	}
@@ -504,6 +510,7 @@ public class XSDecimal extends NumericType {
 	 * @return A XSDecimal representing the closest long of the number stored.
 	 */
 	public NumericType round_half_to_even(int precision) {
+		precision = LimitChecks.boundDecimalPrecision(precision, _value.precision() - _value.scale(), _value.scale());
 		BigDecimal round = _value.setScale(precision, BigDecimal.ROUND_HALF_EVEN);
 		return new XSDecimal(round);
 	}

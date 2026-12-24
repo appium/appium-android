@@ -16,6 +16,7 @@
 
 package org.eclipse.wst.xml.xpath2.processor.internal.function;
 
+import io.appium.xpath2.internal.LimitChecks;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -119,11 +120,16 @@ public class FnTranslate extends Function {
 		String mapstr = ((XSString) arg2.first()).value();
 		String transstr = ((XSString) arg3.first()).value();
 
+		// The map only lives for the call
+		long mark = LimitChecks.mark();
 		Map replacements = buildReplacementMap(mapstr, transstr);
 
+		LimitChecks.checkStringLength(str.length());
 		StringBuffer sb = new StringBuffer(str.length());
 		CodePointIterator strIter = new StringCodePointIterator(str);
 		for (int input = strIter.current(); input != CodePointIterator.DONE; input = strIter.next()) {
+			// The output is checked before it grows, and the clock is read
+			LimitChecks.checkStringLength(sb.length() + 2L);
 			Integer inputCodepoint = Integer.valueOf(input);
 			if (replacements.containsKey(inputCodepoint)) {
 				Integer replaceWith = (Integer)replacements.get(inputCodepoint);
@@ -135,6 +141,7 @@ public class FnTranslate extends Function {
 			}
 		}
 
+		LimitChecks.release(mark, 0);
 		return new XSString(sb.toString());
 	}
 
@@ -148,7 +155,7 @@ public class FnTranslate extends Function {
 	 */
 	private static Map buildReplacementMap(String mapstr, String transstr) {
 		// Build mapping (map from codepoint -> codepoint)
-		Map replacements = new HashMap(mapstr.length() * 4);
+		Map replacements = new HashMap();
 
 		CodePointIterator mapIter = new StringCodePointIterator(mapstr);
 		CodePointIterator transIter = new StringCodePointIterator(transstr);
@@ -156,11 +163,13 @@ public class FnTranslate extends Function {
 		int mapFrom = mapIter.current();
 		int mapTo = transIter.current();
 		while (mapFrom != CodePointIterator.DONE) {
+			LimitChecks.checkTime();
 			Integer codepointFrom = Integer.valueOf(mapFrom);
 			if (! replacements.containsKey(codepointFrom)) {
 				// only overwrite if it doesn't exist already
 				Integer replacement = mapTo != CodePointIterator.DONE ? Integer.valueOf(mapTo) : null;
 				replacements.put(codepointFrom, replacement);
+				LimitChecks.chargeItems(1);
 			}
 			mapFrom = mapIter.next();
 			mapTo = transIter.next();
