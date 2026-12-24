@@ -39,7 +39,7 @@ import java.util.List;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import io.appium.uiautomator2.common.exceptions.InvalidSelectorException;
+import io.appium.uiautomator2.common.exceptions.XPathLookupException;
 import io.appium.uiautomator2.model.settings.EnforceXpath1;
 import io.appium.uiautomator2.model.settings.LimitXpathContextScope;
 import io.appium.uiautomator2.model.settings.NormalizeTagNames;
@@ -114,9 +114,10 @@ public class AccessibilityNodeInfoDumperTests {
         try {
             newDumper().findNodes("//*[count(1 to 100000) > 0]", true);
             fail("The query should have been stopped");
-        } catch (InvalidSelectorException e) {
+        } catch (XPathLookupException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("Could not evaluate XPath"));
             assertTrue(e.getMessage(), e.getMessage().contains("bytes of memory"));
+            assertEquals("invalid selector", e.getError());
         }
     }
 
@@ -125,7 +126,7 @@ public class AccessibilityNodeInfoDumperTests {
         try {
             newDumper().findNodes("//*[", true);
             fail("The query should have been rejected");
-        } catch (InvalidSelectorException e) {
+        } catch (XPathLookupException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("Could not parse XPath //*["));
         }
     }
@@ -135,7 +136,7 @@ public class AccessibilityNodeInfoDumperTests {
         try {
             newDumper().findNodes("//*[1 + 'a' = 2]", true);
             fail("The query should have been rejected");
-        } catch (InvalidSelectorException e) {
+        } catch (XPathLookupException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("Could not evaluate XPath //*[1 + 'a' = 2]"));
         }
     }

@@ -63,6 +63,7 @@ import java.util.stream.IntStream;
 
 import io.appium.uiautomator2.common.exceptions.InvalidSelectorException;
 import io.appium.uiautomator2.common.exceptions.UiAutomator2Exception;
+import io.appium.uiautomator2.common.exceptions.XPathLookupException;
 import io.appium.uiautomator2.model.NotificationListener;
 import io.appium.uiautomator2.model.UiElement;
 import io.appium.uiautomator2.model.UiElementSnapshot;
@@ -407,8 +408,7 @@ public class AccessibilityNodeInfoDumper {
         try {
             expr = new Engine().parseExpression(xpath2Selector, scb);
         } catch (XPathException e) {
-            throw new InvalidSelectorException(
-                    String.format("Could not parse XPath %s: %s", xpath2Selector, e.getMessage()), e);
+            throw XPathLookupException.parseFailure(xpath2Selector, e);
         }
 
         try {
@@ -455,10 +455,9 @@ public class AccessibilityNodeInfoDumper {
                 return matchedNodes;
             } catch (XPathException | EvaluationLimits.LimitExceededException e) {
                 // The selector is valid, but cannot be evaluated: a type error, or a limit that is hit
-                throw new InvalidSelectorException(
-                        String.format("Could not evaluate XPath %s: %s", xpath2Selector, e.getMessage()), e);
+                throw XPathLookupException.evaluationFailure(xpath2Selector, e);
             }
-        } catch (InvalidSelectorException e) {
+        } catch (XPathLookupException e) {
             throw e;
         } catch (Exception e) {
             Logger.error("Got an unexpected error while fetching matches using XPath2", e);
