@@ -75,6 +75,7 @@ import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.NodeInfoList;
 import io.appium.uiautomator2.utils.StringHelpers;
 import io.appium.xpath2.DocumentLoader;
+import io.appium.xpath2.EvaluationLimits;
 
 import static io.appium.uiautomator2.utils.AXWindowHelpers.getCachedWindowRoots;
 import static io.appium.uiautomator2.utils.XMLHelpers.toNodeName;
@@ -94,6 +95,8 @@ public class AccessibilityNodeInfoDumper {
     private static final String DEFAULT_VIEW_CLASS_NAME = View.class.getName();
     private static final String XML_ENCODING = "UTF-8";
     private final Semaphore RESOURCES_GUARD = new Semaphore(1);
+    // 10 seconds and 64 MB of estimated memory per XPath2 query
+    private static final EvaluationLimits XPATH2_LIMITS = EvaluationLimits.defaults();
     private static final XPathFactory XPATH_FACTORY = XPathFactory.newInstance();
     private static final Pattern CLASS_NAME_SPECIAL_CHARS = Pattern.compile("[$@#&]");
     private static final Pattern CLASS_NAME_REPEATED_DOTS = Pattern.compile("\\.+");
@@ -414,40 +417,45 @@ public class AccessibilityNodeInfoDumper {
         }
         final NodeInfoList matchedNodes = new NodeInfoList();
         try (InputStream xmlStream = toStream(true)) {
-            ResultSequence rs = expr.evaluate(
-                    new DynamicContextBuilder(scb), new Object[]{fetchContext(xmlStream)}
-            );
-            Iterator<Item> iterator = rs.iterator();
-            final long timeStarted = SystemClock.uptimeMillis();
-            while (iterator.hasNext()) {
-                Item item = iterator.next();
-                if (!(item.getNativeValue() instanceof Node)) {
-                    continue;
-                }
-                Node node = (Node) item.getNativeValue();
-                if (node.getNodeType() != Node.ELEMENT_NODE) {
-                    continue;
-                }
+            final Node context = fetchContext(xmlStream);
+            // The result is lazy, so it has to be read within the limits as well
+            try (EvaluationLimits.Scope ignored = XPATH2_LIMITS.enter()) {
+                ResultSequence rs = expr.evaluate(new DynamicContextBuilder(scb), new Object[]{context});
+                Iterator<Item> iterator = rs.iterator();
+                final long timeStarted = SystemClock.uptimeMillis();
+                while (iterator.hasNext()) {
+                    Item item = iterator.next();
+                    if (!(item.getNativeValue() instanceof Node)) {
+                        continue;
+                    }
+                    Node node = (Node) item.getNativeValue();
+                    if (node.getNodeType() != Node.ELEMENT_NODE) {
+                        continue;
+                    }
 
-                NamedNodeMap attributes = node.getAttributes();
-                Node uiElementIndexAttr = attributes.getNamedItem(UI_ELEMENT_INDEX);
-                if (uiElementIndexAttr == null) {
-                    continue;
+                    NamedNodeMap attributes = node.getAttributes();
+                    Node uiElementIndexAttr = attributes.getNamedItem(UI_ELEMENT_INDEX);
+                    if (uiElementIndexAttr == null) {
+                        continue;
+                    }
+                    UiElement<?, ?> uiElement = uiElementsMapping.get(
+                            Integer.parseInt(uiElementIndexAttr.getNodeValue())
+                    );
+                    if (uiElement == null || uiElement.getNode() == null) {
+                        continue;
+                    }
+                    matchedNodes.add(uiElement.getNode());
+                    if (!multiple) {
+                        break;
+                    }
                 }
-                UiElement<?, ?> uiElement = uiElementsMapping.get(
-                        Integer.parseInt(uiElementIndexAttr.getNodeValue())
-                );
-                if (uiElement == null || uiElement.getNode() == null) {
-                    continue;
-                }
-                matchedNodes.add(uiElement.getNode());
-                if (!multiple) {
-                    break;
-                }
+                Logger.info(String.format("Took %sms to retrieve %s matches for '%s' XPath2 query",
+                        SystemClock.uptimeMillis() - timeStarted, matchedNodes.size(), xpath2Selector));
+                return matchedNodes;
             }
-            Logger.info(String.format("Took %sms to retrieve %s matches for '%s' XPath2 query",
-                    SystemClock.uptimeMillis() - timeStarted, matchedNodes.size(), xpath2Selector));
-            return matchedNodes;
+        } catch (EvaluationLimits.LimitExceededException e) {
+            throw new InvalidSelectorException(String.format("The XPath2 query '%s' exceeds its limits: %s",
+                    xpath2Selector, e.getMessage()), e);
         } catch (Exception e) {
             Logger.error("Got an unexpected error while fetching matches using XPath2", e);
             throw new UiAutomator2Exception(

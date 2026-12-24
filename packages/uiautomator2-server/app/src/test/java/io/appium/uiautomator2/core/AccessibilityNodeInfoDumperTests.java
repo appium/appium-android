@@ -39,6 +39,8 @@ import java.util.List;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import io.appium.uiautomator2.common.exceptions.InvalidSelectorException;
+import io.appium.uiautomator2.model.settings.EnforceXpath1;
 import io.appium.uiautomator2.model.settings.LimitXpathContextScope;
 import io.appium.uiautomator2.model.settings.NormalizeTagNames;
 import io.appium.uiautomator2.model.settings.Settings;
@@ -49,6 +51,8 @@ import io.appium.uiautomator2.utils.XMLHelpers;
 import static net.gcardone.junidecode.Junidecode.unidecode;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -79,12 +83,15 @@ public class AccessibilityNodeInfoDumperTests {
 
     private boolean originalNormalizeTagNames;
     private boolean originalLimitXpathContextScope;
+    private boolean originalEnforceXpath1;
 
     @Before
     public void setUp() {
         originalNormalizeTagNames = Settings.get(NormalizeTagNames.class).getValue();
         originalLimitXpathContextScope = Settings.get(LimitXpathContextScope.class).getValue();
+        originalEnforceXpath1 = Settings.get(EnforceXpath1.class).getValue();
         Settings.get(NormalizeTagNames.class).update(false);
+        Settings.get(EnforceXpath1.class).update(false);
         // Makes the dumper to take the snapshot of the provided root rather than of the active window
         Settings.get(LimitXpathContextScope.class).update(true);
     }
@@ -93,6 +100,23 @@ public class AccessibilityNodeInfoDumperTests {
     public void tearDown() {
         Settings.get(NormalizeTagNames.class).update(originalNormalizeTagNames);
         Settings.get(LimitXpathContextScope.class).update(originalLimitXpathContextScope);
+        Settings.get(EnforceXpath1.class).update(originalEnforceXpath1);
+    }
+
+    @Test
+    public void shouldFindNodesUsingXpath2() {
+        assertEquals(CLASS_NAMES.length + 1, newDumper().findNodes("//*", true).size());
+    }
+
+    @Test
+    public void shouldRejectAnXpath2QueryThatExceedsTheLimits() {
+        // A range of 100,000 integers needs more than the memory that a query may take
+        try {
+            newDumper().findNodes("//*[count(1 to 100000) > 0]", true);
+            fail("The query should have been stopped");
+        } catch (InvalidSelectorException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("exceeds its limits"));
+        }
     }
 
     @Test
