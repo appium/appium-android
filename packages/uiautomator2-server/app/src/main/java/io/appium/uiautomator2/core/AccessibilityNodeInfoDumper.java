@@ -98,6 +98,8 @@ public class AccessibilityNodeInfoDumper {
     private final Semaphore RESOURCES_GUARD = new Semaphore(1);
     // 10 seconds and 64 MB of estimated memory per XPath2 query
     private static final EvaluationLimits XPATH2_LIMITS = EvaluationLimits.defaults();
+    // Parsing is not covered by the limits (a long numeric literal is quadratic), so the query is capped
+    private static final int MAX_XPATH2_LENGTH = 10_000;
     private static final XPathFactory XPATH_FACTORY = XPathFactory.newInstance();
     private static final Pattern CLASS_NAME_SPECIAL_CHARS = Pattern.compile("[$@#&]");
     private static final Pattern CLASS_NAME_REPEATED_DOTS = Pattern.compile("\\.+");
@@ -403,6 +405,9 @@ public class AccessibilityNodeInfoDumper {
     }
 
     private NodeInfoList findNodesUsingXpath2(String xpath2Selector, boolean multiple) {
+        if (xpath2Selector.length() > MAX_XPATH2_LENGTH) {
+            throw XPathLookupException.tooLong(xpath2Selector.length(), MAX_XPATH2_LENGTH);
+        }
         StaticContextBuilder scb = new StaticContextBuilder();
         final XPath2Expression expr;
         try {

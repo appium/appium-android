@@ -37,6 +37,12 @@ public class XPathLookupException extends InvalidSelectorException {
                 String.format("Could not evaluate XPath %s: %s", xpath, reason(cause)), cause);
     }
 
+    /** For an expression that is too long to be parsed safely */
+    public static XPathLookupException tooLong(int length, int maxLength) {
+        return new XPathLookupException(String.format(
+                "The XPath is %d characters long, while at most %d are allowed", length, maxLength), null);
+    }
+
     private static String reason(Throwable cause) {
         return cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
     }

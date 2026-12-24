@@ -47,7 +47,7 @@ Server JVM unit tests, including XPath 2.0 selector coverage:
 npm run test:android
 ```
 
-The XPath 2.0 engine lives in the shared [`xpath2-processor`](../xpath2-processor/README.md) package, which is consumed as a [JitPack](https://jitpack.io/#appium/appium-android) artifact (pass `-PxpathLocal` to Gradle, or set `XPATH2_LOCAL=1`, to build it from source instead; the processor needs Gradle 9). An XPath 2.0 query may take 10 seconds and 64 MB of estimated memory at most (the defaults of [`EvaluationLimits`](../xpath2-processor/docs/evaluation-limits.md)); a query over a limit fails with `invalid selector`. Its own PsychoPath test suite runs with `npm run test:java --workspace @appium/xpath2-processor`.
+The XPath 2.0 engine lives in the shared [`xpath2-processor`](../xpath2-processor/README.md) package, which is consumed as a [JitPack](https://jitpack.io/#appium/appium-android) artifact (pass `-PxpathLocal` to Gradle, or set `XPATH2_LOCAL=1`, to build it from source instead; the processor needs Gradle 9). The evaluation of an XPath 2.0 query is limited to 10 seconds and 64 MB of estimated memory (the defaults of [`EvaluationLimits`](../xpath2-processor/docs/evaluation-limits.md)), and a query of more than 10,000 characters is refused, as parsing is not covered by the limits; each of these fails with `invalid selector`. The XML document and the matches that are returned are not part of the memory budget, so these are not hard bounds for a whole request. Its own PsychoPath test suite runs with `npm run test:java --workspace @appium/xpath2-processor`.
 
 ## Releases
 

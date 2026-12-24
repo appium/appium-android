@@ -132,6 +132,18 @@ public class AccessibilityNodeInfoDumperTests {
     }
 
     @Test
+    public void shouldRejectAnXpath2QueryThatIsTooLongToParse() {
+        final String query = "//*[. = " + new String(new char[10_000]).replace('\0', '9') + "]";
+        try {
+            newDumper().findNodes(query, true);
+            fail("The query should have been rejected");
+        } catch (XPathLookupException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("at most 10000 are allowed"));
+            assertEquals("invalid selector", e.getError());
+        }
+    }
+
+    @Test
     public void shouldReportAnXpath2EvaluationErrorAsInvalidSelector() {
         try {
             newDumper().findNodes("//*[1 + 'a' = 2]", true);
