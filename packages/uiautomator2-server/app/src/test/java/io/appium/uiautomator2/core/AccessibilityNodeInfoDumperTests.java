@@ -144,6 +144,19 @@ public class AccessibilityNodeInfoDumperTests {
     }
 
     @Test
+    public void shouldReportAnXpath2QueryThatIsNestedTooDeeplyAsInvalidSelector() {
+        final int depth = 4_000;
+        final String query = "//*[" + new String(new char[depth]).replace('\0', '(') + "1"
+                + new String(new char[depth]).replace('\0', ')') + " = 1]";
+        try {
+            newDumper().findNodes(query, true);
+            fail("The query should have been rejected");
+        } catch (XPathLookupException e) {
+            assertEquals("invalid selector", e.getError());
+        }
+    }
+
+    @Test
     public void shouldReportAnXpath2EvaluationErrorAsInvalidSelector() {
         try {
             newDumper().findNodes("//*[1 + 'a' = 2]", true);

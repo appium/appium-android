@@ -412,7 +412,8 @@ public class AccessibilityNodeInfoDumper {
         final XPath2Expression expr;
         try {
             expr = new Engine().parseExpression(xpath2Selector, scb);
-        } catch (XPathException e) {
+        } catch (XPathException | StackOverflowError e) {
+            // A deeply nested query overflows the stack of the recursive parser
             throw XPathLookupException.parseFailure(xpath2Selector, e);
         }
 
@@ -422,6 +423,7 @@ public class AccessibilityNodeInfoDumper {
             throw new UiAutomator2Exception(e);
         }
         final NodeInfoList matchedNodes = new NodeInfoList();
+        boolean succeeded = false;
         try (InputStream xmlStream = toStream(true)) {
             final Node context = fetchContext(xmlStream);
             // The result is lazy, so it has to be read within the limits as well
@@ -457,9 +459,10 @@ public class AccessibilityNodeInfoDumper {
                 }
                 Logger.info(String.format("Took %sms to retrieve %s matches for '%s' XPath2 query",
                         SystemClock.uptimeMillis() - timeStarted, matchedNodes.size(), xpath2Selector));
+                succeeded = true;
                 return matchedNodes;
-            } catch (XPathException | EvaluationLimits.LimitExceededException e) {
-                // The selector is valid, but cannot be evaluated: a type error, or a limit that is hit
+            } catch (XPathException | EvaluationLimits.LimitExceededException | StackOverflowError e) {
+                // The selector is valid, but cannot be evaluated: a type error, a limit, or too deep nesting
                 throw XPathLookupException.evaluationFailure(xpath2Selector, e);
             }
         } catch (XPathLookupException e) {
@@ -471,7 +474,8 @@ public class AccessibilityNodeInfoDumper {
                                     "to workaround the problem.", e.getMessage(),
                             Settings.ENFORCE_XPATH1.getSetting().getName()), e);
         } finally {
-            recycleSnapshotNodes(matchedNodes.getAll());
+            // Partial matches of a failed lookup are not returned, so they are not retained
+            recycleSnapshotNodes(succeeded ? matchedNodes.getAll() : null);
             uiElementsMapping.clear();
             RESOURCES_GUARD.release();
         }
