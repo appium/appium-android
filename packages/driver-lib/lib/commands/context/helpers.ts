@@ -352,6 +352,8 @@ export async function setupExistingChromedriver<T extends Chromedriver>(
   chromedriver: T,
   context: string,
 ): Promise<T> {
+  // a restore of the lost connection might still be in progress
+  await RESTORE_STATES.get(chromedriver)?.task;
   // check the status by sending a simple window-based command to ChromeDriver
   // if there is an error, we want to recreate the ChromeDriver session
   if (await chromedriver.hasWorkingWebview()) {
@@ -361,7 +363,7 @@ export async function setupExistingChromedriver<T extends Chromedriver>(
     }
   } else {
     this.log.debug('ChromeDriver is not associated with a window. Re-initializing the session.');
-    const sessionCaps = await chromedriver.restart();
+    const sessionCaps = await reinitializeSession(chromedriver);
     cacheChromedriverCaps.bind(this)(sessionCaps, context);
   }
   return chromedriver;
@@ -470,6 +472,15 @@ interface RestoreState {
 const RESTORE_STATES = new WeakMap<Chromedriver, RestoreState>();
 
 /**
+ * Creates a new session on the given Chromedriver with the capabilities of the previous one.
+ * A failed restart leaves the instance in the restarting state, so it is started directly then.
+ * Any other offline instance is rejected by restart(), e.g. the one stopped along with the driver session.
+ */
+async function reinitializeSession(cd: Chromedriver): ReturnType<Chromedriver['start']> {
+  return cd.state === Chromedriver.STATE_RESTARTING ? await cd.start(cd.capabilities, false) : await cd.restart();
+}
+
+/**
  * Restores the Chromedriver session after it lost the DevTools connection (e.g. the app was restarted).
  * Concurrent callers share a single restore. Never throws.
  *
@@ -508,9 +519,7 @@ async function restoreChromedriver(
         async () => {
           this.log.info('Chromedriver lost the webview connection. Restoring the session');
           try {
-            // a failed restart leaves the instance offline, so start it directly then
-            const caps =
-              cd.state === Chromedriver.STATE_ONLINE ? await cd.restart() : await cd.start(cd.capabilities, false);
+            const caps = await reinitializeSession(cd);
             cacheChromedriverCaps.bind(this)(caps, this.curContext);
             return true;
           } catch (err) {
