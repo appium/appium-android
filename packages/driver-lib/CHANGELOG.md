@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.0.13](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.12...appium-android-driver@17.0.13) (2026-12-24)
+
+### Bug Fixes
+
+* **driver-lib:** reconnect to a web view after a failed Chromedriver restart ([#281](https://github.com/appium/appium-android/issues/281)) ([e8ece3d](https://github.com/appium/appium-android/commit/e8ece3d225aad7209373f5af770cca81e5a27cd5))
+
+
 ## [17.0.12](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.11...appium-android-driver@17.0.12) (2026-12-23)
 
 **Note:** Version bump only for package appium-android-driver
