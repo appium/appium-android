@@ -115,7 +115,28 @@ public class AccessibilityNodeInfoDumperTests {
             newDumper().findNodes("//*[count(1 to 100000) > 0]", true);
             fail("The query should have been stopped");
         } catch (InvalidSelectorException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("exceeds its limits"));
+            assertTrue(e.getMessage(), e.getMessage().contains("Could not evaluate XPath"));
+            assertTrue(e.getMessage(), e.getMessage().contains("bytes of memory"));
+        }
+    }
+
+    @Test
+    public void shouldReportAnXpath2SyntaxErrorAsInvalidSelector() {
+        try {
+            newDumper().findNodes("//*[", true);
+            fail("The query should have been rejected");
+        } catch (InvalidSelectorException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("Could not parse XPath //*["));
+        }
+    }
+
+    @Test
+    public void shouldReportAnXpath2EvaluationErrorAsInvalidSelector() {
+        try {
+            newDumper().findNodes("//*[1 + 'a' = 2]", true);
+            fail("The query should have been rejected");
+        } catch (InvalidSelectorException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("Could not evaluate XPath //*[1 + 'a' = 2]"));
         }
     }
 

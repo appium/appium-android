@@ -32,7 +32,7 @@ import org.eclipse.wst.xml.xpath2.api.Item;
 import org.eclipse.wst.xml.xpath2.api.ResultSequence;
 import org.eclipse.wst.xml.xpath2.api.XPath2Expression;
 import org.eclipse.wst.xml.xpath2.processor.Engine;
-import org.eclipse.wst.xml.xpath2.processor.XPathParserException;
+import org.eclipse.wst.xml.xpath2.processor.XPathException;
 import org.eclipse.wst.xml.xpath2.processor.util.DynamicContextBuilder;
 import org.eclipse.wst.xml.xpath2.processor.util.StaticContextBuilder;
 import org.w3c.dom.Document;
@@ -406,8 +406,9 @@ public class AccessibilityNodeInfoDumper {
         final XPath2Expression expr;
         try {
             expr = new Engine().parseExpression(xpath2Selector, scb);
-        } catch (XPathParserException e) {
-            throw new InvalidSelectorException(e);
+        } catch (XPathException e) {
+            throw new InvalidSelectorException(
+                    String.format("Could not parse XPath %s: %s", xpath2Selector, e.getMessage()), e);
         }
 
         try {
@@ -452,10 +453,13 @@ public class AccessibilityNodeInfoDumper {
                 Logger.info(String.format("Took %sms to retrieve %s matches for '%s' XPath2 query",
                         SystemClock.uptimeMillis() - timeStarted, matchedNodes.size(), xpath2Selector));
                 return matchedNodes;
+            } catch (XPathException | EvaluationLimits.LimitExceededException e) {
+                // The selector is valid, but cannot be evaluated: a type error, or a limit that is hit
+                throw new InvalidSelectorException(
+                        String.format("Could not evaluate XPath %s: %s", xpath2Selector, e.getMessage()), e);
             }
-        } catch (EvaluationLimits.LimitExceededException e) {
-            throw new InvalidSelectorException(String.format("The XPath2 query '%s' exceeds its limits: %s",
-                    xpath2Selector, e.getMessage()), e);
+        } catch (InvalidSelectorException e) {
+            throw e;
         } catch (Exception e) {
             Logger.error("Got an unexpected error while fetching matches using XPath2", e);
             throw new UiAutomator2Exception(
