@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.0](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.9.1...appium-uiautomator2-server@11.10.0) (2026-12-25)
+
+### Features
+
+* **uiautomator2-server:** limit the time and memory of an XPath 2.0 query ([#282](https://github.com/appium/appium-android/issues/282)) ([3082ef4](https://github.com/appium/appium-android/commit/3082ef43c65b801584b679abc67f8b03c3feacda))
+
+
 ## [11.9.1](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.9.0...appium-uiautomator2-server@11.9.1) (2026-12-23)
 
 **Note:** Version bump only for package appium-uiautomator2-server
