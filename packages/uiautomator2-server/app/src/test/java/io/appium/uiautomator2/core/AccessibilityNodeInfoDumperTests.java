@@ -36,6 +36,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
@@ -45,6 +49,7 @@ import io.appium.uiautomator2.model.settings.LimitXpathContextScope;
 import io.appium.uiautomator2.model.settings.NormalizeTagNames;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.utils.Attribute;
+import io.appium.uiautomator2.utils.NodeInfoList;
 import io.appium.uiautomator2.utils.StringHelpers;
 import io.appium.uiautomator2.utils.XMLHelpers;
 
@@ -167,6 +172,28 @@ public class AccessibilityNodeInfoDumperTests {
     }
 
     @Test
+    public void shouldServeAValidXpath2QueryAfterAFailedOneOnTheSameDumper() throws Exception {
+        final AccessibilityNodeInfoDumper dumper = newDumper();
+        final String[] failingQueries = {
+                // The memory limit is hit
+                "//*[count(1 to 100000) > 0]",
+                // A type error
+                "//*[1 + 'a' = 2]",
+        };
+        for (String query : failingQueries) {
+            try {
+                dumper.findNodes(query, true);
+                fail(String.format("The query '%s' should have failed", query));
+            } catch (XPathLookupException e) {
+                assertEquals("invalid selector", e.getError());
+            }
+            // A semaphore that is not released after a failure would block this call for good,
+            // so it is bounded
+            assertEquals(CLASS_NAMES.length + 1, findWithTimeout(dumper, "//*").size());
+        }
+    }
+
+    @Test
     public void shouldDeriveNodeNamesFromClassNames() throws Exception {
         assertEquals(expectedNodeNames(false), nodeNames(newDumper().dumpToXml()));
     }
@@ -227,6 +254,18 @@ public class AccessibilityNodeInfoDumperTests {
             result.add(referenceNodeName(className, shouldNormalize));
         }
         return result;
+    }
+
+    private static NodeInfoList findWithTimeout(AccessibilityNodeInfoDumper dumper, String query)
+            throws Exception {
+        final ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            return executor.submit(() -> dumper.findNodes(query, true)).get(30, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            throw new AssertionError("The dumper is still locked after a failed lookup", e);
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private static AccessibilityNodeInfoDumper newDumper() {
