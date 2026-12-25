@@ -36,19 +36,28 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import io.appium.uiautomator2.common.exceptions.XPathLookupException;
+import io.appium.uiautomator2.model.settings.EnforceXpath1;
 import io.appium.uiautomator2.model.settings.LimitXpathContextScope;
 import io.appium.uiautomator2.model.settings.NormalizeTagNames;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.utils.Attribute;
+import io.appium.uiautomator2.utils.NodeInfoList;
 import io.appium.uiautomator2.utils.StringHelpers;
 import io.appium.uiautomator2.utils.XMLHelpers;
 
 import static net.gcardone.junidecode.Junidecode.unidecode;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -79,12 +88,15 @@ public class AccessibilityNodeInfoDumperTests {
 
     private boolean originalNormalizeTagNames;
     private boolean originalLimitXpathContextScope;
+    private boolean originalEnforceXpath1;
 
     @Before
     public void setUp() {
         originalNormalizeTagNames = Settings.get(NormalizeTagNames.class).getValue();
         originalLimitXpathContextScope = Settings.get(LimitXpathContextScope.class).getValue();
+        originalEnforceXpath1 = Settings.get(EnforceXpath1.class).getValue();
         Settings.get(NormalizeTagNames.class).update(false);
+        Settings.get(EnforceXpath1.class).update(false);
         // Makes the dumper to take the snapshot of the provided root rather than of the active window
         Settings.get(LimitXpathContextScope.class).update(true);
     }
@@ -93,6 +105,92 @@ public class AccessibilityNodeInfoDumperTests {
     public void tearDown() {
         Settings.get(NormalizeTagNames.class).update(originalNormalizeTagNames);
         Settings.get(LimitXpathContextScope.class).update(originalLimitXpathContextScope);
+        Settings.get(EnforceXpath1.class).update(originalEnforceXpath1);
+    }
+
+    @Test
+    public void shouldFindNodesUsingXpath2() {
+        assertEquals(CLASS_NAMES.length + 1, newDumper().findNodes("//*", true).size());
+    }
+
+    @Test
+    public void shouldRejectAnXpath2QueryThatExceedsTheLimits() {
+        // A range of 100,000 integers needs more than the memory that a query may take
+        try {
+            newDumper().findNodes("//*[count(1 to 100000) > 0]", true);
+            fail("The query should have been stopped");
+        } catch (XPathLookupException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("Could not evaluate XPath"));
+            assertTrue(e.getMessage(), e.getMessage().contains("bytes of memory"));
+            assertEquals("invalid selector", e.getError());
+        }
+    }
+
+    @Test
+    public void shouldReportAnXpath2SyntaxErrorAsInvalidSelector() {
+        try {
+            newDumper().findNodes("//*[", true);
+            fail("The query should have been rejected");
+        } catch (XPathLookupException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("Could not parse XPath //*["));
+        }
+    }
+
+    @Test
+    public void shouldRejectAnXpath2QueryThatIsTooLongToParse() {
+        final String query = "//*[. = " + new String(new char[10_000]).replace('\0', '9') + "]";
+        try {
+            newDumper().findNodes(query, true);
+            fail("The query should have been rejected");
+        } catch (XPathLookupException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("at most 10000 are allowed"));
+            assertEquals("invalid selector", e.getError());
+        }
+    }
+
+    @Test
+    public void shouldReportAnXpath2QueryThatIsNestedTooDeeplyAsInvalidSelector() {
+        final int depth = 4_000;
+        final String query = "//*[" + new String(new char[depth]).replace('\0', '(') + "1"
+                + new String(new char[depth]).replace('\0', ')') + " = 1]";
+        try {
+            newDumper().findNodes(query, true);
+            fail("The query should have been rejected");
+        } catch (XPathLookupException e) {
+            assertEquals("invalid selector", e.getError());
+        }
+    }
+
+    @Test
+    public void shouldReportAnXpath2EvaluationErrorAsInvalidSelector() {
+        try {
+            newDumper().findNodes("//*[1 + 'a' = 2]", true);
+            fail("The query should have been rejected");
+        } catch (XPathLookupException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("Could not evaluate XPath //*[1 + 'a' = 2]"));
+        }
+    }
+
+    @Test
+    public void shouldServeAValidXpath2QueryAfterAFailedOneOnTheSameDumper() throws Exception {
+        final AccessibilityNodeInfoDumper dumper = newDumper();
+        final String[] failingQueries = {
+                // The memory limit is hit
+                "//*[count(1 to 100000) > 0]",
+                // A type error
+                "//*[1 + 'a' = 2]",
+        };
+        for (String query : failingQueries) {
+            try {
+                dumper.findNodes(query, true);
+                fail(String.format("The query '%s' should have failed", query));
+            } catch (XPathLookupException e) {
+                assertEquals("invalid selector", e.getError());
+            }
+            // A semaphore that is not released after a failure would block this call for good,
+            // so it is bounded
+            assertEquals(CLASS_NAMES.length + 1, findWithTimeout(dumper, "//*").size());
+        }
     }
 
     @Test
@@ -156,6 +254,18 @@ public class AccessibilityNodeInfoDumperTests {
             result.add(referenceNodeName(className, shouldNormalize));
         }
         return result;
+    }
+
+    private static NodeInfoList findWithTimeout(AccessibilityNodeInfoDumper dumper, String query)
+            throws Exception {
+        final ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            return executor.submit(() -> dumper.findNodes(query, true)).get(30, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            throw new AssertionError("The dumper is still locked after a failed lookup", e);
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private static AccessibilityNodeInfoDumper newDumper() {
