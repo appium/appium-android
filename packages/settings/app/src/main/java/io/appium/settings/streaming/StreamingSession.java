@@ -47,8 +47,9 @@ public abstract class StreamingSession implements Runnable {
     protected volatile boolean stopped = false;
     protected volatile boolean hasAsyncError = false;
 
-    private LocalServerSocket serverSocket;
-    private LocalSocket clientSocket;
+    private final PendingAccept pendingAccept = new PendingAccept();
+    private volatile LocalServerSocket serverSocket;
+    private volatile LocalSocket clientSocket;
     private Thread writerThread;
     private volatile Listener listener;
     private volatile boolean controlEnabled = false;
@@ -192,7 +193,8 @@ public abstract class StreamingSession implements Runnable {
 
     public void stopSession() {
         stopped = true;
-        unblockAccept();
+        pendingAccept.cancel(this::unblockAccept);
+        closeQuietly(serverSocket);
         shutdownQuietly(clientSocket);
         closeQuietly(clientSocket);
     }
@@ -203,14 +205,11 @@ public abstract class StreamingSession implements Runnable {
     // `stopped`. Only then close the server socket; must be this order, since closing it
     // first unbinds the socket name and the connect() below would just fail instead.
     private void unblockAccept() {
-        try {
-            LocalSocket unblocker = new LocalSocket();
+        try (LocalSocket unblocker = new LocalSocket()) {
             unblocker.connect(new LocalSocketAddress(socketName));
-            closeQuietly(unblocker);
         } catch (IOException ignored) {
             // Nothing was blocked in accept() (already accepted, or never bound).
         }
-        closeQuietly(serverSocket);
     }
 
     public boolean isSessionRunning() {
@@ -267,25 +266,14 @@ public abstract class StreamingSession implements Runnable {
         try {
             serverSocket = new LocalServerSocket(socketName);
 
-            Thread watchdog = new Thread(() -> {
-                try {
-                    Thread.sleep(StreamingConstant.ACCEPT_TIMEOUT_MS);
-                } catch (InterruptedException e) {
-                    return;
-                }
-                if (clientSocket == null) {
-                    Log.w(TAG, "No client connected within timeout, closing streaming session");
-                    stopSession();
-                }
-            }, "streaming-accept-watchdog");
-            watchdog.start();
+            clientSocket = pendingAccept.await(serverSocket::accept, StreamingConstant.ACCEPT_TIMEOUT_MS, () -> {
+                Log.w(TAG, "No client connected within timeout, closing streaming session");
+                stopped = true;
+                unblockAccept();
+            });
 
-            clientSocket = serverSocket.accept();
-            watchdog.interrupt();
-
-            if (stopped) {
-                // stopSession() (explicitly, or via the watchdog above) had to connect a
-                // throwaway client to unblock accept() - there is no real client to serve.
+            if (stopped || clientSocket == null) {
+                // Stopped before accept, or woken by a throwaway client.
                 closeQuietly(clientSocket);
                 return;
             }
