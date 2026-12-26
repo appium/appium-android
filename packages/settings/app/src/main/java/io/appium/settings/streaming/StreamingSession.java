@@ -193,17 +193,15 @@ public abstract class StreamingSession implements Runnable {
 
     public void stopSession() {
         stopped = true;
+        // Wake accept before closing the server: the socket name must still be bound.
         pendingAccept.cancel(this::unblockAccept);
         closeQuietly(serverSocket);
         shutdownQuietly(clientSocket);
         closeQuietly(clientSocket);
     }
 
-    // LocalServerSocket#close() does not reliably interrupt a thread already parked in
-    // accept() on Android (unlike java.net.ServerSocket). Connect a throwaway client first
-    // so a pending accept() completes and returns - run() discards it once it observes
-    // `stopped`. Only then close the server socket; must be this order, since closing it
-    // first unbinds the socket name and the connect() below would just fail instead.
+    // Closing a LocalServerSocket alone does not reliably interrupt accept() on Android.
+    // Connect a throwaway client so accept() returns and run() can discard it.
     private void unblockAccept() {
         try (LocalSocket unblocker = new LocalSocket()) {
             unblocker.connect(new LocalSocketAddress(socketName));
