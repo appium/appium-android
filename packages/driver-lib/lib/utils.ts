@@ -12,9 +12,15 @@ export const SET_STYLUS_HANDWRITING_FEATURE = 'set_stylus_handwriting';
 const COLOR_CODE_PATTERN = /\u001b\[(\d+(;\d+)*)?m/g; // eslint-disable-line no-control-regex
 
 /**
- * Keep teardown failures from masking a session startup error or skipping downstream cleanup.
+ * Runs one teardown step so that its failure neither masks a session startup error nor skips later cleanup.
+ *
+ * Never throws: if the step throws or rejects, only the error's message is logged, as a warning.
+ *
+ * @param log - Logger that receives the warning
+ * @param action - What the step does, worded to complete the sentence "Cannot <action>"
+ * @param step - The cleanup to run. A returned promise is awaited
  */
-export async function runCleanup(log: AppiumLogger, action: string, step: () => unknown): Promise<void> {
+export async function runCleanup(log: Pick<AppiumLogger, 'warn'>, action: string, step: () => unknown): Promise<void> {
   try {
     await step();
   } catch (err) {

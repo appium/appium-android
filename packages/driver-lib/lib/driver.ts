@@ -416,7 +416,12 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
         this.log.unwrap().off('log', this._bidiServerLogListener);
       }
     });
-    await runCleanup(this.log, 'delete the base session', () => super.deleteSession(sessionId));
+    try {
+      // Unlike the steps above, a failure here means the session was not deleted properly, so report it
+      await super.deleteSession(sessionId);
+    } finally {
+      this.sessionId = null;
+    }
   }
 }
 

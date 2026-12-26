@@ -147,7 +147,7 @@ describe('AndroidDriver inheritance', function () {
 });
 
 describe('deleteSession', function () {
-  it('removes remaining handlers and preserves the startup error in a downstream driver', async function () {
+  it('runs every remaining step and resolves when earlier ones fail', async function () {
     const driver = new AndroidDriver();
     driver.sessionId = 'test-session';
     const remove = sinon.stub().resolves(true);
@@ -158,21 +158,36 @@ describe('deleteSession', function () {
     } as unknown as AndroidDriver['server'];
     driver.adb = new ADB();
     const stopLogcat = sinon.stub(driver.adb, 'stopLogcat').rejects(new Error('logcat failed'));
+    driver._bidiServerLogListener = () => {};
+    const off = sinon.stub().throws(new Error('BiDi listener failed'));
+    const unwrap = sinon.stub(driver.log, 'unwrap').returns({off} as unknown as ReturnType<typeof driver.log.unwrap>);
     const warn = sinon.spy(driver.log, 'warn');
-    const startupError = new Error('startup failed');
-    const failStartup = async () => {
-      await driver.deleteSession();
-      throw startupError;
-    };
     try {
-      await assert.rejects(failStartup(), (err) => err === startupError);
+      await assert.doesNotReject(driver.deleteSession());
       assert.deepEqual(remove.args, [['/first'], ['/second']]);
       sinon.assert.calledOnce(stopLogcat);
       sinon.assert.calledWithMatch(warn, /WebSocket removal failed/);
       sinon.assert.calledWithMatch(warn, /logcat failed/);
+      sinon.assert.calledOnceWithExactly(off, 'log', driver._bidiServerLogListener);
+      sinon.assert.calledWithMatch(warn, /BiDi listener failed/);
       assert.equal(driver.sessionId, null);
     } finally {
       warn.restore();
+      unwrap.restore();
+    }
+  });
+
+  it('reports a base session failure and still clears the session id', async function () {
+    const driver = new AndroidDriver();
+    driver.sessionId = 'test-session';
+    const baseError = new Error('base deletion failed');
+    const baseDelete = sinon.stub(BaseDriver.prototype, 'deleteSession').rejects(baseError);
+    try {
+      await assert.rejects(driver.deleteSession('test-session'), (err) => err === baseError);
+      sinon.assert.calledOnceWithExactly(baseDelete, 'test-session');
+      assert.equal(driver.sessionId, null);
+    } finally {
+      baseDelete.restore();
     }
   });
 
