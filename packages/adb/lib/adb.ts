@@ -331,6 +331,7 @@ export class ADB implements ADBOptions {
   setNfcOn = deviceSettingsCommands.setNfcOn;
   broadcastAirplaneMode = deviceSettingsCommands.broadcastAirplaneMode;
   isWifiOn = deviceSettingsCommands.isWifiOn;
+  getWifiState = deviceSettingsCommands.getWifiState;
   isDataOn = deviceSettingsCommands.isDataOn;
   isAnimationOn = deviceSettingsCommands.isAnimationOn;
   setAnimationScale = deviceSettingsCommands.setAnimationScale;

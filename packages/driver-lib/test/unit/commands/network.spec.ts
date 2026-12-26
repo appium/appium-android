@@ -158,6 +158,128 @@ describe('Network', function () {
       });
     });
   });
+  describe('mobileSetConnectivity', function () {
+    let setWifiState: sinon.SinonStub;
+    beforeEach(function () {
+      setWifiState = settingsApp.setWifiState as sinon.SinonStub;
+      (driver.isEmulator as sinon.SinonStub).returns(false);
+      adb.getApiLevel.resolves(30);
+    });
+    for (const [wifi, state] of [
+      [true, 'enabled'],
+      [true, 'enabledInAirplaneMode'],
+      [false, 'disabled'],
+    ] as const) {
+      it(`should not change wifi to ${wifi} if it is ${state}`, async function () {
+        adb.getWifiState.resolves(state);
+        await driver.mobileSetConnectivity(wifi);
+        sinon.assert.notCalled(setWifiState);
+        sinon.assert.notCalled(adb.isWifiOn);
+      });
+    }
+    it('should turn wifi off if airplane mode has only paused it', async function () {
+      adb.getWifiState.resolves('disabledByAirplaneMode');
+      await driver.mobileSetConnectivity(false);
+      sinon.assert.calledOnceWithExactly(setWifiState, false, false);
+    });
+    it('should keep wifi on after airplane mode is enabled', async function () {
+      adb.isAirplaneModeOn.resolves(false);
+      adb.isWifiOn.resolves(true);
+      adb.getWifiState.resolves('enabledInAirplaneMode').onFirstCall().resolves('enabled');
+      await driver.mobileSetConnectivity(true, undefined, true);
+      sinon.assert.calledOnceWithExactly(setWifiState, true, false);
+      sinon.assert.callOrder(adb.setAirplaneMode, adb.getWifiState, setWifiState);
+    });
+    it('should enable wifi again if airplane mode turns it off late', async function () {
+      const clock = sandbox.useFakeTimers();
+      adb.isAirplaneModeOn.resolves(false);
+      adb.isWifiOn.resolves(true);
+      adb.getWifiState
+        .resolves('enabledInAirplaneMode')
+        .onFirstCall()
+        .resolves('enabled')
+        .onSecondCall()
+        .resolves('enabled')
+        .onThirdCall()
+        .resolves('disabledByAirplaneMode');
+      const result = driver.mobileSetConnectivity(true, undefined, true);
+      await clock.runAllAsync();
+      await result;
+      sinon.assert.calledThrice(setWifiState);
+      sinon.assert.alwaysCalledWithExactly(setWifiState, true, false);
+    });
+    it('should accept wifi that airplane mode does not affect', async function () {
+      const clock = sandbox.useFakeTimers();
+      adb.isAirplaneModeOn.resolves(false);
+      adb.isWifiOn.resolves(true);
+      adb.getWifiState.resolves('enabled');
+      const result = driver.mobileSetConnectivity(true, undefined, true);
+      await clock.runAllAsync();
+      await result;
+    });
+    it('should throw if wifi stays off after airplane mode is enabled', async function () {
+      const clock = sandbox.useFakeTimers();
+      adb.isAirplaneModeOn.resolves(false);
+      adb.isWifiOn.resolves(false);
+      adb.getWifiState.resolves('disabledByAirplaneMode');
+      const result = assert.rejects(driver.mobileSetConnectivity(true, undefined, true), /Wi-Fi is still off/);
+      await clock.runAllAsync();
+      await result;
+    });
+    it('should throw at once if enabling wifi in airplane mode fails', async function () {
+      adb.isAirplaneModeOn.resolves(false);
+      adb.isWifiOn.resolves(true);
+      adb.getWifiState.resolves('enabled');
+      setWifiState.rejects(new Error('refused'));
+      await assert.rejects(driver.mobileSetConnectivity(true, undefined, true), /refused/);
+      sinon.assert.calledOnce(setWifiState);
+    });
+    it('should turn wifi off after airplane mode is disabled', async function () {
+      adb.isAirplaneModeOn.resolves(true);
+      adb.getWifiState.resolves('enabled');
+      await driver.mobileSetConnectivity(false, undefined, false);
+      sinon.assert.calledOnceWithExactly(setWifiState, false, false);
+      sinon.assert.callOrder(adb.setAirplaneMode, adb.getWifiState, setWifiState);
+    });
+    it('should not enable wifi that is restored after airplane mode is disabled', async function () {
+      adb.isAirplaneModeOn.resolves(true);
+      adb.getWifiState.resolves('enabled');
+      await driver.mobileSetConnectivity(true, undefined, false);
+      sinon.assert.calledOnceWithExactly(adb.setAirplaneMode, false);
+      sinon.assert.notCalled(setWifiState);
+    });
+    it('should keep wifi on in airplane mode on an emulator below API 30', async function () {
+      (driver.isEmulator as sinon.SinonStub).returns(true);
+      adb.getApiLevel.resolves(29);
+      adb.isAirplaneModeOn.resolves(false);
+      adb.isWifiOn.resolves(true);
+      adb.getWifiState.resolves('enabledInAirplaneMode').onFirstCall().resolves('enabled');
+      await driver.mobileSetConnectivity(true, undefined, true);
+      sinon.assert.calledOnceWithExactly(setWifiState, true, true);
+    });
+    describe('on a real device below API 30', function () {
+      beforeEach(function () {
+        adb.getApiLevel.resolves(29);
+      });
+      it('should throw if the wifi change is refused', async function () {
+        adb.isAirplaneModeOn.resolves(true);
+        adb.getWifiState.resolves('enabled');
+        setWifiState.rejects(new Error('refused'));
+        await assert.rejects(driver.mobileSetConnectivity(false, undefined, false), /refused/);
+      });
+      for (const wifi of [true, false]) {
+        it(`should log that wifi: ${wifi} is skipped if airplane mode is being enabled`, async function () {
+          adb.isAirplaneModeOn.resolves(false);
+          adb.getWifiState.resolves('enabled');
+          const warn = sandbox.spy(driver.log, 'warn');
+          await driver.mobileSetConnectivity(wifi, undefined, true);
+          sinon.assert.calledOnceWithExactly(adb.setAirplaneMode, true);
+          sinon.assert.notCalled(setWifiState);
+          sinon.assert.calledOnce(warn);
+        });
+      }
+    });
+  });
   describe('toggleData', function () {
     it('should toggle data', async function () {
       adb.isDataOn.resolves(false);

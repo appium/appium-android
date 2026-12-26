@@ -1,5 +1,6 @@
 import {util} from '@appium/support';
 import {errors} from 'appium/driver.js';
+import {ConditionUnmetError, waitForCondition} from 'asyncbox';
 
 import type {AndroidDriverConstraints} from '../constraints.js';
 import type {AndroidDriver} from '../driver.js';
@@ -74,6 +75,7 @@ export async function isWifiOn(this: AndroidDriver): Promise<boolean> {
  * An unset value means to not change the state for the given service.
  * @returns Promise that resolves when the connectivity state is set.
  * @throws {errors.InvalidArgumentError} If none of the options are provided.
+ * @throws {Error} If Wi-Fi is still off after enabling it together with airplane mode.
  */
 export async function mobileSetConnectivity(
   this: AndroidDriver,
@@ -87,8 +89,8 @@ export async function mobileSetConnectivity(
     );
   }
 
+  // ensureWifiState reads the Wi-Fi state itself
   const connectivityPairs: [boolean | undefined, ServiceType][] = [
-    [wifi, WIFI_KEY_NAME],
     [data, DATA_KEY_NAME],
     [airplaneMode, AIRPLANE_MODE_KEY_NAME],
   ];
@@ -99,22 +101,19 @@ export async function mobileSetConnectivity(
     return acc;
   }, []);
   const currentState = await this.mobileGetConnectivity(services);
+  const shouldChangeAirplaneMode = airplaneMode !== undefined && currentState.airplaneMode !== Boolean(airplaneMode);
+  if (shouldChangeAirplaneMode) {
+    await this.adb.setAirplaneMode(airplaneMode);
+    if ((await this.adb.getApiLevel()) < 30) {
+      await this.adb.broadcastAirplaneMode(airplaneMode);
+    }
+  }
   const setters: Promise<any>[] = [];
-  if (wifi !== undefined && currentState.wifi !== Boolean(wifi)) {
-    setters.push(this.setWifiState(wifi));
+  if (wifi !== undefined) {
+    setters.push(ensureWifiState.call(this, Boolean(wifi), shouldChangeAirplaneMode && Boolean(airplaneMode)));
   }
   if (data !== undefined && currentState.data !== Boolean(data)) {
     setters.push(this.setDataState(data));
-  }
-  if (airplaneMode !== undefined && currentState.airplaneMode !== Boolean(airplaneMode)) {
-    setters.push(
-      (async () => {
-        await this.adb.setAirplaneMode(airplaneMode);
-        if ((await this.adb.getApiLevel()) < 30) {
-          await this.adb.broadcastAirplaneMode(airplaneMode);
-        }
-      })(),
-    );
   }
   if (setters.length > 0) {
     await Promise.all(setters);
@@ -280,5 +279,54 @@ export async function toggleFlightMode(this: AndroidDriver): Promise<void> {
   await this.adb.setAirplaneMode(flightMode);
   if ((await this.adb.getApiLevel()) < 30) {
     await this.adb.broadcastAirplaneMode(flightMode);
+  }
+}
+
+/**
+ * Makes sure Wi-Fi is in the given state and stays there.
+ *
+ * @param isOn The requested Wi-Fi state.
+ * @param isEnteringAirplaneMode Whether airplane mode has just been enabled. Android applies it
+ * asynchronously, so Wi-Fi only stays on if it is enabled after that.
+ */
+async function ensureWifiState(this: AndroidDriver, isOn: boolean, isEnteringAirplaneMode: boolean): Promise<void> {
+  const isDone = async (): Promise<boolean> => {
+    const state = await this.adb.getWifiState();
+    return isOn
+      ? state === 'enabledInAirplaneMode' || (state === 'enabled' && !isEnteringAirplaneMode)
+      : state === 'disabled';
+  };
+
+  if (await isDone()) {
+    this.log.info(`Not changing Wi-Fi state, since it is already ${isOn ? 'enabled' : 'disabled'}`);
+    return;
+  }
+  if (isEnteringAirplaneMode && !this.isEmulator() && (await this.adb.getApiLevel()) < 30) {
+    this.log.warn(
+      `Not ${isOn ? 'enabling' : 'disabling'} Wi-Fi, because this Android version may refuse it in airplane mode`,
+    );
+    return;
+  }
+
+  if (!isOn || !isEnteringAirplaneMode) {
+    await this.setWifiState(isOn);
+    return;
+  }
+  try {
+    await waitForCondition(
+      async () => {
+        await this.setWifiState(true);
+        return await isDone();
+      },
+      {waitMs: 5000, intervalMs: 300},
+    );
+  } catch (e) {
+    if (!ConditionUnmetError.is(e)) {
+      throw e;
+    }
+    // Airplane mode does not affect Wi-Fi on some devices, so it is enough if Wi-Fi is on
+    if (!(await this.adb.isWifiOn())) {
+      throw new Error('Wi-Fi is still off after enabling it in airplane mode', {cause: e});
+    }
   }
 }

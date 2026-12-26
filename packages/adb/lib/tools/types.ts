@@ -359,6 +359,12 @@ export interface KeyboardState {
   canCloseKeyboard: boolean;
 }
 
+/**
+ * - `disabledByAirplaneMode`: Android turns WiFi on again after airplane mode is turned off
+ * - `enabledInAirplaneMode`: WiFi has been enabled while airplane mode is on
+ */
+export type WifiState = 'disabled' | 'enabled' | 'disabledByAirplaneMode' | 'enabledInAirplaneMode';
+
 export type InstallState =
   | 'unknown'
   | 'notInstalled'

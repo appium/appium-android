@@ -378,15 +378,24 @@ describe('general commands', function () {
         await adb.broadcastAirplaneMode(true);
       });
     });
-    describe('isWifiOn', function () {
-      it('should call shell with correct args and should be true', async function () {
-        mocks.adb.expects('getSetting').once().withExactArgs('global', 'wifi_on').returns('1');
-        assert.strictEqual(await adb.isWifiOn(), true);
-      });
-      it('should call shell with correct args and should be false', async function () {
-        mocks.adb.expects('getSetting').once().withExactArgs('global', 'wifi_on').returns('0');
-        assert.strictEqual(await adb.isWifiOn(), false);
-      });
+    describe('getWifiState', function () {
+      for (const [wifiOn, airplaneModeOn, state, isOn] of [
+        ['0', undefined, 'disabled', false],
+        ['1', undefined, 'enabled', true],
+        ['2', undefined, 'enabledInAirplaneMode', true],
+        ['3', '1', 'disabledByAirplaneMode', false],
+        // Android 8 and 9 after airplane mode is turned off
+        ['3', '0', 'enabled', true],
+      ] as const) {
+        it(`should be ${state} if wifi_on is ${wifiOn} and airplane_mode_on is ${airplaneModeOn}`, async function () {
+          mocks.adb.expects('getSetting').twice().withExactArgs('global', 'wifi_on').returns(wifiOn);
+          if (airplaneModeOn) {
+            mocks.adb.expects('getSetting').twice().withExactArgs('global', 'airplane_mode_on').returns(airplaneModeOn);
+          }
+          assert.strictEqual(await adb.getWifiState(), state);
+          assert.strictEqual(await adb.isWifiOn(), isOn);
+        });
+      }
     });
     describe('setWifiState', function () {
       it('should call shell with correct args for real device', async function () {
