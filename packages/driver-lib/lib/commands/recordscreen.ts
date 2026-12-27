@@ -48,11 +48,20 @@ export async function startRecordingScreen(
 ): Promise<string> {
   await verifyScreenRecordIsSupported(this.adb, this.isEmulator());
 
-  let result = '';
-  const {videoSize, timeLimit = DEFAULT_RECORDING_TIME_SEC, bugReport, bitRate, forceRestart} = options;
-  if (!forceRestart) {
-    result = await this.stopRecordingScreen(options);
+  const previousRecording = options.forceRestart ? '' : await this.stopRecordingScreen(options);
+  try {
+    await startNewRecording.call(this, options);
+  } catch (err) {
+    if (previousRecording) {
+      this.log.warn('The previous screen recording was discarded because the new recording failed to start.');
+    }
+    throw err;
   }
+  return previousRecording;
+}
+
+async function startNewRecording(this: AndroidDriver, options: StartScreenRecordingOpts): Promise<void> {
+  const {videoSize, timeLimit = DEFAULT_RECORDING_TIME_SEC, bugReport, bitRate} = options;
 
   if (await terminateBackgroundScreenRecording(this.adb, true)) {
     this.log.warn(
@@ -98,7 +107,6 @@ export async function startRecordingScreen(
     this._screenRecordingProperties = undefined;
     throw err;
   }
-  return result;
 }
 
 /**

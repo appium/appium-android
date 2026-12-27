@@ -70,9 +70,41 @@ describe('recording the screen', {timeout: 60000}, function () {
     });
 
     it('should have nothing to stop', async function () {
+      const warn = sandbox.stub(driver.log, 'warn');
       await assert.rejects(driver.startRecordingScreen(), /does not exist after/);
 
+      sinon.assert.notCalled(warn);
       assert.equal(await driver.stopRecordingScreen(), '');
+    });
+
+    it('should warn if validation fails after stopping a previous recording', async function () {
+      sandbox.stub(driver, 'stopRecordingScreen').resolves('previousVideo');
+      const warn = sandbox.stub(driver.log, 'warn');
+
+      await assert.rejects(driver.startRecordingScreen({timeLimit: 0}), /timeLimit/);
+
+      sinon.assert.calledOnceWithExactly(warn, sinon.match(/previous screen recording was discarded/));
+    });
+
+    it('should not warn if the previous recording was uploaded', async function () {
+      sandbox.stub(driver, 'stopRecordingScreen').resolves('');
+      const warn = sandbox.stub(driver.log, 'warn');
+
+      await assert.rejects(
+        driver.startRecordingScreen({remotePath: 'https://example.com/video.mp4'}),
+        /does not exist after/,
+      );
+
+      sinon.assert.notCalled(warn);
+    });
+
+    it('should return the previous recording without warning when the new recording starts', async function () {
+      sandbox.stub(driver, 'stopRecordingScreen').resolves('previousVideo');
+      const warn = sandbox.stub(driver.log, 'warn');
+      fileExists.resolves(true);
+
+      assert.equal(await driver.startRecordingScreen(), 'previousVideo');
+      sinon.assert.notCalled(warn);
     });
 
     it('should not leave the recording process running', async function () {
@@ -101,12 +133,18 @@ describe('recording the screen', {timeout: 60000}, function () {
     });
 
     it('should fail if the process dies after its file is created', async function () {
+      sandbox.stub(driver, 'stopRecordingScreen').resolves('previousVideo');
+      const warn = sandbox.stub(driver.log, 'warn');
       fileExists.callsFake(async () => {
         processes[0].die();
         return true;
       });
       await assert.rejects(driver.startRecordingScreen({videoSize: '10000x10000'}), /has unexpectedly ended/);
 
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'The previous screen recording was discarded because the new recording failed to start.',
+      );
       assert.equal(processes.length, 1);
       assert.equal(driver._screenRecordingProperties, undefined);
     });
