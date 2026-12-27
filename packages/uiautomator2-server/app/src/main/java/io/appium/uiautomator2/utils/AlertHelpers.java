@@ -17,6 +17,7 @@
 package io.appium.uiautomator2.utils;
 
 import android.util.Log;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.annotation.Nullable;
 import androidx.test.uiautomator.By;
@@ -27,11 +28,13 @@ import androidx.test.uiautomator.UiObject2;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
@@ -48,19 +51,23 @@ public class AlertHelpers {
     private static final Pattern regularAlertButtonResIdPattern =
             Pattern.compile("^" + regularAlertButtonResIdPrefix + "\\d+$");
     private static final String alertContentResId = "android:id/content";
+    private static final String regularAlertTitleIds = "alertTitle|alert_title";
+    private static final String permissionAlertTitleIds = "permission_message";
+    private static final String alertPanelIds = "contentPanel|buttonPanel|customPanel";
+    private static final String customViewId = "custom";
     private static final Pattern regularAlertTitleResIdPattern =
-            Pattern.compile(".+:id/(alertTitle|alert_title|custom)$");
-    private static final Pattern permissionAlertTitleResIdPattern =
-            Pattern.compile(".+:id/permission_message$");
-    // None of these ids is enough alone: the soft keyboard has a parentPanel, the share sheet has a contentPanel
-    private static final BySelector alertPanelsSelector =
-            By.res(Pattern.compile(".+:id/parentPanel$"))
-                    .hasDescendant(By.res(Pattern.compile(".+:id/(contentPanel|buttonPanel)$")));
-    // The panels are first, because an activity behind the alert can have a view with the id "custom"
-    private static final List<BySelector> alertSelectors = Arrays.asList(
-            alertPanelsSelector,
-            By.res(regularAlertTitleResIdPattern),
-            By.res(permissionAlertTitleResIdPattern));
+            resIdPattern(regularAlertTitleIds, customViewId);
+    private static final Pattern permissionAlertTitleResIdPattern = resIdPattern(permissionAlertTitleIds);
+    // One search for all ids, because clients poll for alerts
+    private static final BySelector possibleAlertWindowSelector = By.depth(0).hasDescendant(By.res(
+            resIdPattern(regularAlertTitleIds, permissionAlertTitleIds, alertPanelIds, customViewId)));
+    private static final BySelector customViewSelector = By.res(resIdPattern(customViewId));
+    private static final BySelector[] alertSelectors = {
+            // One id is not enough: the soft keyboard has a parentPanel, the share sheet has a contentPanel
+            By.res(resIdPattern("parentPanel")).hasDescendant(By.res(resIdPattern(alertPanelIds))),
+            By.res(resIdPattern(regularAlertTitleIds, permissionAlertTitleIds)),
+            By.depth(0).hasDescendant(customViewSelector).hasDescendant(By.res(regularAlertButtonResIdPattern))
+    };
     private static final Pattern permissionAlertButtonResIdPattern =
             Pattern.compile(".+:id/permission_\\w+_button$");
     private static final Pattern alertElementsResIdPattern = Pattern.compile(".+:id/.+");
@@ -69,26 +76,39 @@ public class AlertHelpers {
     private static final Pattern denyButtonResIdPattern =
             Pattern.compile("^(.*[^a-z])deny([^a-z].*)$", Pattern.CASE_INSENSITIVE);
 
+    private static Pattern resIdPattern(String... ids) {
+        return Pattern.compile(".+:id/(" + String.join("|", ids) + ")$");
+    }
+
     private static String buttonResIdByIdx(int index) {
         return String.format("%s%s", regularAlertButtonResIdPrefix, index);
     }
 
     /**
-     * Finds the window with the alert, because other windows can have the same ids.
+     * Finds the topmost window with an alert, because other windows can have the same ids.
      */
     private static Alert getAlert() {
         Device.waitForIdle();
 
-        for (final BySelector selector : alertSelectors) {
-            final UiObject2 window = getUiDevice().findObject(By.depth(0).hasDescendant(selector));
-            if (window != null) {
-                final AlertType type = getAlertType(window);
-                Log.d(TAG, String.format("%s alert has been detected", type));
-                return new Alert(type, window);
-            }
-        }
+        final List<UiObject2> windows = getUiDevice().findObjects(possibleAlertWindowSelector);
+        final UiObject2 window = findTopmostWindow(windows, alertSelectors)
+                // A view of an activity can have the id "custom" too, so this id alone is the last choice
+                .orElseGet(() -> findTopmostWindow(windows, customViewSelector)
+                        .orElseThrow(NoAlertOpenException::new));
+        final AlertType type = getAlertType(window);
+        Log.d(TAG, String.format("%s alert has been detected", type));
+        return new Alert(type, window);
+    }
 
-        throw new NoAlertOpenException();
+    private static Optional<UiObject2> findTopmostWindow(List<UiObject2> windows, BySelector... selectors) {
+        return windows.stream()
+                .filter(window -> Arrays.stream(selectors).anyMatch(window::hasObject))
+                .max(Comparator.comparingInt(AlertHelpers::getLayer));
+    }
+
+    private static int getLayer(UiObject2 window) {
+        final AccessibilityWindowInfo info = window.getAccessibilityNodeInfo().getWindow();
+        return info == null ? -1 : info.getLayer();
     }
 
     private static AlertType getAlertType(UiObject2 window) {

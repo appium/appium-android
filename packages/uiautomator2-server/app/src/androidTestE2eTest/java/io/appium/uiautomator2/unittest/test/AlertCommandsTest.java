@@ -19,6 +19,7 @@ package io.appium.uiautomator2.unittest.test;
 
 import android.content.Context;
 import android.content.Intent;
+import android.view.WindowManager;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.BySelector;
@@ -28,6 +29,7 @@ import androidx.test.uiautomator.Until;
 import org.junit.Test;
 
 import io.appium.uiautomator2.model.By;
+import io.appium.uiautomator2.test.R;
 import io.appium.uiautomator2.unittest.fixture.AlertActivity;
 import io.appium.uiautomator2.unittest.test.internal.BaseTest;
 import io.appium.uiautomator2.unittest.test.internal.Response;
@@ -119,33 +121,99 @@ public class AlertCommandsTest extends BaseTest {
         verifyAlertOverTheSameButtonIds("Warning", "Warning\nDelete this item?");
     }
 
+    @Test
+    public void verifyCustomDialogWithAlertTitleOverAlert() {
+        verifyTwoAlerts(R.id.alert_title, 0, true);
+    }
+
+    @Test
+    public void verifyCustomDialogWithoutFocusOverAlert() {
+        verifyTwoAlerts(R.id.alert_title, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, true);
+    }
+
+    @Test
+    public void verifyCustomDialogWithCustomViewOverAlert() {
+        verifyTwoAlerts(android.R.id.custom, 0, true);
+    }
+
+    @Test
+    public void verifyAlertOverCustomDialogWithAlertTitle() {
+        verifyTwoAlerts(R.id.alert_title, 0, false);
+    }
+
+    @Test
+    public void verifyAlertWithOnlyCustomViewOverAlert() {
+        openAlertUnderCustomDialogWithoutButton(android.R.id.text1, true);
+        assertEquals("Custom text", getAlertText().getValue(String.class));
+        getUiDevice().pressBack();
+        verifyTopmostOfTwoAlerts(false);
+    }
+
+    @Test
+    public void verifyAlertUnderWindowWithCustomView() {
+        openAlertUnderCustomDialogWithoutButton(android.R.id.custom, false);
+        verifyTopmostOfTwoAlerts(false);
+        getUiDevice().pressBack();
+    }
+
+    private void openAlertUnderCustomDialogWithoutButton(int textId, boolean hasPanels) {
+        openAlerts(new Intent()
+                .putExtra(AlertActivity.CUSTOM_DIALOG_TEXT_ID, textId)
+                .putExtra(AlertActivity.HAS_CUSTOM_DIALOG_BUTTON, false)
+                .putExtra(AlertActivity.HAS_CUSTOM_DIALOG_PANELS, hasPanels)
+                .putExtra(AlertActivity.IS_CUSTOM_DIALOG_ON_TOP, true), 1);
+        assertTrue(getUiDevice().wait(
+                Until.hasObject(androidx.test.uiautomator.By.text("Custom text")), 5000));
+    }
+
     private void verifyAlertOverTheSameButtonIds(String title, String expectedText) {
-        openAlertOverTheSameButtonIds(title);
+        openAlerts(new Intent().putExtra(AlertActivity.TITLE, title), 1);
         assertEquals(expectedText, getAlertText().getValue(String.class));
-        assertAlertButtonIsClicked(acceptAlert(null));
+        assertButtonIsClicked("Alert", acceptAlert(null));
+        getUiDevice().pressBack();
 
-        openAlertOverTheSameButtonIds(title);
-        assertAlertButtonIsClicked(dismissAlert(null));
+        openAlerts(new Intent().putExtra(AlertActivity.TITLE, title), 1);
+        assertButtonIsClicked("Alert", dismissAlert(null));
+        getUiDevice().pressBack();
     }
 
-    private void openAlertOverTheSameButtonIds(String title) {
+    private void verifyTwoAlerts(
+            int customDialogTextId, int customDialogFlags, boolean isCustomDialogOnTop) {
+        openAlerts(new Intent()
+                .putExtra(AlertActivity.CUSTOM_DIALOG_TEXT_ID, customDialogTextId)
+                .putExtra(AlertActivity.CUSTOM_DIALOG_FLAGS, customDialogFlags)
+                .putExtra(AlertActivity.IS_CUSTOM_DIALOG_ON_TOP, isCustomDialogOnTop), 2);
+        verifyTopmostOfTwoAlerts(isCustomDialogOnTop);
+        waitForAlerts(1);
+        verifyTopmostOfTwoAlerts(!isCustomDialogOnTop);
+        getUiDevice().pressBack();
+    }
+
+    private void verifyTopmostOfTwoAlerts(boolean isCustomDialog) {
+        assertEquals(isCustomDialog ? "Custom text" : "Delete this item?",
+                getAlertText().getValue(String.class));
+        assertButtonIsClicked(isCustomDialog ? "Custom" : "Alert", acceptAlert(null));
+    }
+
+    private void openAlerts(Intent intent, int count) {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        context.startActivity(new Intent(context, AlertActivity.class)
-                .putExtra(AlertActivity.TITLE, title)
+        context.startActivity(intent.setClass(context, AlertActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-        BySelector button = androidx.test.uiautomator.By.res("android:id/button1");
-        assertTrue("Both windows must be visible",
-                getUiDevice().wait(device -> device.findObjects(button).size() == 2, 5000));
+        waitForAlerts(count);
     }
 
-    private void assertAlertButtonIsClicked(Response response) {
+    private void waitForAlerts(int count) {
+        BySelector button = androidx.test.uiautomator.By.res("android:id/button1");
+        assertTrue("The activity and all alerts must be visible",
+                getUiDevice().wait(device -> device.findObjects(button).size() == count + 1, 5000));
+    }
+
+    private void assertButtonIsClicked(String expectedLabel, Response response) {
         assertTrue(response.isSuccessful());
         UiObject2 clicked = getUiDevice()
                 .wait(Until.findObject(androidx.test.uiautomator.By.desc("clicked")), 5000);
-        clicked.wait(Until.textEquals("Alert"), 5000);
-        String label = clicked.getText();
-        getUiDevice().pressBack();
-        assertEquals("Alert", label);
+        clicked.wait(Until.textEquals(expectedLabel), 5000);
+        assertEquals(expectedLabel, clicked.getText());
     }
 
     @Test

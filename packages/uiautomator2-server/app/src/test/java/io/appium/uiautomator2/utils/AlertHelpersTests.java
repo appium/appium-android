@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner;
 
 import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.regex.Pattern;
 
 import io.appium.uiautomator2.StaticMocks;
@@ -91,9 +92,10 @@ public class AlertHelpersTests {
         UiObject2 positive = button("android:id/button1");
         UiObject2 neutral = button("android:id/button3");
         UiObject2 window = mock(UiObject2.class);
+        when(window.hasObject(any())).thenReturn(true);
         when(window.findObjects(any())).thenReturn(Arrays.asList(positive, neutral));
         UiDevice device = mock(UiDevice.class);
-        when(device.findObject(any(BySelector.class))).thenReturn(window);
+        when(device.findObjects(any(BySelector.class))).thenReturn(Collections.singletonList(window));
         staticMocks.mock(Device.class).when(Device::getUiDevice).thenReturn(device);
 
         AlertHelpers.handle(AlertHelpers.AlertAction.DISMISS, null);
