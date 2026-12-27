@@ -16,15 +16,32 @@
 
 package io.appium.uiautomator2.utils;
 
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
+
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
 
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.regex.Pattern;
+
+import io.appium.uiautomator2.StaticMocks;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+@RunWith(RobolectricTestRunner.class)
 public class AlertHelpersTests {
+    @Rule
+    public final StaticMocks staticMocks = new StaticMocks();
 
     private static Pattern regularAlertTitleResIdPattern() {
         try {
@@ -66,5 +83,25 @@ public class AlertHelpersTests {
         for (String resId : nonMatchingIds) {
             assertFalse(resId, pattern.matcher(resId).matches());
         }
+    }
+
+    @Test
+    public void shouldDismissAlertWithoutNegativeButton() {
+        UiObject2 positive = button("android:id/button1");
+        UiObject2 neutral = button("android:id/button3");
+        UiDevice device = mock(UiDevice.class);
+        when(device.findObjects(any())).thenReturn(Arrays.asList(positive, neutral));
+        staticMocks.mock(Device.class).when(Device::getUiDevice).thenReturn(device);
+
+        AlertHelpers.handle(AlertHelpers.AlertAction.DISMISS, null);
+
+        verify(neutral).click();
+        verify(positive, never()).click();
+    }
+
+    private static UiObject2 button(String resourceId) {
+        UiObject2 button = mock(UiObject2.class);
+        when(button.getResourceName()).thenReturn(resourceId);
+        return button;
     }
 }

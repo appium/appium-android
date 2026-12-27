@@ -25,11 +25,12 @@ import androidx.test.uiautomator.UiObject2;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Objects;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import io.appium.uiautomator2.common.exceptions.InvalidElementStateException;
@@ -95,7 +96,7 @@ public class AlertHelpers {
     @Nullable
     private static UiObject2 getRegularAlertButton(AlertAction action, @Nullable String buttonLabel) {
         final Map<String, UiObject2> alertButtonsMapping = new HashMap<>();
-        final List<Integer> buttonIndexes = new ArrayList<>();
+        final NavigableSet<Integer> buttonIndexes = new TreeSet<>();
         for (final UiObject2 button : getUiDevice().findObjects(By.res(regularAlertButtonResIdPattern))) {
             final String resId = button.getResourceName();
             alertButtonsMapping.put(resId, button);
@@ -110,10 +111,11 @@ public class AlertHelpers {
             return filterButtonByLabel(alertButtonsMapping.values(), buttonLabel);
         }
 
-        final int minIdx = Collections.min(buttonIndexes);
-        return action == AlertAction.ACCEPT
-                ? alertButtonsMapping.get(buttonResIdByIdx(minIdx))
-                : alertButtonsMapping.get(buttonResIdByIdx(alertButtonsMapping.size() > 1 ? minIdx + 1 : minIdx));
+        final int firstIdx = buttonIndexes.first();
+        // There is no button2 if the alert only has positive and neutral buttons
+        final Integer nextIdx = buttonIndexes.higher(firstIdx);
+        return alertButtonsMapping.get(buttonResIdByIdx(
+                action == AlertAction.ACCEPT || nextIdx == null ? firstIdx : nextIdx));
     }
 
     @Nullable
