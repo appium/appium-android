@@ -20,6 +20,7 @@ import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiObject2;
 
 import java.util.ArrayList;
@@ -46,6 +47,10 @@ public class AlertHelpers {
     private static final String alertContentResId = "android:id/content";
     private static final Pattern regularAlertTitleResIdPattern =
             Pattern.compile(".+:id/(alertTitle|alert_title|custom)$");
+    // None of these ids is enough alone: the soft keyboard has a parentPanel, the share sheet has a contentPanel
+    private static final BySelector untitledAlertSelector =
+            By.res(Pattern.compile(".+:id/parentPanel$"))
+                    .hasDescendant(By.res(Pattern.compile(".+:id/(contentPanel|buttonPanel)$")));
     private static final Pattern permissionAlertTitleResIdPattern =
             Pattern.compile(".+:id/permission_message$");
     private static final Pattern permissionAlertButtonResIdPattern =
@@ -70,6 +75,10 @@ public class AlertHelpers {
         if (!getUiDevice().findObjects(By.res(permissionAlertTitleResIdPattern)).isEmpty()) {
             Log.d(TAG, "Permission alert has been detected");
             return AlertType.PERMISSION;
+        }
+        if (getUiDevice().hasObject(untitledAlertSelector)) {
+            Log.d(TAG, "Regular alert without a title has been detected");
+            return AlertType.REGULAR;
         }
 
         throw new NoAlertOpenException();

@@ -29,6 +29,7 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.dismissAlert;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.findElement;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getAlertText;
+import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
 import static org.hamcrest.CoreMatchers.startsWith;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -81,6 +82,21 @@ public class AlertCommandsTest extends BaseTest {
         response = getAlertText();
         assertTrue(response.isSuccessful());
         assertThat(response.getValue(String.class), startsWith("Lorem ipsum dolor"));
+    }
+
+    @Test
+    public void verifyHandlingAnAlertWithoutTitle() {
+        startActivity(".app.SecureDialogActivity");
+        Response response = waitForElement(By.accessibilityId("Show secure dialog"));
+        assertEquals(HttpResponseStatus.NOT_FOUND.code(), getAlertText().code());
+
+        click(response.getElementId());
+        waitForElement(By.id("android:id/button1"));
+        assertEquals("I am a secure dialog!", getAlertText().getValue(String.class));
+
+        assertTrue(acceptAlert(null).isSuccessful());
+        waitForElement(By.accessibilityId("Show secure dialog"));
+        assertEquals(HttpResponseStatus.NOT_FOUND.code(), getAlertText().code());
     }
 
     @Test
