@@ -89,12 +89,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx --no appium-releaser plan --json
 
+      # A failed build must not leave APKs behind: the upload still runs, and never replaces an asset.
       # prepublishOnly leaves the APK behind after a publish; rebuild only if it's missing
       - name: Build the settings APK
         if: ${{ !cancelled() && fromJSON(steps.plan.outputs.assets || '{}')['io.appium.settings'] }}
         run: |
           if [ ! -f packages/settings/apks/settings_apk-debug.apk ]; then
-            npm run build:apk --workspace io.appium.settings
+            npm run build:apk --workspace io.appium.settings || { rm -rf packages/settings/apks; exit 1; }
           fi
 
       # Likewise for the server APKs
@@ -104,7 +105,6 @@ jobs:
           version="$(jq -r .version packages/uiautomator2-server/package.json)"
           apks=packages/uiautomator2-server/apks
           if [ ! -f "$apks/appium-uiautomator2-server-v${version}.apk" ] || [ ! -f "$apks/appium-uiautomator2-server-debug-androidTest.apk" ]; then
-            # A failed signing must not leave APKs behind for the upload
             npm run build --workspace appium-uiautomator2-server || { rm -rf "$apks"; exit 1; }
           fi
 
@@ -112,6 +112,7 @@ jobs:
         if: ${{ !cancelled() && fromJSON(steps.plan.outputs.assets || '{}')['compose-playground'] }}
         working-directory: packages/compose-playground
         run: |
+          trap 'rm -f ComposePlayground-*.apk' ERR
           ./gradlew assembleDebug assembleRelease
           cp app/build/outputs/apk/debug/app-debug.apk ComposePlayground-debug.apk
           cp app/build/outputs/apk/release/app-release-unsigned.apk ComposePlayground-release.apk
@@ -120,6 +121,7 @@ jobs:
         if: ${{ !cancelled() && fromJSON(steps.plan.outputs.assets || '{}')['android-apidemos'] }}
         working-directory: packages/android-apidemos
         run: |
+          trap 'rm -f ApiDemos-*.apk' ERR
           ./gradlew assembleDebug assembleRelease
           cp app/build/outputs/apk/debug/app-debug.apk ApiDemos-debug.apk
           cp app/build/outputs/apk/release/app-release-unsigned.apk ApiDemos-release.apk
