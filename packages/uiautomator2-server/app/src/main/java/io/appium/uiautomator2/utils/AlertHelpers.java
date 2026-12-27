@@ -21,9 +21,11 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiObject2;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -48,12 +50,17 @@ public class AlertHelpers {
     private static final String alertContentResId = "android:id/content";
     private static final Pattern regularAlertTitleResIdPattern =
             Pattern.compile(".+:id/(alertTitle|alert_title|custom)$");
-    // None of these ids is enough alone: the soft keyboard has a parentPanel, the share sheet has a contentPanel
-    private static final BySelector untitledAlertSelector =
-            By.res(Pattern.compile(".+:id/parentPanel$"))
-                    .hasDescendant(By.res(Pattern.compile(".+:id/(contentPanel|buttonPanel)$")));
     private static final Pattern permissionAlertTitleResIdPattern =
             Pattern.compile(".+:id/permission_message$");
+    // None of these ids is enough alone: the soft keyboard has a parentPanel, the share sheet has a contentPanel
+    private static final BySelector alertPanelsSelector =
+            By.res(Pattern.compile(".+:id/parentPanel$"))
+                    .hasDescendant(By.res(Pattern.compile(".+:id/(contentPanel|buttonPanel)$")));
+    // The panels are first, because an activity behind the alert can have a view with the id "custom"
+    private static final List<BySelector> alertSelectors = Arrays.asList(
+            alertPanelsSelector,
+            By.res(regularAlertTitleResIdPattern),
+            By.res(permissionAlertTitleResIdPattern));
     private static final Pattern permissionAlertButtonResIdPattern =
             Pattern.compile(".+:id/permission_\\w+_button$");
     private static final Pattern alertElementsResIdPattern = Pattern.compile(".+:id/.+");
@@ -66,23 +73,29 @@ public class AlertHelpers {
         return String.format("%s%s", regularAlertButtonResIdPrefix, index);
     }
 
-    private static AlertType getAlertType() {
+    /**
+     * Finds the window with the alert, because other windows can have the same ids.
+     */
+    private static Alert getAlert() {
         Device.waitForIdle();
 
-        if (!getUiDevice().findObjects(By.res(regularAlertTitleResIdPattern)).isEmpty()) {
-            Log.d(TAG, "Regular alert has been detected");
-            return AlertType.REGULAR;
-        }
-        if (!getUiDevice().findObjects(By.res(permissionAlertTitleResIdPattern)).isEmpty()) {
-            Log.d(TAG, "Permission alert has been detected");
-            return AlertType.PERMISSION;
-        }
-        if (getUiDevice().hasObject(untitledAlertSelector)) {
-            Log.d(TAG, "Regular alert without a title has been detected");
-            return AlertType.REGULAR;
+        for (final BySelector selector : alertSelectors) {
+            final UiObject2 window = getUiDevice().findObject(By.depth(0).hasDescendant(selector));
+            if (window != null) {
+                final AlertType type = getAlertType(window);
+                Log.d(TAG, String.format("%s alert has been detected", type));
+                return new Alert(type, window);
+            }
         }
 
         throw new NoAlertOpenException();
+    }
+
+    private static AlertType getAlertType(UiObject2 window) {
+        return window.hasObject(By.res(permissionAlertTitleResIdPattern))
+                && !window.hasObject(By.res(regularAlertTitleResIdPattern))
+                ? AlertType.PERMISSION
+                : AlertType.REGULAR;
     }
 
     @Nullable
@@ -94,10 +107,11 @@ public class AlertHelpers {
     }
 
     @Nullable
-    private static UiObject2 getRegularAlertButton(AlertAction action, @Nullable String buttonLabel) {
+    private static UiObject2 getRegularAlertButton(
+            UiObject2 window, AlertAction action, @Nullable String buttonLabel) {
         final Map<String, UiObject2> alertButtonsMapping = new HashMap<>();
         final NavigableSet<Integer> buttonIndexes = new TreeSet<>();
-        for (final UiObject2 button : getUiDevice().findObjects(By.res(regularAlertButtonResIdPattern))) {
+        for (final UiObject2 button : window.findObjects(By.res(regularAlertButtonResIdPattern))) {
             final String resId = button.getResourceName();
             alertButtonsMapping.put(resId, button);
             buttonIndexes.add(Integer.parseInt(resId.substring(regularAlertButtonResIdPrefix.length())));
@@ -119,8 +133,9 @@ public class AlertHelpers {
     }
 
     @Nullable
-    private static UiObject2 getPermissionAlertButton(AlertAction action, @Nullable String buttonLabel) {
-        final List<UiObject2> buttons = getUiDevice().findObjects(By.res(permissionAlertButtonResIdPattern));
+    private static UiObject2 getPermissionAlertButton(
+            UiObject2 window, AlertAction action, @Nullable String buttonLabel) {
+        final List<UiObject2> buttons = window.findObjects(By.res(permissionAlertButtonResIdPattern));
         if (buttons.isEmpty()) {
             return null;
         }
@@ -172,11 +187,17 @@ public class AlertHelpers {
      * @throws InvalidElementStateException if no matching button can be found
      */
     public static String handle(AlertAction action, @Nullable String buttonLabel) {
-        final AlertType alertType = getAlertType();
+        try {
+            return handleAlert(getAlert(), action, buttonLabel);
+        } catch (StaleObjectException e) {
+            throw new NoAlertOpenException();
+        }
+    }
 
-        final UiObject2 dstButton = alertType == AlertType.REGULAR
-                ? getRegularAlertButton(action, buttonLabel)
-                : getPermissionAlertButton(action, buttonLabel);
+    private static String handleAlert(Alert alert, AlertAction action, @Nullable String buttonLabel) {
+        final UiObject2 dstButton = alert.type == AlertType.REGULAR
+                ? getRegularAlertButton(alert.window, action, buttonLabel)
+                : getPermissionAlertButton(alert.window, action, buttonLabel);
         if (dstButton == null) {
             throw new InvalidElementStateException("The expected button cannot be detected on the alert");
         }
@@ -194,18 +215,24 @@ public class AlertHelpers {
      * @throws NoAlertOpenException if no dialog is present on the screen
      */
     public static String getText() {
-        final AlertType alertType = getAlertType();
+        try {
+            return getAlertText(getAlert());
+        } catch (StaleObjectException e) {
+            throw new NoAlertOpenException();
+        }
+    }
 
-        final List<UiObject2> alertRoots = getUiDevice().findObjects(By.res(alertContentResId));
-        if (alertRoots.isEmpty()) {
+    private static String getAlertText(Alert alert) {
+        final UiObject2 alertRoot = alert.window.findObject(By.res(alertContentResId));
+        if (alertRoot == null) {
             Log.w(TAG, "Alert content container is missing");
             throw new NoAlertOpenException();
         }
 
         final List<String> result = new ArrayList<>();
-        final List<UiObject2> alertElements = alertRoots.get(0).findObjects(By.res(alertElementsResIdPattern));
+        final List<UiObject2> alertElements = alertRoot.findObjects(By.res(alertElementsResIdPattern));
         Log.d(TAG, String.format("Detected %d alert elements", alertElements.size()));
-        final String alertButtonsResIdPattern = alertType == AlertType.REGULAR
+        final String alertButtonsResIdPattern = alert.type == AlertType.REGULAR
                 ? regularAlertButtonResIdPattern.toString()
                 : permissionAlertButtonResIdPattern.toString();
         for (final UiObject2 element : alertElements) {
@@ -222,6 +249,16 @@ public class AlertHelpers {
             result.add(text);
         }
         return join("\n", result);
+    }
+
+    private static class Alert {
+        final AlertType type;
+        final UiObject2 window;
+
+        Alert(AlertType type, UiObject2 window) {
+            this.type = type;
+            this.window = window;
+        }
     }
 
     public enum AlertAction {

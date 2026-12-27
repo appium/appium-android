@@ -17,9 +17,18 @@
 package io.appium.uiautomator2.unittest.test;
 
 
+import android.content.Context;
+import android.content.Intent;
+
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.Until;
+
 import org.junit.Test;
 
 import io.appium.uiautomator2.model.By;
+import io.appium.uiautomator2.unittest.fixture.AlertActivity;
 import io.appium.uiautomator2.unittest.test.internal.BaseTest;
 import io.appium.uiautomator2.unittest.test.internal.Response;
 import io.netty.handler.codec.http.HttpResponseStatus;
@@ -31,6 +40,7 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getAlertText;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
+import static io.appium.uiautomator2.utils.Device.getUiDevice;
 import static org.hamcrest.CoreMatchers.startsWith;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assert.assertEquals;
@@ -97,6 +107,45 @@ public class AlertCommandsTest extends BaseTest {
         assertTrue(acceptAlert(null).isSuccessful());
         waitForElement(By.accessibilityId("Show secure dialog"));
         assertEquals(HttpResponseStatus.NOT_FOUND.code(), getAlertText().code());
+    }
+
+    @Test
+    public void verifyAlertWithoutTitleOverTheSameButtonIds() {
+        verifyAlertOverTheSameButtonIds(null, "Delete this item?");
+    }
+
+    @Test
+    public void verifyAlertWithTitleOverTheSameButtonIds() {
+        verifyAlertOverTheSameButtonIds("Warning", "Warning\nDelete this item?");
+    }
+
+    private void verifyAlertOverTheSameButtonIds(String title, String expectedText) {
+        openAlertOverTheSameButtonIds(title);
+        assertEquals(expectedText, getAlertText().getValue(String.class));
+        assertAlertButtonIsClicked(acceptAlert(null));
+
+        openAlertOverTheSameButtonIds(title);
+        assertAlertButtonIsClicked(dismissAlert(null));
+    }
+
+    private void openAlertOverTheSameButtonIds(String title) {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        context.startActivity(new Intent(context, AlertActivity.class)
+                .putExtra(AlertActivity.TITLE, title)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        BySelector button = androidx.test.uiautomator.By.res("android:id/button1");
+        assertTrue("Both windows must be visible",
+                getUiDevice().wait(device -> device.findObjects(button).size() == 2, 5000));
+    }
+
+    private void assertAlertButtonIsClicked(Response response) {
+        assertTrue(response.isSuccessful());
+        UiObject2 clicked = getUiDevice()
+                .wait(Until.findObject(androidx.test.uiautomator.By.desc("clicked")), 5000);
+        clicked.wait(Until.textEquals("Alert"), 5000);
+        String label = clicked.getText();
+        getUiDevice().pressBack();
+        assertEquals("Alert", label);
     }
 
     @Test

@@ -16,6 +16,7 @@
 
 package io.appium.uiautomator2.utils;
 
+import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 
@@ -89,8 +90,10 @@ public class AlertHelpersTests {
     public void shouldDismissAlertWithoutNegativeButton() {
         UiObject2 positive = button("android:id/button1");
         UiObject2 neutral = button("android:id/button3");
+        UiObject2 window = mock(UiObject2.class);
+        when(window.findObjects(any())).thenReturn(Arrays.asList(positive, neutral));
         UiDevice device = mock(UiDevice.class);
-        when(device.findObjects(any())).thenReturn(Arrays.asList(positive, neutral));
+        when(device.findObject(any(BySelector.class))).thenReturn(window);
         staticMocks.mock(Device.class).when(Device::getUiDevice).thenReturn(device);
 
         AlertHelpers.handle(AlertHelpers.AlertAction.DISMISS, null);
