@@ -17,6 +17,7 @@
 package io.appium.uiautomator2.utils;
 
 import android.util.Log;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.annotation.Nullable;
@@ -26,7 +27,6 @@ import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiObject2;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,14 +34,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.appium.uiautomator2.common.exceptions.InvalidElementStateException;
 import io.appium.uiautomator2.common.exceptions.NoAlertOpenException;
+import io.appium.uiautomator2.model.AccessibleUiObject;
+import io.appium.uiautomator2.model.internal.CustomUiDevice;
 
 import static android.text.TextUtils.join;
+import static io.appium.uiautomator2.model.AccessibleUiObject.toAccessibleUiObjects;
 import static io.appium.uiautomator2.utils.Device.getUiDevice;
 
 public class AlertHelpers {
@@ -53,21 +57,19 @@ public class AlertHelpers {
     private static final String alertContentResId = "android:id/content";
     private static final String regularAlertTitleIds = "alertTitle|alert_title";
     private static final String permissionAlertTitleIds = "permission_message";
+    private static final String alertParentPanelId = "parentPanel";
     private static final String alertPanelIds = "contentPanel|buttonPanel|customPanel";
     private static final String customViewId = "custom";
     private static final Pattern regularAlertTitleResIdPattern =
             resIdPattern(regularAlertTitleIds, customViewId);
     private static final Pattern permissionAlertTitleResIdPattern = resIdPattern(permissionAlertTitleIds);
-    // One search for all ids, because clients poll for alerts
-    private static final BySelector possibleAlertWindowSelector = By.depth(0).hasDescendant(By.res(
-            resIdPattern(regularAlertTitleIds, permissionAlertTitleIds, alertPanelIds, customViewId)));
-    private static final BySelector customViewSelector = By.res(resIdPattern(customViewId));
-    private static final BySelector[] alertSelectors = {
-            // One id is not enough: the soft keyboard has a parentPanel, the share sheet has a contentPanel
-            By.res(resIdPattern("parentPanel")).hasDescendant(By.res(resIdPattern(alertPanelIds))),
-            By.res(resIdPattern(regularAlertTitleIds, permissionAlertTitleIds)),
-            By.depth(0).hasDescendant(customViewSelector).hasDescendant(By.res(regularAlertButtonResIdPattern))
-    };
+    private static final Pattern alertTitleResIdPattern =
+            resIdPattern(regularAlertTitleIds, permissionAlertTitleIds);
+    private static final Pattern alertParentPanelResIdPattern = resIdPattern(alertParentPanelId);
+    private static final Pattern alertPanelResIdPattern = resIdPattern(alertPanelIds);
+    private static final Pattern customViewResIdPattern = resIdPattern(customViewId);
+    private static final BySelector alertIdsSelector = By.res(resIdPattern(regularAlertTitleIds,
+            permissionAlertTitleIds, alertParentPanelId, alertPanelIds, customViewId, "button\\d+"));
     private static final Pattern permissionAlertButtonResIdPattern =
             Pattern.compile(".+:id/permission_\\w+_button$");
     private static final Pattern alertElementsResIdPattern = Pattern.compile(".+:id/.+");
@@ -90,32 +92,31 @@ public class AlertHelpers {
     private static Alert getAlert() {
         Device.waitForIdle();
 
-        final List<UiObject2> windows = getUiDevice().findObjects(possibleAlertWindowSelector);
-        final UiObject2 window = findTopmostWindow(windows, alertSelectors)
-                // A view of an activity can have the id "custom" too, so this id alone is the last choice
-                .orElseGet(() -> findTopmostWindow(windows, customViewSelector)
-                        .orElseThrow(NoAlertOpenException::new));
-        final AlertType type = getAlertType(window);
-        Log.d(TAG, String.format("%s alert has been detected", type));
-        return new Alert(type, window);
+        final List<PossibleAlert> windows = findPossibleAlerts();
+        final Alert alert = Stream.concat(
+                        windows.stream().filter(PossibleAlert::isAlert),
+                        // A view of an activity can have the id "custom" too, so this id alone is the last choice
+                        windows.stream().filter(PossibleAlert::hasCustomView))
+                .map(PossibleAlert::toAlert)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElseThrow(NoAlertOpenException::new);
+        Log.d(TAG, String.format("%s alert has been detected", alert.type));
+        return alert;
     }
 
-    private static Optional<UiObject2> findTopmostWindow(List<UiObject2> windows, BySelector... selectors) {
-        return windows.stream()
-                .filter(window -> Arrays.stream(selectors).anyMatch(window::hasObject))
-                .max(Comparator.comparingInt(AlertHelpers::getLayer));
-    }
-
-    private static int getLayer(UiObject2 window) {
-        final AccessibilityWindowInfo info = window.getAccessibilityNodeInfo().getWindow();
-        return info == null ? -1 : info.getLayer();
-    }
-
-    private static AlertType getAlertType(UiObject2 window) {
-        return window.hasObject(By.res(permissionAlertTitleResIdPattern))
-                && !window.hasObject(By.res(regularAlertTitleResIdPattern))
-                ? AlertType.PERMISSION
-                : AlertType.REGULAR;
+    /**
+     * Finds the windows with ids of an alert, the topmost one first. The ids are read from the nodes
+     * of one search, because each call of a UiObject2 waits for idle and fails if its window is closed.
+     */
+    private static List<PossibleAlert> findPossibleAlerts() {
+        return toAccessibleUiObjects(getUiDevice().findObjects(alertIdsSelector)).stream()
+                .map(AccessibleUiObject::getInfo)
+                .collect(Collectors.groupingBy(AccessibilityNodeInfo::getWindowId))
+                .values().stream()
+                .map(PossibleAlert::new)
+                .sorted(Comparator.comparingInt((PossibleAlert window) -> window.layer).reversed())
+                .collect(Collectors.toList());
     }
 
     @Nullable
@@ -269,6 +270,57 @@ public class AlertHelpers {
             result.add(text);
         }
         return join("\n", result);
+    }
+
+    private static class PossibleAlert {
+        final AccessibilityNodeInfo node;
+        final int layer;
+        final List<String> resIds;
+
+        PossibleAlert(List<AccessibilityNodeInfo> nodes) {
+            this.node = nodes.get(0);
+            // The active window can be missing in the list of windows, for example during a rotation
+            final AccessibilityWindowInfo window = node.getWindow();
+            this.layer = window == null ? -1 : window.getLayer();
+            this.resIds = nodes.stream()
+                    .map(AccessibilityNodeInfo::getViewIdResourceName)
+                    .collect(Collectors.toList());
+        }
+
+        boolean isAlert() {
+            // One of the panels is not enough: the soft keyboard has a parentPanel, the share sheet a contentPanel
+            return hasId(alertParentPanelResIdPattern) && hasId(alertPanelResIdPattern)
+                    || hasId(alertTitleResIdPattern)
+                    || hasCustomView() && hasId(regularAlertButtonResIdPattern);
+        }
+
+        boolean hasCustomView() {
+            return hasId(customViewResIdPattern);
+        }
+
+        private boolean hasId(Pattern resIdPattern) {
+            return resIds.stream().anyMatch(resId -> resIdPattern.matcher(resId).matches());
+        }
+
+        /**
+         * @return null if the window is closed
+         */
+        @Nullable
+        Alert toAlert() {
+            final AccessibilityNodeInfo root = getRoot(node);
+            if (!root.refresh()) {
+                return null;
+            }
+            final AlertType type = hasId(permissionAlertTitleResIdPattern) && !hasId(regularAlertTitleResIdPattern)
+                    ? AlertType.PERMISSION
+                    : AlertType.REGULAR;
+            return new Alert(type, (UiObject2) CustomUiDevice.getInstance().findObject(root).getValue());
+        }
+
+        private static AccessibilityNodeInfo getRoot(AccessibilityNodeInfo node) {
+            final AccessibilityNodeInfo parent = node.getParent();
+            return parent == null ? node : getRoot(parent);
+        }
     }
 
     private static class Alert {
