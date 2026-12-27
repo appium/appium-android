@@ -100,6 +100,32 @@ describe('general commands', function () {
 
   describe('shell', function () {
     describe('getApiLevel', function () {
+      it('reuses the API level until a different device is selected', async function () {
+        const device = new ADB({udid: 'first'});
+        const sdk = sandbox.stub(device, 'getDeviceProperty').withArgs('ro.build.version.sdk');
+        sdk.onFirstCall().resolves('26');
+        sdk.onSecondCall().resolves('27');
+
+        assert.strictEqual(await device.getApiLevel(), 26);
+        device.setDeviceId('first');
+        assert.strictEqual(await device.getApiLevel(), 26);
+        device.setDeviceId('second');
+        assert.strictEqual(await device.getApiLevel(), 27);
+        sinon.assert.calledTwice(sdk);
+      });
+
+      it('does not cache a pending read for the next device', async function () {
+        const device = new ADB({udid: 'first'});
+        const sdk = sandbox.stub(device, 'getDeviceProperty');
+        sdk.onFirstCall().resolves('26');
+        sdk.onSecondCall().resolves('27');
+
+        const first = device.getApiLevel();
+        device.setDeviceId('second');
+        assert.strictEqual(await first, 26);
+        assert.strictEqual(await device.getApiLevel(), 27);
+      });
+
       it('should call shell with correct args', async function () {
         mocks.adb.expects('getDeviceProperty').once().withExactArgs('ro.build.version.sdk').returns(`${apiLevel}`);
         assert.strictEqual(await adb.getApiLevel(), apiLevel);

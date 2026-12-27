@@ -747,6 +747,9 @@ export function setEmulatorPort(this: ADB, emPort: number): void {
  */
 export function setDeviceId(this: ADB, deviceId: string): void {
   log.debug(`Setting device id to ${deviceId}`);
+  if (deviceId !== this.curDeviceId) {
+    this._apiLevel = undefined;
+  }
   this.curDeviceId = deviceId;
   const argsHasDevice = this.executable.defaultArgs.indexOf('-s');
   if (argsHasDevice !== -1) {
