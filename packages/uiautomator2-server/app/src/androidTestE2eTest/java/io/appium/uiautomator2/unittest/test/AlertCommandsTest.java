@@ -40,12 +40,14 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.dismissAlert;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.findElement;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getAlertText;
+import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.updateSetting;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
 import static io.appium.uiautomator2.utils.Device.getUiDevice;
 import static org.hamcrest.CoreMatchers.startsWith;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class AlertCommandsTest extends BaseTest {
@@ -109,6 +111,23 @@ public class AlertCommandsTest extends BaseTest {
         assertTrue(acceptAlert(null).isSuccessful());
         waitForElement(By.accessibilityId("Show secure dialog"));
         assertEquals(HttpResponseStatus.NOT_FOUND.code(), getAlertText().code());
+    }
+
+    @Test
+    public void verifyHandlingAnAlertIfUnimportantViewsAreIgnored() {
+        startActivity(".app.SecureDialogActivity");
+        click(waitForElement(By.accessibilityId("Show secure dialog")).getElementId());
+        waitForElement(By.id("android:id/button1"));
+
+        updateSetting("ignoreUnimportantViews", true);
+        try {
+            assertEquals("I am a secure dialog!", getAlertText().getValue(String.class));
+            assertFalse(findElement(By.id("android:id/parentPanel")).isSuccessful());
+            assertTrue(acceptAlert(null).isSuccessful());
+        } finally {
+            updateSetting("ignoreUnimportantViews", false);
+        }
+        waitForElement(By.accessibilityId("Show secure dialog"));
     }
 
     @Test
