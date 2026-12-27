@@ -749,6 +749,12 @@ export function setDeviceId(this: ADB, deviceId: string): void {
   log.debug(`Setting device id to ${deviceId}`);
   if (deviceId !== this.curDeviceId) {
     this._apiLevel = undefined;
+    this._isLockManagementSupported = undefined;
+    this._doesPsSupportAOption = undefined;
+    this._isPgrepAvailable = undefined;
+    this._canPgrepUseFullCmdLineSearch = undefined;
+    this._isPidofAvailable = undefined;
+    this._areExtendedLsOptionsSupported = undefined;
   }
   this.curDeviceId = deviceId;
   const argsHasDevice = this.executable.defaultArgs.indexOf('-s');
