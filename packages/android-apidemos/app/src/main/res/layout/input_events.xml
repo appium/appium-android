@@ -2,23 +2,26 @@
     android:orientation="vertical" android:padding="8dp"
     android:layout_width="match_parent" android:layout_height="match_parent">
 
-    <io.appium.android.apis.view.InputEventView
-        android:id="@+id/input_area" android:orientation="vertical"
+    <ScrollView android:id="@+id/input_controls" android:fillViewport="true"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="3">
+        <io.appium.android.apis.view.InputEventView
+            android:id="@+id/input_area" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-            <CheckBox android:id="@+id/input_check" android:text="@string/input_check"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" />
-            <Button android:id="@+id/input_hold" android:text="@string/input_hold"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" />
-        </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <CheckBox android:id="@+id/input_check" android:text="@string/input_check"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" />
+                <Button android:id="@+id/input_hold" android:text="@string/input_hold"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" />
+            </LinearLayout>
 
-        <Button android:id="@+id/input_pad" android:text="@string/input_pad"
-            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+            <Button android:id="@+id/input_pad" android:text="@string/input_pad"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1" />
 
-        <ViewStub android:id="@+id/input_timing" android:layout="@layout/gesture_timing"
-            android:layout_width="match_parent" android:layout_height="wrap_content" />
-    </io.appium.android.apis.view.InputEventView>
+            <ViewStub android:id="@+id/input_timing" android:layout="@layout/gesture_timing"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </io.appium.android.apis.view.InputEventView>
+    </ScrollView>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
         <Button android:id="@+id/input_read" android:text="@string/input_read"

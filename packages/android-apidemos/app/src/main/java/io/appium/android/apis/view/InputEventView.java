@@ -27,10 +27,13 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayDeque;
+import java.util.Iterator;
 
 /** Record the unsplit stream before child views handle it. Read and Reset are outside this view. */
 public class InputEventView extends LinearLayout {
     private static final int LIMIT = 128;
+    // Leave room for the counters and JSON envelope below the accessibility text limit.
+    private static final int HISTORY_CHARS = 98_000;
     private final ArrayDeque<MotionEvent> events = new ArrayDeque<>();
     private GestureDetector detector;
     private int count;
@@ -121,15 +124,22 @@ public class InputEventView extends LinearLayout {
     }
 
     JSONObject snapshot() throws JSONException {
-        JSONArray history = new JSONArray();
-        for (MotionEvent event : events) {
-            history.put(describe(event));
+        ArrayDeque<JSONObject> history = new ArrayDeque<>();
+        int remaining = HISTORY_CHARS;
+        Iterator<MotionEvent> it = events.descendingIterator();
+        while (it.hasNext()) {
+            JSONObject event = describe(it.next());
+            remaining -= event.toString().length() + 1;
+            if (remaining < 0) {
+                break;
+            }
+            history.addFirst(event);
         }
         return new JSONObject()
                 .put("eventCount", count)
                 .put("activePointers", active)
                 .put("doubleTaps", doubles)
                 .put("lastDurationMs", duration)
-                .put("events", history);
+                .put("events", new JSONArray(history));
     }
 }

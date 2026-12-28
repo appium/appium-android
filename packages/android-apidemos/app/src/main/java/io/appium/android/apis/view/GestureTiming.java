@@ -25,6 +25,7 @@ import android.widget.TextView;
 
 import io.appium.android.apis.R;
 
+/** Adds moving, scrollable and deliberately slow controls to the touch recorder. */
 public class GestureTiming extends InputEvents {
     private int delayIndex;
     private TextView pad;
@@ -77,12 +78,21 @@ public class GestureTiming extends InputEvents {
     @Override
     protected void resetTargets() {
         findViewById(R.id.input_target).setTranslationX(0);
+        findViewById(R.id.input_viewport).scrollTo(0, 0);
         ((CheckBox) findViewById(R.id.input_scroll)).setChecked(false);
     }
 
     @Override
-    protected void onDestroy() {
+    protected void onStart() {
+        super.onStart();
+        if (((CheckBox) findViewById(R.id.input_busy)).isChecked()) {
+            clock.run();
+        }
+    }
+
+    @Override
+    protected void onStop() {
         pad.removeCallbacks(clock);
-        super.onDestroy();
+        super.onStop();
     }
 }

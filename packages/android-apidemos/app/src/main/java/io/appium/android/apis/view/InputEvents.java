@@ -27,6 +27,7 @@ import org.json.JSONObject;
 
 import io.appium.android.apis.R;
 
+/** Records touch events and publishes a JSON snapshot on Read and Reset. */
 public class InputEvents extends Activity {
     private InputEventView area;
     private int revision;
@@ -39,6 +40,11 @@ public class InputEvents extends Activity {
         super.onCreate(state);
         setContentView(R.layout.input_events);
         area = findViewById(R.id.input_area);
+        // A recreated recorder starts empty. Do not restore stale widget state.
+        area.setSaveFromParentEnabled(false);
+        if (state != null) {
+            revision = state.getInt("revision");
+        }
         findViewById(R.id.input_check).setOnClickListener(this::recordClick);
         findViewById(R.id.input_pad).setOnClickListener(this::recordClick);
         findViewById(R.id.input_hold).setOnClickListener(this::recordClick);
@@ -51,14 +57,23 @@ public class InputEvents extends Activity {
             area.reset();
             clicks = longClicks = lastClicked = 0;
             ((CheckBox) findViewById(R.id.input_check)).setChecked(false);
+            findViewById(R.id.input_controls).scrollTo(0, 0);
             resetTargets();
             read();
         });
         read();
     }
 
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("revision", revision);
+    }
+
+    /** Restore additional controls after Reset clears the recording and before it publishes. */
     protected void resetTargets() { }
 
+    /** Call from a recorded control's click listener to count its callback. */
     protected void recordClick(View view) {
         clicks++;
         lastClicked = view.getId();

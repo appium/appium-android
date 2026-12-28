@@ -6,14 +6,16 @@
         <CheckBox android:id="@+id/input_busy" android:text="@string/input_busy"
             android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
     </LinearLayout>
-        <Button android:id="@+id/input_load" android:layout_gravity="center"
-            android:layout_width="wrap_content" android:layout_height="wrap_content" />
-    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+    <Button android:id="@+id/input_load" android:layout_gravity="center"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <FrameLayout android:layoutDirection="ltr"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
         <Button android:id="@+id/input_target" android:text="@string/input_target"
             android:layout_width="120dp" android:layout_height="wrap_content" />
     </FrameLayout>
-    <ScrollView android:layout_width="match_parent" android:layout_height="52dp">
+    <ScrollView android:id="@+id/input_viewport" android:nestedScrollingEnabled="true"
+        android:layout_width="match_parent" android:layout_height="52dp">
         <CheckBox android:id="@+id/input_scroll" android:text="@string/input_scroll"
-            android:layout_width="match_parent" android:layout_height="88dp" />
+            android:minHeight="88dp" android:layout_width="match_parent" android:layout_height="wrap_content" />
     </ScrollView>
 </LinearLayout>
