@@ -92,6 +92,29 @@ public class TouchState {
         cancelQuietly();
     }
 
+    /** Cancel held pointers and forget their positions. Serialized with perform and release. */
+    public synchronized void cancelQuietly() {
+        positions.clear();
+        cancelGesture();
+    }
+
+    /** Lift contacts in reverse order and clear positions even if Android rejects a release. */
+    public synchronized boolean release() {
+        try {
+            if (isInterrupted()) {
+                return true;
+            }
+            while (!pressed.isEmpty()) {
+                if (!lift(pressed.size() - 1, 0)) {
+                    return windowDisappeared();
+                }
+            }
+            return true;
+        } finally {
+            cancelQuietly();
+        }
+    }
+
     boolean isClosed() {
         return closed;
     }
@@ -144,12 +167,6 @@ public class TouchState {
         }
     }
 
-    /** Cancel held pointers and forget their positions. Serialized with perform and release. */
-    public synchronized void cancelQuietly() {
-        positions.clear();
-        cancelGesture();
-    }
-
     void cancelGesture() {
         gesture = null;
         try {
@@ -160,23 +177,6 @@ public class TouchState {
             Logger.warn("Could not cancel W3C touches: " + e.getMessage());
         } finally {
             pressed.clear();
-        }
-    }
-
-    /** Lift contacts in reverse order and clear positions even if Android rejects a release. */
-    public synchronized boolean release() {
-        try {
-            if (isInterrupted()) {
-                return true;
-            }
-            while (!pressed.isEmpty()) {
-                if (!lift(pressed.size() - 1, 0)) {
-                    return windowDisappeared();
-                }
-            }
-            return true;
-        } finally {
-            cancelQuietly();
         }
     }
 
