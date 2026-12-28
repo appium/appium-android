@@ -853,6 +853,63 @@ package:com.android.chrome`;
     });
   });
 
+  describe('resolveLaunchableActivity', function () {
+    const pkg = 'com.google.android.googlequicksearchbox';
+    const resolveCmd = `cmd package resolve-activity --brief ${pkg}`;
+    const queryCmd = 'cmd package query-activities --brief --components -a android.intent.action.MAIN';
+    const launcherQueryCmd = `${queryCmd} -c android.intent.category.LAUNCHER ${pkg}`;
+    const infoQueryCmd = `${queryCmd} -c android.intent.category.LAUNCHER -c android.intent.category.INFO ${pkg}`;
+    const dumpsysCmd = `dumpsys package ${pkg}`;
+    const severalActivities = 'priority=0 isDefault=false\nandroid/com.android.internal.app.ResolverActivity\n';
+    const noActivities = 'No activities found\n';
+
+    function stubShell(outputs: Record<string, string>): void {
+      sandbox.stub(adb, 'shell').callsFake(async (cmd: string | string[], opts?: any) => {
+        const stdout = outputs[(cmd as string[]).join(' ')];
+        assert.ok(stdout, `Unexpected command: ${cmd}`);
+        return opts?.outputFormat === adb.EXEC_OUTPUT_FORMAT.FULL ? {stdout, stderr: ''} : (stdout as any);
+      });
+    }
+
+    it('should return the only launcher activity', async function () {
+      stubShell({[resolveCmd]: `priority=0 isDefault=false\n${pkg}/.SearchActivity\n`});
+      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.SearchActivity`);
+    });
+
+    it('should prefer the launcher activity having the INFO category', async function () {
+      stubShell({
+        [resolveCmd]: severalActivities,
+        [infoQueryCmd]: `${pkg}/.SearchActivity\n`,
+        [launcherQueryCmd]: `${pkg}/.VoiceSearchActivity\n${pkg}/.SearchActivity\n`,
+      });
+      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.SearchActivity`);
+    });
+
+    it('should return the first launcher activity if none has the INFO category', async function () {
+      stubShell({
+        [resolveCmd]: severalActivities,
+        [infoQueryCmd]: noActivities,
+        [launcherQueryCmd]: `${pkg}/.VoiceSearchActivity\n${pkg}/.SearchActivity\n`,
+      });
+      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.VoiceSearchActivity`);
+    });
+
+    it('should use dumpsys if launcher activities cannot be listed', async function () {
+      stubShell({
+        [resolveCmd]: severalActivities,
+        [infoQueryCmd]: noActivities,
+        [launcherQueryCmd]: noActivities,
+        [dumpsysCmd]: `
+      android.intent.action.MAIN:
+        a1 ${pkg}/.SearchActivity filter b1
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.LAUNCHER"
+`,
+      });
+      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.SearchActivity`);
+    });
+  });
+
   describe('parseLaunchableActivityNames', function () {
     it('test valid output parsing', function () {
       const dumpsysOutput = `
