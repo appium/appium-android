@@ -373,6 +373,23 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void interruptedTouchStartsFreshEvenWhenTheSameWindowReturns() {
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.markInterrupted();
+        assertTrue(perform(finger("a", move(30), DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
+    }
+
+    @Test
+    public void releasingInterruptedTouchCannotClick() {
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.markInterrupted();
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+    }
+
+    @Test
     public void aDialogHidingTheOriginalWindowDoesNotCancelAnOngoingTouch() {
         AccessibilityWindowInfo activity = mock(AccessibilityWindowInfo.class);
         when(activity.isActive()).thenReturn(true);

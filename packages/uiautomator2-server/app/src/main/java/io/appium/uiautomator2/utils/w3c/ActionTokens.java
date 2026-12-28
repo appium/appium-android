@@ -31,7 +31,7 @@ import java.util.Set;
 public class ActionTokens {
     final Set<Long> pauseStarts = new HashSet<>();
     boolean hasElementMoves;
-    boolean restartsHeldTouch;
+    boolean cancelPreviousGesture;
     final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
     final List<String> pointerSources = new ArrayList<>();
     private final LongSparseArray<List<InputEventParams>> tokenizedActions = new LongSparseArray<>();

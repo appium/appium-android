@@ -628,9 +628,6 @@ public class ActionsTokenizer {
                         );
                     }
 
-                    if (continuingTouch && recentUpDelta < 0) {
-                        tokenizedActions.restartsHeldTouch = true;
-                    }
                     chainEntryPointDelta = timeDelta;
                     recentButton = button;
                     recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_DOWN,
