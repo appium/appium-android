@@ -104,7 +104,9 @@ public class TouchState {
 
     void finish(ActionTokens tokens) {
         positions.putAll(tokens.positions);
-        if (!pressed.isEmpty() && windowId == null) {
+        if (!hasPressedPointers()) {
+            windowId = null;
+        } else if (windowId == null) {
             try {
                 windowId = AXWindowHelpers.getWindows().stream().filter(AccessibilityWindowInfo::isActive)
                         .map(AccessibilityWindowInfo::getId).findFirst().orElse(null);

@@ -435,6 +435,25 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void mouseClickAfterWindowReplacementAcceptsSameAndDifferentSources() {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        when(window.isActive()).thenReturn(true);
+        when(window.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Arrays.asList(window));
+
+        for (String id : Arrays.asList("m", "other")) {
+            events.clear();
+            when(window.getId()).thenReturn(7);
+            assertTrue(perform(mouse(move(10), DOWN)));
+            when(window.getId()).thenReturn(8);
+            assertTrue(perform(mouseSource(id, move(30), DOWN, UP)));
+            assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                    "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
+        }
+    }
+
+    @Test
     public void competingMouseCannotCancelAnExistingDrag() {
         assertTrue(perform(mouse(move(10), DOWN)));
         assertTrue(perform(mouseSource("other", move(10), move(20, 60), UP)));
