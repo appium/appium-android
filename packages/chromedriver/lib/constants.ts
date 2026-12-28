@@ -4,6 +4,8 @@ export const GOOGLEAPIS_CDN =
   process.env.CHROMEDRIVER_CDNURL ||
   'https://chromedriver.storage.googleapis.com';
 export const USER_AGENT = 'appium';
+/** Chromedrivers newer than this support the Chrome with the same major version */
+export const NEW_CD_VERSION_FORMAT_MAJOR_VERSION = 73;
 export const CHROMELABS_URL =
   process.env.npm_config_chromelabs_url || process.env.CHROMELABS_URL || 'https://googlechromelabs.github.io';
 export const OS = {

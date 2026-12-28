@@ -241,9 +241,22 @@ describe('binary commands', function () {
         };
         const ctx = makeSelectionContext('122.0.6261.64', {storageClient, getChromedrivers});
         assert.strictEqual(await getCompatibleChromedriver.call(ctx), '/d/cd122');
+        sinon.assert.calledOnceWithExactly(storageClient.retrieveMapping, false);
         sinon.assert.calledOnceWithExactly(storageClient.syncDrivers, {minBrowserVersion: 122});
         sinon.assert.calledWithMatch(ctx.updateDriversMapping, {'122.0.6261.94': '122'});
         sinon.assert.neverCalledWithMatch(ctx.updateDriversMapping, {'123.0.6312.58': '123'});
+      });
+
+      it('should only load release notes for Chrome versions that need them', async function () {
+        for (const [chromeVersion, areNotesNeeded] of [
+          ['73.0.3683.75', true],
+          ['74.0.3729.112', false],
+        ] as const) {
+          const storageClient = {retrieveMapping: sinon.stub().resolves({}), syncDrivers: sinon.stub().resolves([])};
+          const ctx = makeSelectionContext(chromeVersion, {storageClient, getChromedrivers: sinon.stub().resolves([])});
+          await assert.rejects(getCompatibleChromedriver.call(ctx), /No Chromedriver found/);
+          sinon.assert.calledOnceWithExactly(storageClient.retrieveMapping, areNotesNeeded);
+        }
       });
 
       it('should sync only once', async function () {

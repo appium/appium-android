@@ -17,7 +17,6 @@
 package io.appium.uiautomator2.utils.w3c;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -76,19 +75,19 @@ public class ActionsPreprocessor {
 
     // Stateless mouse and stylus paths drop a cancel and the preceding action.
     private static List<W3CGestureModel> preprocessNonTouch(List<W3CGestureModel> gestures) {
-        List<W3CGestureModel> result = new ArrayList<>();
+        // Preserve the tick slots of suppressed actions so parallel sources stay aligned.
+        List<W3CGestureModel> result = new ArrayList<>(gestures);
         boolean skipPrevious = false;
         for (int i = gestures.size() - 1; i >= 0; i--) {
-            W3CGestureModel gesture = gestures.get(i);
-            if (ACTION_ITEM_TYPE_POINTER_CANCEL.equals(gesture.type)) {
-                skipPrevious = true;
-            } else if (skipPrevious) {
-                skipPrevious = false;
-            } else {
-                result.add(gesture);
+            boolean cancel = ACTION_ITEM_TYPE_POINTER_CANCEL.equals(gestures.get(i).type);
+            if (cancel || skipPrevious) {
+                W3CGestureModel pause = new W3CGestureModel();
+                pause.type = ActionsConstants.ACTION_ITEM_TYPE_PAUSE;
+                pause.duration = 0L;
+                result.set(i, pause);
             }
+            skipPrevious = cancel;
         }
-        Collections.reverse(result);
         return result;
     }
 

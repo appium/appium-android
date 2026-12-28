@@ -28,8 +28,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.appium.uiautomator2.model.api.actions.W3CGestureModel;
-import io.appium.uiautomator2.model.api.actions.W3CItemModel;
 import io.appium.uiautomator2.utils.AXWindowHelpers;
 import io.appium.uiautomator2.utils.Logger;
 
@@ -58,71 +56,64 @@ public class TouchState {
     private long downTime;
 
     private final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
-    private Integer windowId;
-    private volatile boolean interrupted;
+    private volatile Gesture gesture;
+    private volatile boolean closed;
 
-    // Never inject events on the broadcast receiver's thread.
-    public void markInterrupted() {
-        interrupted = true;
+    private static final class Gesture {
+        final Integer windowId;
+        final long startedAt = SystemClock.uptimeMillis();
+        volatile boolean interrupted;
+
+        Gesture(Integer windowId) {
+            this.windowId = windowId;
+        }
     }
 
-    public synchronized boolean perform(List<W3CItemModel> actions) {
-        List<W3CItemModel> items = new ActionsPreprocessor().preprocess(actions);
-        if (!hasPressedPointers()) {
-            interrupted = false;
+    /** Signal screen-off without waiting for the dispatch monitor or injecting on the receiver thread. */
+    public void markInterrupted() {
+        Gesture current = gesture;
+        if (current != null) {
+            current.interrupted = true;
         }
-        boolean lost = interrupted || (hasPressedPointers() && startsPress(items) && windowDisappeared());
-        // Validate before cancelling. An interruption releases buttons, but does not move the pointers.
-        TouchState initial = this;
-        if (lost) {
-            initial = new TouchState();
-            initial.positions.putAll(positions);
+    }
+
+    /** Only a confirmed Activity change after DOWN can interrupt the current gesture. */
+    public void onActivityChanged(int newWindowId, long eventTime) {
+        Gesture current = gesture;
+        if (current != null && current.windowId != null && newWindowId >= 0
+                && current.windowId != newWindowId && eventTime > current.startedAt) {
+            current.interrupted = true;
         }
-        ActionTokens tokens = new ActionsTokenizer(initial).tokenize(items);
-        tokens.cancelPreviousGesture = lost;
-        tokens.endsPreviousGesture = !lost && hasPressedPointers() && onlyEndsGesture(items);
-        return new ActionsExecutor(tokens, this).execute();
+    }
+
+    /** Stop dispatch at the next tick before waiting for the monitor to clean up. */
+    public void close() {
+        closed = true;
+        cancelQuietly();
+    }
+
+    boolean isClosed() {
+        return closed;
+    }
+
+    boolean isInterrupted() {
+        Gesture current = gesture;
+        return current != null && current.interrupted;
+    }
+
+    TouchState positionsOnly() {
+        TouchState initial = new TouchState();
+        initial.positions.putAll(positions);
+        return initial;
     }
 
     boolean hasPressedPointers() {
         return !pressed.isEmpty();
     }
 
-    private static boolean startsPress(List<W3CItemModel> items) {
-        return items.stream().flatMap(item -> item.actions.stream())
-                .anyMatch(action -> ActionsConstants.ACTION_ITEM_TYPE_POINTER_DOWN.equals(action.type));
-    }
-
-    // A rejected drag or a mixed request must still fail. Only a final UP or CANCEL
-    // (possibly preceded by moves) can be redundant after Android drops a gesture.
-    private static boolean onlyEndsGesture(List<W3CItemModel> items) {
-        for (W3CItemModel item : items) {
-            boolean ended = false;
-            for (W3CGestureModel action : item.actions) {
-                switch (action.type) {
-                    case ActionsConstants.ACTION_ITEM_TYPE_PAUSE:
-                        continue;
-                    case ActionsConstants.ACTION_ITEM_TYPE_POINTER_MOVE:
-                        if (ended) {
-                            return false;
-                        }
-                        break;
-                    case ActionsConstants.ACTION_ITEM_TYPE_POINTER_UP:
-                    case ActionsConstants.ACTION_ITEM_TYPE_POINTER_CANCEL:
-                        ended = true;
-                        break;
-                    default:
-                        return false;
-                }
-            }
-            if (!ended && !ActionsConstants.ACTION_TYPE_NONE.equals(item.type)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     boolean windowDisappeared() {
+        Gesture current = gesture;
+        Integer windowId = current == null ? null : current.windowId;
         if (windowId == null) {
             return false;
         }
@@ -135,25 +126,32 @@ public class TouchState {
         }
     }
 
+    void beginGesture() {
+        Integer windowId = null;
+        try {
+            windowId = AXWindowHelpers.getWindows().stream().filter(AccessibilityWindowInfo::isActive)
+                    .map(AccessibilityWindowInfo::getId).findFirst().orElse(null);
+        } catch (RuntimeException e) {
+            Logger.debug("Could not identify touch window: " + e.getMessage());
+        }
+        gesture = new Gesture(windowId);
+    }
+
     void finish(ActionTokens tokens) {
         positions.putAll(tokens.positions);
-        if (!pressed.isEmpty() && windowId == null) {
-            try {
-                windowId = AXWindowHelpers.getWindows().stream().filter(AccessibilityWindowInfo::isActive)
-                        .map(AccessibilityWindowInfo::getId).findFirst().orElse(null);
-            } catch (RuntimeException e) {
-                Logger.debug("Could not identify touch window: " + e.getMessage());
-            }
+        if (!hasPressedPointers()) {
+            gesture = null;
         }
     }
 
+    /** Cancel held pointers and forget their positions. Serialized with perform and release. */
     public synchronized void cancelQuietly() {
         positions.clear();
         cancelGesture();
     }
 
     void cancelGesture() {
-        interrupted = false;
+        gesture = null;
         try {
             if (!pressed.isEmpty() && !inject(MotionEvent.ACTION_CANCEL, pressed, 0, false)) {
                 Logger.warn("Could not cancel W3C touches");
@@ -162,13 +160,13 @@ public class TouchState {
             Logger.warn("Could not cancel W3C touches: " + e.getMessage());
         } finally {
             pressed.clear();
-            windowId = null;
         }
     }
 
+    /** Lift contacts in reverse order and clear positions even if Android rejects a release. */
     public synchronized boolean release() {
         try {
-            if (interrupted) {
+            if (isInterrupted()) {
                 return true;
             }
             while (!pressed.isEmpty()) {
@@ -190,23 +188,6 @@ public class TouchState {
 
     boolean isPressed(String source) {
         return indexOf(source) >= 0;
-    }
-
-    private int indexOf(String source) {
-        for (int i = 0; i < pressed.size(); i++) {
-            if (pressed.get(i).source.equals(source)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private int nextId() {
-        int usedIds = 0;
-        for (Finger finger : pressed) {
-            usedIds |= 1 << finger.properties.id;
-        }
-        return Integer.numberOfTrailingZeros(~usedIds);
     }
 
     boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState) {
@@ -257,6 +238,23 @@ public class TouchState {
         return moved == null || move(moved, metaState);
     }
 
+    private int indexOf(String source) {
+        for (int i = 0; i < pressed.size(); i++) {
+            if (pressed.get(i).source.equals(source)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int nextId() {
+        int usedIds = 0;
+        for (Finger finger : pressed) {
+            usedIds |= 1 << finger.properties.id;
+        }
+        return Integer.numberOfTrailingZeros(~usedIds);
+    }
+
     private boolean move(List<Finger> moved, int metaState) {
         if (!inject(MotionEvent.ACTION_MOVE, moved, metaState)) {
             return false;
@@ -269,11 +267,16 @@ public class TouchState {
         List<Finger> next = new ArrayList<>(pressed);
         next.add(new Finger(source, nextId(), event.button, event.coordinates));
         if (pressed.isEmpty()) {
-            windowId = null;
+            beginGesture();
             downTime = SystemClock.uptimeMillis();
         }
         int action = pressed.isEmpty() ? MotionEvent.ACTION_DOWN
                 : MotionEvent.ACTION_POINTER_DOWN | (pressed.size() << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
+        // A failed synchronous injection can time out after delivery. Keep the first
+        // contact available for best-effort CANCEL even if DOWN fails.
+        if (pressed.isEmpty()) {
+            pressed = next;
+        }
         if (!inject(action, next, metaState)) {
             return false;
         }
@@ -303,7 +306,7 @@ public class TouchState {
             coords[i] = fingers.get(i).coords;
         }
         long now = SystemClock.uptimeMillis();
-        return ActionsExecutor.injectMotionEvent(MotionEvent.obtain(downTime, now, action,
+        return MotionEventInjector.inject(MotionEvent.obtain(downTime, now, action,
                 fingers.size(), props, coords, metaState, 0, 1, 1, 0, 0,
                 InputDevice.SOURCE_TOUCHSCREEN, 0), now, sync);
     }
