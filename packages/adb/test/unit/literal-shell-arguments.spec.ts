@@ -141,5 +141,26 @@ describe('literal shell arguments', {skip: process.platform === 'win32'}, () => 
       await adb.resolveLaunchableActivity(value);
       assert.deepEqual(await parse(shell.firstCall.args[0]), ['cmd', 'package', 'resolve-activity', '--brief', value]);
     });
+
+    it(`launcher activities lookup preserves package data: ${JSON.stringify(value)}`, async () => {
+      sandbox.stub(adb, 'getApiLevel').resolves(30);
+      const shell = sandbox.stub(adb, 'adbExec').resolves('com.example/.Main');
+      shell.onFirstCall().resolves({stdout: 'android/com.android.internal.app.ResolverActivity', stderr: ''} as any);
+      await adb.resolveLaunchableActivity(value);
+      assert.deepEqual(await parse(shell.secondCall.args[0]), [
+        'cmd',
+        'package',
+        'query-activities',
+        '--brief',
+        '--components',
+        '-a',
+        'android.intent.action.MAIN',
+        '-c',
+        'android.intent.category.LAUNCHER',
+        '-c',
+        'android.intent.category.INFO',
+        value,
+      ]);
+    });
   }
 });
