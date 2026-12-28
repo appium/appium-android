@@ -521,8 +521,8 @@ public class ActionsExecutor {
 
     public boolean execute() {
         verifyViewportWheelTargets();
-        if (actionTokens.restartsHeldTouch) {
-            touches.checkWindow();
+        if (actionTokens.cancelPreviousGesture) {
+            touches.cancelQuietly();
         }
         boolean success = false;
         try {
