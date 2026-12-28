@@ -858,7 +858,7 @@ package:com.android.chrome`;
     const resolveCmd = `cmd package resolve-activity --brief ${pkg}`;
     const queryCmd = 'cmd package query-activities --brief --components -a android.intent.action.MAIN';
     const launcherQueryCmd = `${queryCmd} -c android.intent.category.LAUNCHER ${pkg}`;
-    const infoQueryCmd = `${queryCmd} -c android.intent.category.LAUNCHER -c android.intent.category.INFO ${pkg}`;
+    const infoQueryCmd = `${queryCmd} -c android.intent.category.INFO ${pkg}`;
     const dumpsysCmd = `dumpsys package ${pkg}`;
     const severalActivities = 'priority=0 isDefault=false\nandroid/com.android.internal.app.ResolverActivity\n';
     const noActivities = 'No activities found\n';
@@ -876,13 +876,22 @@ package:com.android.chrome`;
       assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.SearchActivity`);
     });
 
-    it('should prefer the launcher activity having the INFO category', async function () {
+    it('should prefer a launcher with a separate INFO filter and skip INFO-only activities', async function () {
       stubShell({
         [resolveCmd]: severalActivities,
-        [infoQueryCmd]: `${pkg}/.SearchActivity\n`,
+        [infoQueryCmd]: `${pkg}/.AboutActivity\n${pkg}/.SearchActivity\n`,
         [launcherQueryCmd]: `${pkg}/.VoiceSearchActivity\n${pkg}/.SearchActivity\n`,
       });
       assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.SearchActivity`);
+    });
+
+    it('should preserve launcher order when multiple launchers match INFO', async function () {
+      stubShell({
+        [resolveCmd]: severalActivities,
+        [launcherQueryCmd]: `${pkg}/.VoiceSearchActivity\n${pkg}/.SearchActivity\n`,
+        [infoQueryCmd]: `${pkg}/.SearchActivity\n${pkg}/.VoiceSearchActivity\n`,
+      });
+      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.VoiceSearchActivity`);
     });
 
     it('should return the first launcher activity if none has the INFO category', async function () {
@@ -894,10 +903,18 @@ package:com.android.chrome`;
       assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.VoiceSearchActivity`);
     });
 
+    it('should fall back to the first launcher when INFO matches only a non-launcher', async function () {
+      stubShell({
+        [resolveCmd]: severalActivities,
+        [infoQueryCmd]: `${pkg}/.AboutActivity\n`,
+        [launcherQueryCmd]: `${pkg}/.VoiceSearchActivity\n${pkg}/.SearchActivity\n`,
+      });
+      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.VoiceSearchActivity`);
+    });
+
     it('should use dumpsys if launcher activities cannot be listed', async function () {
       stubShell({
         [resolveCmd]: severalActivities,
-        [infoQueryCmd]: noActivities,
         [launcherQueryCmd]: noActivities,
         [dumpsysCmd]: `
       android.intent.action.MAIN:
