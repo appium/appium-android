@@ -43,7 +43,7 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.findElement;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getAlertText;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getSettings;
-import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.updateSetting;
+import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.source;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.updateSettings;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
@@ -123,17 +123,24 @@ public class AlertCommandsTest extends BaseTest {
         click(waitForElement(By.accessibilityId("Show secure dialog")).getElementId());
         waitForElement(By.id("android:id/button1"));
 
+        JsonObject settings = new JsonObject();
+        settings.addProperty("ignoreUnimportantViews", true);
+        settings.addProperty("enableMultiWindows", true);
+        settings.addProperty("waitForIdleTimeout", 0);
+        settings.addProperty("deferAccessibilityCacheReset", true);
         JsonObject defaultSettings = getSettings().getValue(JsonObject.class);
-        updateSetting("ignoreUnimportantViews", true);
-        updateSetting("enableMultiWindows", true);
-        updateSetting("waitForIdleTimeout", 0);
-        updateSetting("deferAccessibilityCacheReset", true);
+        defaultSettings.keySet().retainAll(settings.keySet());
+        updateSettings(settings);
         try {
-            // With these settings the second search does not reset the accessibility cache
+            // With these settings the second page source does not reset the accessibility cache
             for (int i = 0; i < 2; i++) {
                 assertEquals("I am a secure dialog!", getAlertText().getValue(String.class));
-                assertFalse(findElement(By.id("android:id/parentPanel")).isSuccessful());
+                String source = source().getValue(String.class);
+                assertTrue(source.contains("I am a secure dialog!"));
+                assertFalse(source.contains("android:id/parentPanel"));
             }
+            assertEquals(HttpResponseStatus.NOT_FOUND.code(),
+                    findElement(By.id("android:id/parentPanel")).code());
             assertTrue(acceptAlert(null).isSuccessful());
         } finally {
             updateSettings(defaultSettings);
