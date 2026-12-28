@@ -1,0 +1,18 @@
+# Inspect input events
+
+Open **Views → Input Events → Touch Event Recorder** (`.view.InputEvents`) or
+**Gesture Timing** (`.view.GestureTiming`). Tap, drag, or press multiple fingers
+inside the input area, then press **Read**. The `event_history` text contains a JSON
+snapshot. Wait for its `revision` to increase after pressing **Read** or **Reset**
+before inspecting the results or starting the next gesture. These two controls are
+outside the recorded area. The recorder retains
+the last 128 dispatched touch events, before child views split them. It excludes
+historical samples and hover events. Coordinates are in screen pixels and times are
+Android uptime in milliseconds. Pointer IDs are Android IDs, not WebDriver source names.
+
+Use `clicks`, `longClicks`, `lastClicked` and `doubleTaps` to compare widget callbacks
+with the event stream. Double taps are detected independently by GestureDetector.
+**Reset** clears the recording and target state. On Gesture Timing it preserves the
+live clock and the selected Check handler delay (0, 120 or 350 ms). The delay simulates
+a slow UI callback only on the top checkbox. Use **Move target** to test whether
+an element origin is resolved after an earlier action changes its position.
