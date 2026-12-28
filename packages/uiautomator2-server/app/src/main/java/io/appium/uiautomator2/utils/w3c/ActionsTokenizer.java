@@ -574,7 +574,7 @@ public class ActionsTokenizer {
         boolean isHovering = false;
         int recentButton = heldMouse == null ? 0 : heldMouse.button;
         final List<W3CGestureModel> gestures = item.actions;
-        MotionEvent.PointerCoords position = touch ? touches.coordinates(actionId) : null;
+        MotionEvent.PointerCoords position = tracksPress ? touches.coordinates(actionId) : null;
         if (heldMouse != null) {
             position = heldMouse.coordinates;
         }
@@ -655,7 +655,7 @@ public class ActionsTokenizer {
                     final MotionEvent.PointerCoords previous = position;
                     final MotionEvent.PointerCoords endCoordinates = prepareMoveTarget(actionId, gesture, previous);
                     position = endCoordinates;
-                    if (touch) {
+                    if (tracksPress && !otherMouseHeld) {
                         tokenizedActions.positions.put(actionId, position);
                     }
                     // Android has one mouse stream. Hovering must not cancel another source's drag.

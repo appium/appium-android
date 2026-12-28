@@ -503,6 +503,37 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void interruptedMouseCanClickAtItsLastPositionOrMoveRelativeToIt() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        touches.markInterrupted();
+        assertTrue(perform(mouse(DOWN, UP)));
+        assertTrue(perform(mouse(move(20), DOWN)));
+        touches.markInterrupted();
+        assertTrue(perform(mouse(
+                "{\"type\":\"pointerMove\",\"duration\":0,\"origin\":\"pointer\",\"x\":5,\"y\":0}", DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_DOWN 0@20", "ACTION_CANCEL 0@20",
+                "ACTION_DOWN 0@25", "ACTION_UP 0@25"), events);
+    }
+
+    @Test
+    public void mouseReleaseOnlyIgnoresRejectionAfterWindowLoss() {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        when(window.isActive()).thenReturn(true);
+        when(window.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Arrays.asList(window));
+        rejectedAction = MotionEvent.ACTION_UP;
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertFalse(touches.release());
+        assertTrue(perform(mouse(move(10), DOWN)));
+        when(window.getId()).thenReturn(8);
+        assertTrue(touches.release());
+        assertFalse(touches.hasPressedPointers());
+        assertThrows(ActionsParseException.class, () -> perform(mouse(DOWN)));
+    }
+
+    @Test
     public void competingMouseCannotCancelAnExistingDrag() {
         assertTrue(perform(mouse(move(10), DOWN)));
         assertTrue(perform(mouseSource("other", move(10), move(20, 60), UP)));

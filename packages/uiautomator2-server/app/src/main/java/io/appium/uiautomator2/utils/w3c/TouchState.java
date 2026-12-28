@@ -184,7 +184,7 @@ public class TouchState {
                     return windowDisappeared();
                 }
             }
-            return mouse.release();
+            return mouse.release() || windowDisappeared();
         } finally {
             cancelQuietly();
         }
