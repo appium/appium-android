@@ -18,6 +18,7 @@ package io.appium.android.apis.view;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.TextView;
@@ -46,7 +47,15 @@ public class InputEvents extends Activity {
             revision = state.getInt("revision");
         }
         findViewById(R.id.input_check).setOnClickListener(this::recordClick);
-        findViewById(R.id.input_pad).setOnClickListener(this::recordClick);
+        View pad = findViewById(R.id.input_pad);
+        pad.setOnClickListener(this::recordClick);
+        pad.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                // Keep vertical drags on the pad even when the controls overflow.
+                view.getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return false;
+        });
         findViewById(R.id.input_hold).setOnClickListener(this::recordClick);
         findViewById(R.id.input_hold).setOnLongClickListener(view -> {
             longClicks++;

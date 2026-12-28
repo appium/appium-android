@@ -2,7 +2,7 @@
     android:orientation="vertical" android:padding="8dp"
     android:layout_width="match_parent" android:layout_height="match_parent">
 
-    <ScrollView android:id="@+id/input_controls" android:fillViewport="true"
+    <ScrollView android:id="@+id/input_controls" android:fillViewport="true" android:saveEnabled="false"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="3">
         <io.appium.android.apis.view.InputEventView
             android:id="@+id/input_area" android:orientation="vertical"

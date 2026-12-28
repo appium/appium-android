@@ -20,8 +20,14 @@ live clock and the selected Check handler delay (0, 120 or 350 ms). The delay si
 a slow UI callback only on the top checkbox. Use **Move target** to test whether
 an element origin is resolved after an earlier action changes its position.
 
-On small screens, scroll the controls to reach the lower targets. Drag the bottom
+Start vertical drags on the pad to record the full gesture. On small screens,
+swipe outside the pad to scroll the controls and reach the lower targets. Drag the bottom
 checkbox within its own viewport to distinguish scrolling from a click. Reset
 returns both scroll positions to the top. The clock pauses while the screen is
 stopped. Recreating the Activity (for example, by rotating the device) starts
 an empty recording with default controls and advances the saved revision.
+
+The live clock updates the pad every 100 ms to simulate a busy screen. These
+updates can keep accessibility from becoming idle, so UiAutomator2 commands
+may wait for the full `waitForIdleTimeout`. If this slows a test, turn off the
+clock or temporarily lower that setting and restore it after the test.
