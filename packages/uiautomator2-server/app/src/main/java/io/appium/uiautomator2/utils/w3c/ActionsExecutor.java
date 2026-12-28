@@ -18,7 +18,6 @@ package io.appium.uiautomator2.utils.w3c;
 
 import android.content.Context;
 import android.hardware.display.DisplayManager;
-import android.os.Build;
 import android.os.Bundle;
 import android.graphics.Point;
 import android.os.SystemClock;
@@ -46,7 +45,6 @@ import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.InvalidElementStateException;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
 import io.appium.uiautomator2.common.exceptions.StaleElementReferenceException;
-import io.appium.uiautomator2.common.exceptions.UiAutomator2Exception;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.model.settings.CurrentDisplayId;
 import io.appium.uiautomator2.model.settings.Settings;
@@ -56,8 +54,6 @@ import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentat
 import static io.appium.uiautomator2.core.AxNodeInfoHelper.recycleSafely;
 import static io.appium.uiautomator2.utils.AXWindowHelpers.getWindows;
 import static io.appium.uiautomator2.utils.ElementHelpers.setText;
-import static io.appium.uiautomator2.utils.ReflectionUtils.getMethod;
-import static io.appium.uiautomator2.utils.ReflectionUtils.invoke;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.EVENT_INJECTION_DELAY_MS;
 
 public class ActionsExecutor {
@@ -77,6 +73,9 @@ public class ActionsExecutor {
     private final ActionTokens actionTokens;
 
     private final TouchState touches;
+    private final List<KeyEvent> heldKeys = new ArrayList<>();
+    private MotionEvent heldButton;
+    private boolean dispatchedPointer;
 
     public ActionsExecutor(ActionTokens actionTokens) {
         this(actionTokens, new TouchState());
@@ -91,14 +90,6 @@ public class ActionsExecutor {
     private static int metaKeysToState(final Set<Integer> metaKeys) {
         return metaKeys.stream()
                 .reduce(0, (result, metaKey) -> result | metaKey);
-    }
-
-    private static void logEvent(Object event, long eventTime, boolean result) {
-        Logger.info(String.format("[%s (%s)] Synthesized: %s", eventTime, result ? "success" : "fail", event.toString()));
-        long currentTime = SystemClock.uptimeMillis();
-        if (currentTime > eventTime + EVENT_INJECTION_DELAY_MS) {
-            Logger.info(String.format("The event has been delayed for %sms", currentTime - eventTime));
-        }
     }
 
     private static boolean isTypeableCharacter(int codePoint) {
@@ -308,6 +299,62 @@ public class ActionsExecutor {
         return index < 0 ? length : Math.min(index, length);
     }
 
+    private boolean sendKey(KeyEvent key) {
+        if (key.getAction() == KeyEvent.ACTION_DOWN) {
+            heldKeys.removeIf(down -> down.getKeyCode() == key.getKeyCode());
+            heldKeys.add(key);
+        }
+        boolean sent = CustomUiDevice.getInstance().injectInputEvent(key);
+        if (sent && key.getAction() == KeyEvent.ACTION_UP) {
+            heldKeys.removeIf(down -> down.getKeyCode() == key.getKeyCode());
+        }
+        return sent;
+    }
+
+    private boolean sendButton(MotionEvent motion, long now) {
+        int action = motion.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            clearButton();
+            heldButton = MotionEvent.obtainNoHistory(motion);
+        }
+        boolean sent = MotionEventInjector.inject(motion, now);
+        if (sent && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+            clearButton();
+        }
+        return sent;
+    }
+
+    private void clearButton() {
+        if (heldButton != null) {
+            heldButton.recycle();
+            heldButton = null;
+        }
+    }
+
+    private void releaseAfterFailure() {
+        if (heldButton != null) {
+            MotionEvent cancel = heldButton;
+            heldButton = null;
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            try {
+                MotionEventInjector.inject(cancel, SystemClock.uptimeMillis(), false);
+            } catch (RuntimeException e) {
+                Logger.warn("Could not cancel pointer: " + e.getMessage());
+            }
+        }
+        for (int i = heldKeys.size() - 1; i >= 0; i--) {
+            KeyEvent down = heldKeys.get(i);
+            KeyEvent up = new KeyEvent(down.getDownTime(), SystemClock.uptimeMillis(),
+                    KeyEvent.ACTION_UP, down.getKeyCode(), 0, 0, down.getDeviceId(),
+                    down.getScanCode(), KeyEvent.FLAG_CANCELED, down.getSource());
+            try {
+                CustomUiDevice.getInstance().injectInputEvent(up);
+            } catch (RuntimeException e) {
+                Logger.warn("Could not release key: " + e.getMessage());
+            }
+        }
+    }
+
     private boolean injectKeyEvent(KeyInputEventParams eventParam, long startTimestamp,
                                    Set<Integer> depressedMetaKeys) {
         final int keyCode = eventParam.keyCode;
@@ -337,8 +384,8 @@ public class ActionsExecutor {
                             eventTime, keyAction, event.getKeyCode(), 0,
                             event.getMetaState() | metaKeysToState(depressedMetaKeys),
                             KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
-                    result &= CustomUiDevice.getInstance().injectInputEvent(keyEvent);
-                    logEvent(keyEvent, eventTime, result);
+                    result &= sendKey(keyEvent);
+                    MotionEventInjector.logEvent(keyEvent, eventTime, result);
                     hasUnsettledKeyEvents = true;
                 }
             }
@@ -360,8 +407,8 @@ public class ActionsExecutor {
         final KeyEvent keyEvent = new KeyEvent(startTimestamp + eventParam.startDelta,
                 eventTime, keyAction, w3CKeyCode.getAndroidCodePoint(), 0,
                 metaKeysToState(depressedMetaKeys), KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
-        result = CustomUiDevice.getInstance().injectInputEvent(keyEvent);
-        logEvent(keyEvent, eventTime, result);
+        result = sendKey(keyEvent);
+        MotionEventInjector.logEvent(keyEvent, eventTime, result);
         hasUnsettledKeyEvents = true;
         return result;
     }
@@ -376,6 +423,7 @@ public class ActionsExecutor {
                                         Set<Integer> depressedMetaKeys) {
         int metaState = metaKeysToState(depressedMetaKeys);
         if (events.get(0).properties.toolType == MotionEvent.TOOL_TYPE_FINGER) {
+            dispatchedPointer = true;
             return touches.dispatch(events, actionTokens.pointerSources, metaState);
         }
 
@@ -383,6 +431,10 @@ public class ActionsExecutor {
         for (MotionInputEventParams event : events) {
             if (event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE) {
                 String id = actionTokens.pointerSources.get(event.properties.id);
+                dispatchedPointer = true;
+                if (event.actionCode == MotionEvent.ACTION_DOWN && !touches.mouse.isPressed()) {
+                    touches.beginGesture();
+                }
                 if (!touches.mouse.dispatch(id, event, metaState)) {
                     return false;
                 }
@@ -392,41 +444,12 @@ public class ActionsExecutor {
                         new MotionEvent.PointerProperties[]{event.properties},
                         new MotionEvent.PointerCoords[]{event.coordinates},
                         metaState, event.button, 1, 1, 0, 0, InputDevice.SOURCE_STYLUS, 0);
-                if (!injectMotionEvent(motion, now)) {
+                if (!sendButton(motion, now)) {
                     return false;
                 }
             }
         }
         return true;
-    }
-
-    static boolean injectMotionEvent(MotionEvent event, long eventTime) {
-        return injectMotionEvent(event, eventTime, true);
-    }
-
-    static boolean injectMotionEvent(MotionEvent event, long eventTime, boolean sync) {
-        try {
-            return injectAndLog(event, eventTime, sync);
-        } finally {
-            event.recycle();
-        }
-    }
-
-    private static boolean injectAndLog(MotionEvent event, long eventTime, boolean sync) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            final int displayId = Settings.get(CurrentDisplayId.class).getValue();
-            try {
-                // Method is marked as public with @hide in AOSP https://cs.android.com/android/platform/superproject/main/+/main:frameworks/base/core/java/android/view/MotionEvent.java;l=2419;drc=61197364367c9e404c7da6900658f1b16c42d0da;bpv=1;bpt=1?q=MotionEvent
-                invoke(getMethod(event.getClass(), "setDisplayId", int.class), event, displayId);
-            } catch (UiAutomator2Exception e) {
-                Logger.error("Unable to set displayId on motion event", e);
-            }
-        }
-
-        CustomUiDevice device = CustomUiDevice.getInstance();
-        final boolean result = sync ? device.injectInputEvent(event) : device.injectInputEventAsync(event);
-        logEvent(event, eventTime, result);
-        return result;
     }
 
     /**
@@ -471,7 +494,7 @@ public class ActionsExecutor {
             final long downTime = Math.min(startTimestamp + event.startDelta, eventTime);
             final MotionEvent scrollEvent = MotionEvent.obtain(downTime, eventTime, MotionEvent.ACTION_SCROLL, 1, props, new MotionEvent.PointerCoords[]{coords},
                     metaState, 0, 1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
-            result &= injectMotionEvent(scrollEvent, eventTime);
+            result &= MotionEventInjector.inject(scrollEvent, eventTime);
         }
         return result;
     }
@@ -532,7 +555,6 @@ public class ActionsExecutor {
             if (!success && actionTokens.endsPreviousGesture && touches.windowDisappeared()) {
                 touches.cancelGesture();
                 success = true;
-                return true;
             }
             if (success) {
                 touches.finish(actionTokens);
@@ -540,7 +562,12 @@ public class ActionsExecutor {
             return success;
         } finally {
             if (!success) {
-                touches.cancelQuietly();
+                releaseAfterFailure();
+                if (dispatchedPointer) {
+                    touches.cancelGesture();
+                }
+            } else {
+                clearButton();
             }
         }
     }
@@ -552,6 +579,9 @@ public class ActionsExecutor {
         final long maxDeltaMs = actionTokens.maxTimeDelta();
         Logger.debug(String.format("Max actions chain time delta: %sms", maxDeltaMs));
         for (long currentDeltaMs = 0; currentDeltaMs <= maxDeltaMs; currentDeltaMs += EVENT_INJECTION_DELAY_MS) {
+            if (touches.isClosed()) {
+                return false;
+            }
             final List<InputEventParams> events = actionTokens.eventsAt(currentDeltaMs);
             nextEventTimestampNs += EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
             if (events == null || events.isEmpty()) {

@@ -46,7 +46,7 @@ public class DeleteSession extends SafeRequestHandler {
             throw new NoSuchDriverException(String.format("The session %s cannot be found", sessionId));
         }
         ScheduledActionsManager.getInstance().clear();
-        currentSession.getTouchState().cancelQuietly();
+        currentSession.getTouchState().close();
         // Stop in reverse start order to unwrap nested accessibility listeners correctly.
         NotificationListener.getInstance().stop();
         ActivityOrientationListener.getInstance().stop();
