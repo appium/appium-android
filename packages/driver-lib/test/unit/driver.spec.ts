@@ -119,16 +119,40 @@ describe('ADB server host capabilities', function () {
 });
 
 describe('App list capabilities', function () {
-  const values: [string, string | string[]][] = [
+  const values: [string, string | string[] | null][] = [
     ['an array', ['one', 'two']],
+    ['an empty array', []],
     ['a JSON array string', '["one", "two"]'],
     ['a plain string', 'one'],
+    ['an empty string', ''],
+    ['null', null],
+  ];
+  const notAList = /must provide a string or JSON Array/;
+  const notStrings = /all array items must be strings/;
+  const invalidValues: [unknown, RegExp][] = [
+    [5, notAList],
+    [0, notAList],
+    [true, notAList],
+    [false, notAList],
+    [{}, notAList],
+    [['one', 2], notStrings],
+    [[null], notStrings],
+    ['["one", 2]', notStrings],
   ];
   for (const capName of ['otherApps', 'uninstallOtherPackages']) {
     for (const [valueName, value] of values) {
       it(`should accept ${capName} given as ${valueName}`, function () {
         const driver = new AndroidDriver();
         assert.ok(driver.validateDesiredCaps({platformName: 'Android', [capName]: value}));
+      });
+    }
+    for (const [value, reason] of invalidValues) {
+      it(`should reject ${capName} given as ${JSON.stringify(value)}`, function () {
+        const driver = new AndroidDriver();
+        assert.throws(
+          () => driver.validateDesiredCaps({platformName: 'Android', [capName]: value}),
+          (e: Error) => e.message.includes(capName) && reason.test(e.message),
+        );
       });
     }
   }

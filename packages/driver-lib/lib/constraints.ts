@@ -196,10 +196,10 @@ export const ANDROID_DRIVER_CONSTRAINTS = {
     inclusionCaseInsensitive: ['locksettings', 'uiautomator'],
   },
   otherApps: {
-    // could be a string or an array
+    // could be a string or an array, checked in validateDesiredCaps
   },
   uninstallOtherPackages: {
-    // could be a string or an array
+    // could be a string or an array, checked in validateDesiredCaps
   },
   allowTestPackages: {
     isBoolean: true,

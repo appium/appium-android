@@ -355,13 +355,17 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
       }
     }
 
-    if (androidCaps.uninstallOtherPackages) {
+    for (const capName of ['otherApps', 'uninstallOtherPackages'] as const) {
+      const value = androidCaps[capName];
+      if (value == null) {
+        continue;
+      }
       try {
-        parseArray(androidCaps.uninstallOtherPackages);
+        if (parseArray(value).some((item) => typeof item !== 'string')) {
+          throw new Error('all array items must be strings');
+        }
       } catch (e) {
-        throw this.log.errorWithException(
-          `Could not parse "uninstallOtherPackages" capability: ${(e as Error).message}`,
-        );
+        throw this.log.errorWithException(`Could not parse "${capName}" capability: ${(e as Error).message}`);
       }
     }
 
