@@ -471,6 +471,14 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void translucentActivityCanHideTheWindowThatStillOwnsThePress() {
+        removeWindowWithHeldFinger();
+        touches.onActivityChanged(8, android.os.SystemClock.uptimeMillis() + 1);
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
     public void switchingAwayAndBackResetsOnlyTheOldGesture() {
         AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
         when(window.isActive()).thenReturn(true);

@@ -39,13 +39,16 @@ public final class SessionActions {
             if (touches.isClosed()) {
                 return false;
             }
-            // A modal dialog can hide the first finger's window while a second finger joins.
+            // A translucent Activity can hide a window that still owns the original stream.
+            // Let Android deliver its final UP, but never reuse that stream for a new press.
+            boolean ending = touches.hasPressedPointers() && onlyEndsGesture(items);
             boolean lost = touches.hasPressedPointers() && (touches.isInterrupted()
+                    || (touches.hasActivityChanged() && !ending)
                     || (repeatsPress(items) && touches.windowDisappeared()));
             TouchState initial = lost ? touches.positionsOnly() : touches;
             ActionTokens tokens = new ActionsTokenizer(initial).tokenize(items);
             tokens.cancelPreviousGesture = lost;
-            tokens.endsPreviousGesture = !lost && touches.hasPressedPointers() && onlyEndsGesture(items);
+            tokens.endsPreviousGesture = !lost && ending;
             return new ActionsExecutor(tokens, touches).execute();
         }
     }
