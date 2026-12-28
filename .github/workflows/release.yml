@@ -41,8 +41,8 @@ jobs:
 
       - name: Configure git user
         run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       # io.appium.settings builds its APK in prepublishOnly, so Java is needed at publish time.
       - name: Use Java 22
