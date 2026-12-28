@@ -1,0 +1,81 @@
+/*
+ * Copyright (C) 2026 Appium contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package io.appium.android.apis.view;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.TextView;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import io.appium.android.apis.R;
+
+public class InputEvents extends Activity {
+    private InputEventView area;
+    private int clicks;
+    private int longClicks;
+    private int lastClicked;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setContentView(R.layout.input_events);
+        area = findViewById(R.id.input_area);
+        findViewById(R.id.input_check).setOnClickListener(this::recordClick);
+        findViewById(R.id.input_pad).setOnClickListener(this::recordClick);
+        findViewById(R.id.input_hold).setOnClickListener(this::recordClick);
+        findViewById(R.id.input_hold).setOnLongClickListener(view -> {
+            longClicks++;
+            return true;
+        });
+        findViewById(R.id.input_read).setOnClickListener(view -> read());
+        findViewById(R.id.input_reset).setOnClickListener(view -> {
+            area.reset();
+            clicks = longClicks = lastClicked = 0;
+            ((CheckBox) findViewById(R.id.input_check)).setChecked(false);
+            resetTargets();
+            read();
+        });
+        read();
+    }
+
+    protected void resetTargets() { }
+
+    protected void recordClick(View view) {
+        clicks++;
+        lastClicked = view.getId();
+    }
+
+    private void read() {
+        try {
+            JSONObject report = area.snapshot()
+                    .put("clicks", clicks)
+                    .put("longClicks", longClicks)
+                    .put("lastClicked", lastClicked == 0 ? "" : getResources().getResourceEntryName(lastClicked));
+            TextView summary = findViewById(R.id.input_summary);
+            summary.setText(getString(R.string.input_report, report.getInt("eventCount"), clicks,
+                    longClicks, report.getInt("doubleTaps"), report.getLong("lastDurationMs")));
+            TextView history = findViewById(R.id.event_history);
+            history.setText(report.toString());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

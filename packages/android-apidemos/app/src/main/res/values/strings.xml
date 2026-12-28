@@ -1439,4 +1439,15 @@
 
     <string name="edit_text_password"></string>
 
+    <string name="input_check">Check</string>
+    <string name="input_hold">Press and hold</string>
+    <string name="input_pad">Multi-touch area</string>
+    <string name="input_read">Read</string>
+    <string name="input_reset">Reset</string>
+    <string name="input_shift">Move target</string>
+    <string name="input_target">Target</string>
+    <string name="input_load">Check handler: %1$d ms</string>
+    <string name="input_busy">Live clock</string>
+    <string name="input_scroll">Scroll to check</string>
+    <string name="input_report">Events %1$d · Clicks %2$d · Long %3$d · Double %4$d · Last %5$d ms</string>
   </resources>
