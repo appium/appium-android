@@ -331,6 +331,72 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void interruptedPointersKeepTheirLastPositionsUntilRelease() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(30))));
+        touches.markInterrupted();
+        assertTrue(perform(finger("a", DOWN, UP)));
+        assertTrue(perform(finger("b",
+                "{\"type\":\"pointerMove\",\"duration\":0,\"origin\":\"pointer\",\"x\":5,\"y\":0}", DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_DOWN 0@35", "ACTION_UP 0@35"), events);
+        assertTrue(touches.release());
+        assertThrows(ActionsParseException.class, () -> perform(finger("a", DOWN)));
+    }
+
+    private void removeWindowWithHeldFinger() {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        when(window.isActive()).thenReturn(true);
+        when(window.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Arrays.asList(window));
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        when(window.getId()).thenReturn(8);
+    }
+
+    @Test
+    public void rejectedMoveBeforeUpEndsTouchWhenWindowIsGone() {
+        removeWindowWithHeldFinger();
+        rejectedAction = MotionEvent.ACTION_MOVE;
+        assertTrue(perform(finger("a", move(12), UP)));
+        assertFalse(touches.hasPressedPointers());
+        assertTrue(perform(finger("a", DOWN, UP)));
+        assertEquals("ACTION_UP 0@10", events.get(events.size() - 1));
+    }
+
+    @Test
+    public void rejectedDragStillFailsWhenWindowIsGone() {
+        removeWindowWithHeldFinger();
+        rejectedAction = MotionEvent.ACTION_MOVE;
+        assertFalse(perform(finger("a", move(12))));
+    }
+
+    @Test
+    public void rejectedDeleteAfterWindowLossIsIdempotent() {
+        removeWindowWithHeldFinger();
+        rejectedAction = MotionEvent.ACTION_UP;
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_CANCEL 0@10"), events);
+    }
+
+    @Test
+    public void interruptedTouchStartsFreshEvenWhenTheSameWindowReturns() {
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.markInterrupted();
+        assertTrue(perform(finger("a", move(30), DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
+    }
+
+    @Test
+    public void releasingInterruptedTouchCannotClick() {
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.markInterrupted();
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+    }
+
+    @Test
     public void aDialogHidingTheOriginalWindowDoesNotCancelAnOngoingTouch() {
         AccessibilityWindowInfo activity = mock(AccessibilityWindowInfo.class);
         when(activity.isActive()).thenReturn(true);

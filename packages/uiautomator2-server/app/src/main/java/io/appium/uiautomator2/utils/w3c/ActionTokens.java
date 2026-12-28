@@ -27,7 +27,8 @@ import java.util.List;
 import java.util.Map;
 
 public class ActionTokens {
-    boolean restartsHeldTouch;
+    boolean cancelPreviousGesture;
+    boolean endsPreviousGesture;
     final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
     final List<String> pointerSources = new ArrayList<>();
     private final LongSparseArray<List<InputEventParams>> tokenizedActions = new LongSparseArray<>();
