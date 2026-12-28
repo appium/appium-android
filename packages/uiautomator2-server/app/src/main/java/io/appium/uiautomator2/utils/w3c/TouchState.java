@@ -62,23 +62,6 @@ final class TouchState {
         }
     }
 
-    private int indexOf(String source) {
-        for (int i = 0; i < pressed.size(); i++) {
-            if (pressed.get(i).source.equals(source)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private int nextId() {
-        int usedIds = 0;
-        for (Finger finger : pressed) {
-            usedIds |= 1 << finger.properties.id;
-        }
-        return Integer.numberOfTrailingZeros(~usedIds);
-    }
-
     boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState) {
         // Flush pending moves before changing the set of contacts.
         List<Finger> moved = null;
@@ -127,6 +110,23 @@ final class TouchState {
         return moved == null || move(moved, metaState);
     }
 
+    private int indexOf(String source) {
+        for (int i = 0; i < pressed.size(); i++) {
+            if (pressed.get(i).source.equals(source)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int nextId() {
+        int usedIds = 0;
+        for (Finger finger : pressed) {
+            usedIds |= 1 << finger.properties.id;
+        }
+        return Integer.numberOfTrailingZeros(~usedIds);
+    }
+
     private boolean move(List<Finger> moved, int metaState) {
         if (!inject(MotionEvent.ACTION_MOVE, moved, metaState)) {
             return false;
@@ -143,6 +143,11 @@ final class TouchState {
         }
         int action = pressed.isEmpty() ? MotionEvent.ACTION_DOWN
                 : MotionEvent.ACTION_POINTER_DOWN | (pressed.size() << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
+        // A failed synchronous injection can time out after delivery. Keep the first
+        // contact available for best-effort CANCEL even if DOWN fails.
+        if (pressed.isEmpty()) {
+            pressed = next;
+        }
         if (!inject(action, next, metaState)) {
             return false;
         }
@@ -172,7 +177,7 @@ final class TouchState {
             coords[i] = fingers.get(i).coords;
         }
         long now = SystemClock.uptimeMillis();
-        return ActionsExecutor.injectMotionEvent(MotionEvent.obtain(downTime, now, action,
+        return MotionEventInjector.inject(MotionEvent.obtain(downTime, now, action,
                 fingers.size(), props, coords, metaState, 0, 1, 1, 0, 0,
                 InputDevice.SOURCE_TOUCHSCREEN, 0), now, sync);
     }

@@ -17,6 +17,7 @@
 package io.appium.uiautomator2.utils.w3c;
 
 import android.graphics.Point;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 
 
@@ -75,6 +76,11 @@ public class ActionsExecutorTests {
         };
         when(device.injectInputEvent(any(MotionEvent.class))).thenAnswer(inject);
         when(device.injectInputEventAsync(any(MotionEvent.class))).thenAnswer(inject);
+        when(device.injectInputEvent(any(KeyEvent.class))).thenAnswer(call -> {
+            KeyEvent key = call.getArgument(0);
+            events.add(key.getAction() == KeyEvent.ACTION_DOWN ? "keyDown" : "keyUp");
+            return true;
+        });
         staticMocks.mock(CustomUiDevice.class).when(CustomUiDevice::getInstance).thenReturn(device);
     }
 
@@ -100,6 +106,33 @@ public class ActionsExecutorTests {
         List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
         ActionTokens tokens = new ActionsTokenizer().tokenize(new ActionsPreprocessor().preprocess(models));
         return new ActionsExecutor(tokens).execute();
+    }
+
+    @Test
+    public void failedDownCancelsTheContactAndReleasesEnter() {
+        rejectedAction = MotionEvent.ACTION_DOWN;
+        String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":["
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}]}";
+        assertFalse(perform(keys, finger("a", move(10), DOWN, UP)));
+        assertEquals(Arrays.asList("keyDown", "ACTION_DOWN 0@10", "keyUp", "ACTION_CANCEL 0@10"), events);
+    }
+
+    @Test
+    public void failedMouseMoveCancelsTheButton() {
+        rejectedAction = MotionEvent.ACTION_MOVE;
+        assertFalse(perform(finger("m", move(10), DOWN, move(30, 50), UP).replace("touch", "mouse")));
+        assertTrue(events.toString(), events.get(events.size() - 1).startsWith("ACTION_CANCEL"));
+    }
+
+    @Test
+    public void stylusCancelKeepsTheFollowingPressAlignedWithEnter() {
+        String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":["
+                + PAUSE + "," + PAUSE + "," + PAUSE + ","
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"},"
+                + "{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}";
+        assertTrue(perform(keys, finger("pen", move(10), DOWN, "{\"type\":\"pointerCancel\"}",
+                move(30), DOWN, UP).replace("touch", "pen")));
+        assertEquals(Arrays.asList("keyDown", "keyUp", "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
     }
 
     @Test
