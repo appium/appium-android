@@ -86,6 +86,13 @@ public class ActionsExecutorTests {
             events.add(key.getAction() == KeyEvent.ACTION_DOWN ? "keyDown" : "keyUp");
             return !rejectKeys;
         });
+        when(device.injectInputEventAsync(any(KeyEvent.class))).thenAnswer(call -> {
+            KeyEvent key = call.getArgument(0);
+            assertEquals(KeyEvent.ACTION_UP, key.getAction());
+            assertEquals(KeyEvent.KEYCODE_ENTER, key.getKeyCode());
+            events.add("asyncKeyUp");
+            return true;
+        });
         staticMocks.mock(CustomUiDevice.class).when(CustomUiDevice::getInstance).thenReturn(device);
     }
 
@@ -118,7 +125,7 @@ public class ActionsExecutorTests {
         String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":["
                 + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}]}";
         assertFalse(perform(keys, finger("a", move(10), DOWN, UP)));
-        assertEquals(Arrays.asList("keyDown", "ACTION_DOWN 0@10", "keyUp", "ACTION_CANCEL 0@10"), events);
+        assertEquals(Arrays.asList("keyDown", "ACTION_DOWN 0@10", "asyncKeyUp", "ACTION_CANCEL 0@10"), events);
     }
 
     @Test
