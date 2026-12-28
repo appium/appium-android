@@ -46,6 +46,7 @@ import io.appium.uiautomator2.model.internal.CustomUiDevice;
 
 import static android.text.TextUtils.join;
 import static io.appium.uiautomator2.model.AccessibleUiObject.toAccessibleUiObjects;
+import static io.appium.uiautomator2.model.BySelectorHelper.applyCurrentDisplay;
 import static io.appium.uiautomator2.utils.Device.getUiDevice;
 
 public class AlertHelpers {
@@ -110,7 +111,9 @@ public class AlertHelpers {
      * of one search, because each call of a UiObject2 waits for idle and fails if its window is closed.
      */
     private static List<PossibleAlert> findPossibleAlerts() {
-        return toAccessibleUiObjects(getUiDevice().findObjects(alertIdsSelector)).stream()
+        // Layers are numbered per display. A selector accepts a display id only once, so it is copied
+        final BySelector selector = applyCurrentDisplay(By.copy(alertIdsSelector));
+        return toAccessibleUiObjects(getUiDevice().findObjects(selector)).stream()
                 .map(AccessibleUiObject::getInfo)
                 .collect(Collectors.groupingBy(AccessibilityNodeInfo::getWindowId))
                 .values().stream()
@@ -195,26 +198,6 @@ public class AlertHelpers {
         return null;
     }
 
-    /**
-     * Accept or dismiss on-screen alert.
-     *
-     * @param action      either ACCEPT or DISMISS
-     * @param buttonLabel if this parameter is set then the method
-     *                    will look for the dialog button with this particular
-     *                    text instead of the default one (usually it is the first button
-     *                    for ACCEPT and the last one for DISMISS action)
-     * @return the actual label of the clicked button
-     * @throws NoAlertOpenException         if no dialog is present on the screen
-     * @throws InvalidElementStateException if no matching button can be found
-     */
-    public static String handle(AlertAction action, @Nullable String buttonLabel) {
-        try {
-            return handleAlert(getAlert(), action, buttonLabel);
-        } catch (StaleObjectException e) {
-            throw new NoAlertOpenException();
-        }
-    }
-
     private static String handleAlert(Alert alert, AlertAction action, @Nullable String buttonLabel) {
         final UiObject2 dstButton = alert.type == AlertType.REGULAR
                 ? getRegularAlertButton(alert.window, action, buttonLabel)
@@ -228,19 +211,6 @@ public class AlertHelpers {
                 actualLabel, action.name().toLowerCase()));
         dstButton.click();
         return actualLabel;
-    }
-
-    /**
-     * @return The actual text of the on-screen dialog. An empty
-     * string is going to be returned if the dialog contains no text.
-     * @throws NoAlertOpenException if no dialog is present on the screen
-     */
-    public static String getText() {
-        try {
-            return getAlertText(getAlert());
-        } catch (StaleObjectException e) {
-            throw new NoAlertOpenException();
-        }
     }
 
     private static String getAlertText(Alert alert) {
@@ -270,6 +240,39 @@ public class AlertHelpers {
             result.add(text);
         }
         return join("\n", result);
+    }
+
+    /**
+     * Accept or dismiss on-screen alert.
+     *
+     * @param action      either ACCEPT or DISMISS
+     * @param buttonLabel if this parameter is set then the method
+     *                    will look for the dialog button with this particular
+     *                    text instead of the default one (usually it is the first button
+     *                    for ACCEPT and the last one for DISMISS action)
+     * @return the actual label of the clicked button
+     * @throws NoAlertOpenException         if no dialog is present on the screen
+     * @throws InvalidElementStateException if no matching button can be found
+     */
+    public static String handle(AlertAction action, @Nullable String buttonLabel) {
+        try {
+            return handleAlert(getAlert(), action, buttonLabel);
+        } catch (StaleObjectException e) {
+            throw new NoAlertOpenException();
+        }
+    }
+
+    /**
+     * @return The actual text of the on-screen dialog. An empty
+     * string is going to be returned if the dialog contains no text.
+     * @throws NoAlertOpenException if no dialog is present on the screen
+     */
+    public static String getText() {
+        try {
+            return getAlertText(getAlert());
+        } catch (StaleObjectException e) {
+            throw new NoAlertOpenException();
+        }
     }
 
     private static class PossibleAlert {
