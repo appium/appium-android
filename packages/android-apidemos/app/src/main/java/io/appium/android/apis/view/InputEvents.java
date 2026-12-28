@@ -29,6 +29,7 @@ import io.appium.android.apis.R;
 
 public class InputEvents extends Activity {
     private InputEventView area;
+    private int revision;
     private int clicks;
     private int longClicks;
     private int lastClicked;
@@ -66,6 +67,7 @@ public class InputEvents extends Activity {
     private void read() {
         try {
             JSONObject report = area.snapshot()
+                    .put("revision", ++revision)
                     .put("clicks", clicks)
                     .put("longClicks", longClicks)
                     .put("lastClicked", lastClicked == 0 ? "" : getResources().getResourceEntryName(lastClicked));

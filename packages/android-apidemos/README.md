@@ -35,7 +35,9 @@ Versioned by `@appium/releaser` together with the other monorepo packages (Conve
 Open **Views → Input Events → Touch Event Recorder** (`.view.InputEvents`) or
 **Gesture Timing** (`.view.GestureTiming`). Tap, drag, or press multiple fingers
 inside the input area, then press **Read**. The `event_history` text contains a JSON
-snapshot. Reading and resetting are outside the recorded area. The recorder retains
+snapshot. Wait for its `revision` to increase after pressing **Read** or **Reset**
+before inspecting the results or starting the next gesture. These two controls are
+outside the recorded area. The recorder retains
 the last 128 dispatched touch events, before child views split them. It excludes
 historical samples and hover events. Coordinates are in screen pixels and times are
 Android uptime in milliseconds. Pointer IDs are Android IDs, not WebDriver source names.
