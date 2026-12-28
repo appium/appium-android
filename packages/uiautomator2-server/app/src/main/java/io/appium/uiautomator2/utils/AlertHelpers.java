@@ -42,6 +42,7 @@ import java.util.stream.Stream;
 
 import io.appium.uiautomator2.common.exceptions.InvalidElementStateException;
 import io.appium.uiautomator2.common.exceptions.NoAlertOpenException;
+import io.appium.uiautomator2.core.UiAutomatorBridge;
 import io.appium.uiautomator2.model.AccessibleUiObject;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.model.settings.CompressedLayoutHierarchy;
@@ -102,6 +103,8 @@ public class AlertHelpers {
             return action.get();
         } finally {
             getUiDevice().setCompressedLayoutHierarchy(true);
+            // The setter only stores the value, and AXWindowHelpers#getWindows does not apply it
+            UiAutomatorBridge.getInstance().getUiAutomation();
         }
     }
 

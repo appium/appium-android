@@ -26,6 +26,8 @@ import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 
+import com.google.gson.JsonObject;
+
 import org.junit.Test;
 
 import io.appium.uiautomator2.model.By;
@@ -40,7 +42,9 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.dismissAlert;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.findElement;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getAlertText;
+import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getSettings;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.updateSetting;
+import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.updateSettings;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
 import static io.appium.uiautomator2.utils.Device.getUiDevice;
@@ -119,13 +123,20 @@ public class AlertCommandsTest extends BaseTest {
         click(waitForElement(By.accessibilityId("Show secure dialog")).getElementId());
         waitForElement(By.id("android:id/button1"));
 
+        JsonObject defaultSettings = getSettings().getValue(JsonObject.class);
         updateSetting("ignoreUnimportantViews", true);
+        updateSetting("enableMultiWindows", true);
+        updateSetting("waitForIdleTimeout", 0);
+        updateSetting("deferAccessibilityCacheReset", true);
         try {
-            assertEquals("I am a secure dialog!", getAlertText().getValue(String.class));
-            assertFalse(findElement(By.id("android:id/parentPanel")).isSuccessful());
+            // With these settings the second search does not reset the accessibility cache
+            for (int i = 0; i < 2; i++) {
+                assertEquals("I am a secure dialog!", getAlertText().getValue(String.class));
+                assertFalse(findElement(By.id("android:id/parentPanel")).isSuccessful());
+            }
             assertTrue(acceptAlert(null).isSuccessful());
         } finally {
-            updateSetting("ignoreUnimportantViews", false);
+            updateSettings(defaultSettings);
         }
         waitForElement(By.accessibilityId("Show secure dialog"));
     }
