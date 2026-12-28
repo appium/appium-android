@@ -16,10 +16,13 @@
 
 package io.appium.uiautomator2.unittest.test;
 
+import android.content.Intent;
+import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.Until;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -28,6 +31,8 @@ import com.google.gson.JsonParser;
 import org.junit.After;
 import org.junit.Assume;
 import org.junit.Test;
+
+import java.io.IOException;
 
 import io.appium.uiautomator2.model.By;
 import io.appium.uiautomator2.unittest.test.internal.BaseTest;
@@ -38,6 +43,7 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getAttribute;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
+import static io.appium.uiautomator2.utils.Device.getUiDevice;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -59,6 +65,11 @@ public class InputEventsTest extends BaseTest {
         Assume.assumeTrue("Requires ApiDemos with InputEvents",
                 "true".equals(mode()) || "all".equals(mode()));
         dismissSystemAlert();
+        restartRecorder();
+    }
+
+    private void restartRecorder() {
+        // BaseTest starts the Activity with NEW_TASK | CLEAR_TASK.
         startActivity(".view.InputEvents");
         element("input_pad");
     }
@@ -96,9 +107,22 @@ public class InputEventsTest extends BaseTest {
         assertTrue(performActions(sources(pointers)).isSuccessful());
     }
 
-    private static JsonObject read() {
-        assertTrue(click(element("input_read")).isSuccessful());
+    private static JsonObject snapshot() {
         return JsonParser.parseString(getText(element("event_history")).getValue(String.class)).getAsJsonObject();
+    }
+
+    private static JsonObject read() {
+        int revision = snapshot().get("revision").getAsInt();
+        assertTrue(click(element("input_read")).isSuccessful());
+        long deadline = SystemClock.elapsedRealtime() + Config.IMPLICIT_TIMEOUT;
+        do {
+            JsonObject report = snapshot();
+            if (report.get("revision").getAsInt() > revision) {
+                return report;
+            }
+            SystemClock.sleep(Config.DEFAULT_POLLING_INTERVAL);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError("Read did not update the recorder");
     }
 
     private static JsonObject event(JsonArray events, int index) {
@@ -176,6 +200,113 @@ public class InputEventsTest extends BaseTest {
         JsonObject report = read();
         checkStream(report, "ACTION_DOWN", "ACTION_CANCEL");
         assertEquals(0, report.get("clicks").getAsInt());
+    }
+
+    @Test
+    public void releasingTwoLostFingersTwiceDoesNotClickTheNewWindow() {
+        send(finger("a", move("input_check"), DOWN), finger("b", move("input_pad"), DOWN));
+        restartRecorder();
+        assertTrue(Client.delete("/actions").isSuccessful());
+        assertTrue(Client.delete("/actions").isSuccessful());
+        assertEmptyThenTap("touch");
+    }
+
+    @Test
+    public void moveAndUpAfterWindowLossDoNotClickTheNewWindow() {
+        String position = move("input_check");
+        send(finger("a", position, DOWN));
+        restartRecorder();
+        send(finger("a", position, UP));
+        assertEmptyThenTap("touch");
+    }
+
+    @Test
+    public void cancelAfterWindowLossDoesNotClickTheNewWindow() {
+        send(finger("a", move("input_check"), DOWN));
+        restartRecorder();
+        send(finger("a", "{\"type\":\"pointerCancel\"}"));
+        assertEmptyThenTap("touch");
+    }
+
+    @Test
+    public void mouseReleaseAfterWindowLossDoesNotClickTheNewWindow() {
+        requireFollowUps();
+        send(pointerSource("mouse", "a", move("input_check"), DOWN));
+        restartRecorder();
+        assertTrue(Client.delete("/actions").isSuccessful());
+        assertEmptyThenTap("mouse");
+    }
+
+    private static void assertEmptyThenTap(String type) {
+        JsonObject empty = read();
+        assertEquals(0, empty.get("eventCount").getAsInt());
+        assertEquals(0, empty.get("activePointers").getAsInt());
+        assertEquals(0, empty.get("clicks").getAsInt());
+        assertEquals("false", getAttribute(element("input_check"), "checked").getValue(String.class));
+        send(pointerSource(type, "a", move("input_check"), DOWN, UP));
+        JsonObject report = read();
+        checkStream(report, "ACTION_DOWN", "ACTION_UP");
+        assertSingleClick(report);
+    }
+
+    private static void assertSingleClick(JsonObject report) {
+        assertEquals(1, report.get("clicks").getAsInt());
+        assertEquals("input_check", report.get("lastClicked").getAsString());
+        assertEquals(0, report.get("activePointers").getAsInt());
+        assertEquals("true", getAttribute(element("input_check"), "checked").getValue(String.class));
+    }
+
+    @Test
+    public void touchRetainsItsPositionAfterWindowLoss() {
+        checkRelativeTapAfterRestart("touch", InputDevice.SOURCE_TOUCHSCREEN, MotionEvent.TOOL_TYPE_FINGER);
+    }
+
+    @Test
+    public void mouseRetainsItsPositionAfterWindowLoss() {
+        requireFollowUps();
+        checkRelativeTapAfterRestart("mouse", InputDevice.SOURCE_MOUSE, MotionEvent.TOOL_TYPE_MOUSE);
+    }
+
+    private void checkRelativeTapAfterRestart(String type, int source, int tool) {
+        String position = move("input_check");
+        send(pointerSource(type, "a", position, DOWN));
+        restartRecorder();
+        String relative = "{\"type\":\"pointerMove\",\"origin\":\"pointer\",\"x\":12,\"y\":0,\"duration\":0}";
+        send(pointerSource(type, "a", relative, DOWN, UP));
+        JsonObject report = read();
+        JsonArray events = checkStream(report, "ACTION_DOWN", "ACTION_UP");
+        JsonObject start = JsonParser.parseString(position).getAsJsonObject();
+        for (int i = 0; i < events.size(); i++) {
+            assertEquals(source, event(events, i).get("source").getAsInt());
+            JsonObject point = pointer(events, i, 0);
+            assertEquals(tool, point.get("toolType").getAsInt());
+            assertEquals(start.get("x").getAsInt() + 12, point.get("x").getAsFloat(), 1);
+            assertEquals(start.get("y").getAsInt(), point.get("y").getAsFloat(), 1);
+        }
+        assertSingleClick(report);
+    }
+
+    @Test
+    public void homeCancelsTheOldTouchButKeepsItsPosition() throws IOException {
+        send(finger("a", move("input_check"), DOWN));
+        getUiDevice().executeShellCommand("input keyevent KEYCODE_HOME");
+        assertTrue(getUiDevice().wait(Until.gone(androidx.test.uiautomator.By.res(Config.APP_PKG, "input_check")),
+                Config.APP_LAUNCH_TIMEOUT));
+        Intent resume = new Intent().setClassName(Config.APP_PKG, Config.APP_PKG + ".view.InputEvents")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        InstrumentationRegistry.getInstrumentation().getTargetContext().startActivity(resume);
+        element("input_check");
+        send(finger("a", DOWN, UP));
+        JsonObject report = read();
+        JsonArray events = report.getAsJsonArray("events");
+        assertEquals(report.toString(), 4, events.size());
+        assertEquals("ACTION_DOWN", event(events, 0).get("action").getAsString());
+        assertEquals("ACTION_CANCEL", event(events, 1).get("action").getAsString());
+        assertEquals("ACTION_DOWN", event(events, 2).get("action").getAsString());
+        assertEquals("ACTION_UP", event(events, 3).get("action").getAsString());
+        assertTrue(event(events, 2).get("downTime").getAsLong() > event(events, 0).get("downTime").getAsLong());
+        assertEquals(event(events, 2).get("downTime"), event(events, 3).get("downTime"));
+        assertSingleClick(report);
     }
 
     @Test

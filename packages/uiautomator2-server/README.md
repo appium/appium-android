@@ -73,6 +73,10 @@ adb shell am instrument -w -e inputEvents true \
   io.appium.uiautomator2.e2etest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+The touch tests also replace the recorder Activity and navigate Home and back
+to check that interrupted contacts cannot click a new window and that a new
+press can reuse the source's position. Run on an unlocked device.
+
 Use `-e inputEvents all` on a build that also includes stateful mouse input and
-tick-time element resolution to exercise drag cancellation, explicit pause timing,
-and tapping a target after it moves.
+tick-time element resolution to exercise mouse cancellation, release and relative
+movement after window loss, explicit pause timing, and tapping a target after it moves.
