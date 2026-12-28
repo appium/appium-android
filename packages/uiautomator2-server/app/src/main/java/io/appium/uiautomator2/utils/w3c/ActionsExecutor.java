@@ -343,7 +343,7 @@ public class ActionsExecutor {
                     KeyEvent.ACTION_UP, down.getKeyCode(), 0, 0, down.getDeviceId(),
                     down.getScanCode(), KeyEvent.FLAG_CANCELED, down.getSource());
             try {
-                CustomUiDevice.getInstance().injectInputEvent(up);
+                CustomUiDevice.getInstance().injectInputEventAsync(up);
             } catch (RuntimeException e) {
                 Logger.warn("Could not release key: " + e.getMessage());
             }
