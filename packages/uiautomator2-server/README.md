@@ -73,7 +73,7 @@ adb shell am instrument -w -e inputEvents true \
   io.appium.uiautomator2.e2etest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-The touch tests also replace the recorder Activity and navigate Home and back
+The touch tests also replace the recorder Activity and return from Home and Settings
 to check that interrupted contacts cannot click a new window and that a new
 press can reuse the source's position. Run on an unlocked device.
 
