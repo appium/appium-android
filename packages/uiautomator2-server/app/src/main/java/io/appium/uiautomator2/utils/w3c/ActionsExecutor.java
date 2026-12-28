@@ -518,7 +518,7 @@ public class ActionsExecutor {
     public boolean execute() {
         verifyViewportWheelTargets();
         if (actionTokens.cancelPreviousGesture) {
-            touches.cancelQuietly();
+            touches.cancelGesture();
         }
         if (actionTokens.hasElementMoves && !touches.hasPressedPointers()) {
             Device.waitForIdle();
@@ -526,6 +526,13 @@ public class ActionsExecutor {
         boolean success = false;
         try {
             success = dispatch();
+            // A dialog can hide the original window while it still owns the gesture.
+            // Only treat a missing window as a completed release after injection fails.
+            if (!success && actionTokens.endsPreviousGesture && touches.windowDisappeared()) {
+                touches.cancelGesture();
+                success = true;
+                return true;
+            }
             if (success) {
                 touches.finish(actionTokens);
             }
