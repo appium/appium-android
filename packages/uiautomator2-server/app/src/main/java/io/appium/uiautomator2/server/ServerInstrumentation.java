@@ -21,6 +21,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -167,7 +168,11 @@ public class ServerInstrumentation {
             acquireWakeLock(MAX_TEST_DURATION);
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
-            getApplicationContext().registerReceiver(inputInterruptions, filter);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                getApplicationContext().registerReceiver(inputInterruptions, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                getApplicationContext().registerReceiver(inputInterruptions, filter);
+            }
             startHttpServer();
             startMjpegServer();
             //client to wait for io.appium.uiautomator2.server to up
