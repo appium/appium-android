@@ -66,13 +66,14 @@ public class TouchState {
         final Integer windowId;
         final long startedAt = SystemClock.uptimeMillis();
         volatile boolean interrupted;
+        volatile boolean activityChanged;
 
         Gesture(Integer windowId) {
             this.windowId = windowId;
         }
     }
 
-    /** Signal screen-off without waiting for the dispatch monitor or injecting on the receiver thread. */
+    /** Signal Home, Recents or screen-off without injecting on the receiver thread. */
     public void markInterrupted() {
         Gesture current = gesture;
         if (current != null) {
@@ -83,10 +84,16 @@ public class TouchState {
     /** A focus change alone need not cancel a press in another visible pane. */
     public void onActivityChanged(int newWindowId, long eventTime) {
         Gesture current = gesture;
-        if (current != null && current.windowId != null && newWindowId >= 0
-                && current.windowId != newWindowId && eventTime > current.startedAt
-                && windowDisappeared()) {
-            current.interrupted = true;
+        if (current == null || current.windowId == null || newWindowId < 0 || eventTime <= current.startedAt) {
+            return;
+        }
+        if (current.windowId == newWindowId) {
+            // Returning to the original Activity cannot revive an interrupted gesture.
+            if (current.activityChanged) {
+                current.interrupted = true;
+            }
+        } else if (windowDisappeared()) {
+            current.activityChanged = true;
         }
     }
 
@@ -120,6 +127,11 @@ public class TouchState {
     boolean isInterrupted() {
         Gesture current = gesture;
         return current != null && current.interrupted;
+    }
+
+    boolean hasActivityChanged() {
+        Gesture current = gesture;
+        return current != null && current.activityChanged;
     }
 
     TouchState positionsOnly() {
