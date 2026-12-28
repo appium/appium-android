@@ -349,7 +349,7 @@ public class ActionsExecutor {
                     KeyEvent.ACTION_UP, down.getKeyCode(), 0, 0, down.getDeviceId(),
                     down.getScanCode(), KeyEvent.FLAG_CANCELED, down.getSource());
             try {
-                CustomUiDevice.getInstance().injectInputEvent(up);
+                CustomUiDevice.getInstance().injectInputEventAsync(up);
             } catch (RuntimeException e) {
                 Logger.warn("Could not release key: " + e.getMessage());
             }
@@ -434,7 +434,7 @@ public class ActionsExecutor {
                 String id = actionTokens.pointerSources.get(event.properties.id);
                 dispatchedPointer = true;
                 if (event.actionCode == MotionEvent.ACTION_DOWN && !touches.mouse.isPressed()) {
-                    touches.beginGesture();
+                    touches.beginGesture(event.coordinates);
                 }
                 if (!touches.mouse.dispatch(id, event, metaState)) {
                     return false;
@@ -596,6 +596,9 @@ public class ActionsExecutor {
             // Different W3C ticks can share a timestamp. Keep source order within a tick.
             events.sort(Comparator.comparingInt(event -> event.tick));
             for (int first = 0, end; first < events.size(); first = end) {
+                if (touches.isClosed()) {
+                    return false;
+                }
                 end = first + 1;
                 while (end < events.size() && events.get(end).tick == events.get(first).tick) {
                     end++;
@@ -609,9 +612,12 @@ public class ActionsExecutor {
                         nextEventTimestampNs += System.nanoTime() - before;
                     }
                 }
+                long lookupBefore = touches.windowLookupTimeNs();
                 if (!dispatchTick(tick, startTimestampMs, depressedMetaKeys)) {
                     return false;
                 }
+                // Do not shorten a hold or swipe to catch up after finding its target window.
+                nextEventTimestampNs += touches.windowLookupTimeNs() - lookupBefore;
             }
 
             // Start a standalone pause after the previous tick finishes injecting events.

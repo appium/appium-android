@@ -21,11 +21,14 @@ import java.util.List;
 import io.appium.uiautomator2.model.api.actions.W3CGestureModel;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
 
-/** Serializes preprocessing, validation and dispatch against the session's input state. */
-public final class ActionsRunner {
+/**
+ * Validates a request against the session's held inputs and serializes access to them.
+ * {@link ActionsExecutor} dispatches the resulting ticks for one request.
+ */
+public final class SessionActions {
     private final TouchState touches;
 
-    public ActionsRunner(TouchState touches) {
+    public SessionActions(TouchState touches) {
         this.touches = touches;
     }
 

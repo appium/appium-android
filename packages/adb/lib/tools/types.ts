@@ -61,13 +61,8 @@ export interface LogcatOpts {
 export interface ResolveActivityOptions {
   /**
    * Whether to prefer `cmd` tool usage for
-   * launchable activity name detection. It might be useful to disable it if
-   * `cmd package resolve-activity` returns 'android/com.android.internal.app.ResolverActivity',
-   * which means the app has no default handler set in system settings.
-   * See https://github.com/appium/appium/issues/17128 for more details.
-   * This option has no effect if the target Android version is below 24 as there
-   * the corresponding `cmd` subcommand is not implemented and dumpsys usage is the only
-   * possible way to detect the launchable activity name.
+   * launchable activity name detection. If it is disabled then the name is parsed
+   * from the `dumpsys package` output, which also lists disabled activities.
    * `true` by default.
    */
   preferCmd?: boolean;
