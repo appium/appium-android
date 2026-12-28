@@ -711,11 +711,15 @@ public class W3CActionsTokenizationTests {
                 + "{\"type\":\"pointerMove\",\"x\":160,\"y\":100},"
                 + "{\"type\":\"pointerUp\",\"button\":0}]},"
                 + "{\"type\":\"none\",\"id\":\"clock\",\"actions\":["
-                + "{\"type\":\"pause\"},{\"type\":\"pause\"},{\"type\":\"pause\",\"duration\":60}]}]";
+                + "{\"type\":\"pause\"},{\"type\":\"pause\"},{\"type\":\"pause\",\"duration\":50}]}]";
         ActionTokens tokens = actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(json)));
+        // Only the scheduler rounds 50 ms up to 60 ms. Progress at 25 ms must be 50%.
         assertEquals(60L, tokens.maxTimeDelta());
-        assertEquals(MotionEvent.ACTION_MOVE,
-                ((MotionInputEventParams) tokens.eventsAt(20).get(0)).actionCode);
+        TimedTouchMove path = (TimedTouchMove) tokens.eventsAt(20).get(0);
+        MotionInputEventParams sample = path.sample(20, 25);
+        assertEquals(MotionEvent.ACTION_MOVE, sample.actionCode);
+        assertEquals(130f, sample.coordinates.x, 0.001f);
+        assertEquals(160f, path.sample(60, 75).coordinates.x, 0.001f);
     }
 
     @Test(expected = ActionsParseException.class)

@@ -583,6 +583,7 @@ public class ActionsExecutor {
         final Set<Integer> depressedMetaKeys = new HashSet<>();
         final long startTimestampMs = SystemClock.uptimeMillis();
         long nextEventTimestampNs = System.nanoTime();
+        long moveStartNs = 0;
         final long maxDeltaMs = actionTokens.maxTimeDelta();
         Logger.debug(String.format("Max actions chain time delta: %sms", maxDeltaMs));
         for (long currentDeltaMs = 0; currentDeltaMs <= maxDeltaMs; currentDeltaMs += EVENT_INJECTION_DELAY_MS) {
@@ -617,8 +618,18 @@ public class ActionsExecutor {
                         nextEventTimestampNs += System.nanoTime() - before;
                     }
                 }
+                // A move tick starts after the preceding tick and element resolution.
+                long now = System.nanoTime();
+                for (InputEventParams event : tick) {
+                    if (event instanceof TimedTouchMove && event.startDelta == currentDeltaMs) {
+                        moveStartNs = now;
+                        nextEventTimestampNs = now + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
+                        break;
+                    }
+                }
+                long elapsedMs = (now - moveStartNs) / NANOSECONDS_IN_MILLISECOND;
                 long lookupBefore = touches.windowLookupTimeNs();
-                if (!dispatchTick(tick, startTimestampMs, depressedMetaKeys)) {
+                if (!dispatchTick(tick, startTimestampMs, depressedMetaKeys, currentDeltaMs, elapsedMs)) {
                     return false;
                 }
                 // Do not shorten a hold or swipe to catch up after finding its target window.
@@ -636,13 +647,19 @@ public class ActionsExecutor {
     }
 
     private boolean dispatchTick(List<InputEventParams> events, long startTimestampMs,
-                                 Set<Integer> depressedMetaKeys) {
+                                 Set<Integer> depressedMetaKeys, long slotMs, long elapsedMs) {
         final List<MotionInputEventParams> motionEvents = new ArrayList<>();
         final List<KeyInputEventParams> keyEvents = new ArrayList<>();
         final List<WheelInputEventParams> wheelEvents = new ArrayList<>();
         for (final InputEventParams eventParam : events) {
             if (eventParam instanceof KeyInputEventParams) {
                 keyEvents.add((KeyInputEventParams) eventParam);
+            } else if (eventParam instanceof TimedTouchMove) {
+                TimedTouchMove move = (TimedTouchMove) eventParam;
+                MotionInputEventParams sample = move.sample(slotMs - move.startDelta, elapsedMs);
+                if (sample != null) {
+                    motionEvents.add(sample);
+                }
             } else if (eventParam instanceof MotionInputEventParams) {
                 motionEvents.add((MotionInputEventParams) eventParam);
             } else if (eventParam instanceof WheelInputEventParams) {

@@ -68,6 +68,7 @@ public class ActionsTokenizer {
     private final TouchState touches;
     private ActionTokens tokenizedActions;
     private long[] tickStarts;
+    private long[] tickDurations;
 
     public ActionsTokenizer() {
         this(new TouchState());
@@ -412,7 +413,7 @@ public class ActionsTokenizer {
                         || ACTION_ITEM_TYPE_SCROLL.equals(gesture.type);
                 final Long duration = gesture.duration;
                 if (hasDuration && duration != null && duration > 0) {
-                    result[i] = Math.max(result[i], alignDuration(duration));
+                    result[i] = Math.max(result[i], duration);
                 }
             }
         }
@@ -427,7 +428,7 @@ public class ActionsTokenizer {
     private static long[] calculateTickStarts(final long[] tickDurations) {
         final long[] result = new long[tickDurations.length + 1];
         for (int i = 0; i < tickDurations.length; i++) {
-            result[i + 1] = result[i] + tickDurations[i];
+            result[i + 1] = result[i] + alignDuration(tickDurations[i]);
         }
         return result;
     }
@@ -732,6 +733,18 @@ public class ActionsTokenizer {
                 recordEventParams(timeDelta, null);
                 return;
             }
+            // Keep the short-move path when there is no full intermediate sampling interval.
+            if (touch && duration > 2 * EVENT_INJECTION_DELAY_MS) {
+                long requestedMs = gesture.duration == null ? tickDurations[tick] : gesture.duration;
+                TimedTouchMove path = new TimedTouchMove(timeDelta, requestedMs, previous,
+                        new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_MOVE,
+                                endCoordinates, recentButton, props, tick));
+                for (long offset = 0; offset <= duration; offset += EVENT_INJECTION_DELAY_MS) {
+                    recordEventParams(timeDelta + offset, path);
+                }
+                timeDelta += duration;
+                return;
+            }
             interpolateMove(tick, duration, previous, endCoordinates, preparation);
         }
 
@@ -800,7 +813,7 @@ public class ActionsTokenizer {
      * Parses actions JSON and transforms it into timeflow mapping,
      * where keys are timestamps in milliseconds and values are lists
      * of corresponding action properties. All events on this timeflow are
-     * aligned by 5ms interval
+     * aligned to the event injection interval.
      *
      * @param preprocessedItems a valid W3C actions chain
      * @return tokenized chain of events
@@ -811,7 +824,8 @@ public class ActionsTokenizer {
         tokenizedActions = new ActionTokens();
         final List<W3CItemModel> wheelActions = filterActionsByType(preprocessedItems, ACTION_TYPE_WHEEL);
         final List<W3CItemModel> pointerActions = filterActionsByType(preprocessedItems, ACTION_TYPE_POINTER);
-        tickStarts = calculateTickStarts(calculateTickDurations(preprocessedItems));
+        tickDurations = calculateTickDurations(preprocessedItems);
+        tickStarts = calculateTickStarts(tickDurations);
         for (int tick = 0; tick + 1 < tickStarts.length; tick++) {
             if (tickStarts[tick + 1] > tickStarts[tick] && isPauseOnlyTick(preprocessedItems, tick)) {
                 tokenizedActions.addPauseStart(tickStarts[tick]);
