@@ -1,0 +1,39 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:padding="8dp"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+
+    <ScrollView android:id="@+id/input_controls" android:fillViewport="true" android:saveEnabled="false"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="3">
+        <io.appium.android.apis.view.InputEventView
+            android:id="@+id/input_area" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                <CheckBox android:id="@+id/input_check" android:text="@string/input_check"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" />
+                <Button android:id="@+id/input_hold" android:text="@string/input_hold"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" />
+            </LinearLayout>
+
+            <Button android:id="@+id/input_pad" android:text="@string/input_pad"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1" />
+
+            <ViewStub android:id="@+id/input_timing" android:layout="@layout/gesture_timing"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </io.appium.android.apis.view.InputEventView>
+    </ScrollView>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <Button android:id="@+id/input_read" android:text="@string/input_read"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+        <Button android:id="@+id/input_reset" android:text="@string/input_reset"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/input_summary" android:lines="2" android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="2">
+        <TextView android:id="@+id/event_history" android:fontFamily="monospace"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </ScrollView>
+</LinearLayout>

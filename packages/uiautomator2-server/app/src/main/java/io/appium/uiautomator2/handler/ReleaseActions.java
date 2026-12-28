@@ -22,6 +22,7 @@ import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 
+/** Release the held contacts for this session in reverse order and reset pointer positions. */
 public class ReleaseActions extends SafeRequestHandler {
     public ReleaseActions(String mappedUri) {
         super(mappedUri);

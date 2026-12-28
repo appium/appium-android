@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.2.14](https://github.com/appium/appium-android/compare/appium-chromedriver@11.2.13...appium-chromedriver@11.2.14) (2026-12-28)
+
+### Bug Fixes
+
+* **chromedriver:** keep autodownload working without legacy release notes ([#292](https://github.com/appium/appium-android/issues/292)) ([966c6a7](https://github.com/appium/appium-android/commit/966c6a7ce162e5fdee9971ee215b39d2ab41730b))
+
+
 ## [11.2.13](https://github.com/appium/appium-android/compare/appium-chromedriver@11.2.12...appium-chromedriver@11.2.13) (2026-12-22)
 
 ### Miscellaneous Chores

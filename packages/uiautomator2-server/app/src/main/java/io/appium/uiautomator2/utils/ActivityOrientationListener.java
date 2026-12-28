@@ -130,6 +130,10 @@ public class ActivityOrientationListener implements OnAccessibilityEventListener
                 // ListView) for non-Activity source views, so only trust components that
                 // actually resolve to a manifest-declared Activity.
                 if (activityInfoOf(candidate) != null) {
+                    Session session = AppiumUIA2Driver.getInstance().getSession();
+                    if (session != null) {
+                        session.getTouchState().onActivityChanged(event.getWindowId(), event.getEventTime());
+                    }
                     synchronized (currentComponentGuard) {
                         currentComponent = candidate;
                     }

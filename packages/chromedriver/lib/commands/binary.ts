@@ -6,11 +6,11 @@ import * as semver from 'semver';
 import {type ExecError} from 'teen_process';
 
 import {assertKnownChromedriver} from '../checksums.js';
+import {NEW_CD_VERSION_FORMAT_MAJOR_VERSION} from '../constants.js';
 import type {ChromedriverVersionMapping} from '../types.js';
 import {CHROMEDRIVER_CHROME_MAPPING, getChromedriverBinaryPath, compareVersions, listFiles} from '../utils.js';
 import type {ChromedriverCommandContext} from './types.js';
 
-const NEW_CD_VERSION_FORMAT_MAJOR_VERSION = 73;
 const CD_VERSION_TIMEOUT = 5000;
 const GET_COMPATIBLE_CHROMEDRIVER_MAX_ITERATIONS = 10;
 // executables are verified and probed in batches to limit disk and process load
@@ -361,7 +361,9 @@ async function attemptChromedriverStorageSync(
   if (!ctx.storageClient) {
     return false;
   }
-  const retrievedMapping = await ctx.storageClient.retrieveMapping();
+  const retrievedMapping = await ctx.storageClient.retrieveMapping(
+    chromeVersion.major <= NEW_CD_VERSION_FORMAT_MAJOR_VERSION,
+  );
   ctx.log.debug(
     'Got chromedrivers mapping from the storage: ' +
       util.truncateString(JSON.stringify(retrievedMapping, null, 2), {length: 500}),
