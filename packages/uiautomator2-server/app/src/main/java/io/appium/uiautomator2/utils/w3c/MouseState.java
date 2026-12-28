@@ -47,12 +47,13 @@ final class MouseState {
                 return true;
             }
             downTime = SystemClock.uptimeMillis();
+            source = id;
+            last = event;
         }
         if (!inject(action, event, metaState, true)) {
             return false;
         }
-        if (action == MotionEvent.ACTION_DOWN || (isPressed() && action == MotionEvent.ACTION_MOVE)) {
-            source = id;
+        if (isPressed() && action == MotionEvent.ACTION_MOVE) {
             last = event;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             clear();
@@ -109,6 +110,6 @@ final class MouseState {
                 new MotionEvent.PointerProperties[]{event.properties},
                 new MotionEvent.PointerCoords[]{event.coordinates},
                 metaState, buttons, 1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
-        return ActionsExecutor.injectMotionEvent(motion, now, sync);
+        return MotionEventInjector.inject(motion, now, sync);
     }
 }

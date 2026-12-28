@@ -18,6 +18,7 @@ package io.appium.uiautomator2.utils.w3c;
 
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityWindowInfo;
 
@@ -70,6 +71,7 @@ public class ActionsExecutorTests {
     private final List<Float> sizes = new ArrayList<>();
     private final TouchState touches = new TouchState();
     private int rejectedAction = -1;
+    private boolean rejectKeys;
 
     @Before
     public void setUp() {
@@ -89,6 +91,11 @@ public class ActionsExecutorTests {
         };
         when(device.injectInputEvent(any(MotionEvent.class))).thenAnswer(inject);
         when(device.injectInputEventAsync(any(MotionEvent.class))).thenAnswer(inject);
+        when(device.injectInputEvent(any(KeyEvent.class))).thenAnswer(call -> {
+            KeyEvent key = call.getArgument(0);
+            events.add(key.getAction() == KeyEvent.ACTION_DOWN ? "keyDown" : "keyUp");
+            return !rejectKeys;
+        });
         staticMocks.mock(CustomUiDevice.class).when(CustomUiDevice::getInstance).thenReturn(device);
     }
 
@@ -112,7 +119,34 @@ public class ActionsExecutorTests {
     private boolean perform(String... fingers) {
         String json = "[" + String.join(",", fingers) + "]";
         List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
-        return touches.perform(models);
+        return new ActionsRunner(touches).perform(models);
+    }
+
+    @Test
+    public void failedDownCancelsTheContactAndReleasesEnter() {
+        rejectedAction = MotionEvent.ACTION_DOWN;
+        String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":["
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}]}";
+        assertFalse(perform(keys, finger("a", move(10), DOWN, UP)));
+        assertEquals(Arrays.asList("keyDown", "ACTION_DOWN 0@10", "keyUp", "ACTION_CANCEL 0@10"), events);
+    }
+
+    @Test
+    public void failedMouseMoveCancelsTheButton() {
+        rejectedAction = MotionEvent.ACTION_MOVE;
+        assertFalse(perform(finger("m", move(10), DOWN, move(30, 50), UP).replace("touch", "mouse")));
+        assertTrue(events.toString(), events.get(events.size() - 1).startsWith("ACTION_CANCEL"));
+    }
+
+    @Test
+    public void stylusCancelKeepsTheFollowingPressAlignedWithEnter() {
+        String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":["
+                + PAUSE + "," + PAUSE + "," + PAUSE + ","
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"},"
+                + "{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}";
+        assertTrue(perform(keys, finger("pen", move(10), DOWN, "{\"type\":\"pointerCancel\"}",
+                move(30), DOWN, UP).replace("touch", "pen")));
+        assertEquals(Arrays.asList("keyDown", "keyUp", "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
     }
 
     @Test
@@ -395,7 +429,58 @@ public class ActionsExecutorTests {
         assertTrue(perform(finger("a", move(12), UP)));
         assertFalse(touches.hasPressedPointers());
         assertTrue(perform(finger("a", DOWN, UP)));
-        assertEquals("ACTION_UP 0@10", events.get(events.size() - 1));
+        assertEquals("ACTION_UP 0@12", events.get(events.size() - 1));
+    }
+
+    @Test
+    public void paddingInAKeySourceDoesNotPreventRedundantRelease() {
+        removeWindowWithHeldFinger();
+        rejectedAction = MotionEvent.ACTION_UP;
+        String padding = "{\"type\":\"key\",\"id\":\"keyboard\",\"actions\":[" + PAUSE + "]}";
+        assertTrue(perform(finger("a", UP), padding));
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void aSecondFingerCanJoinWhileADialogHidesTheFirst() {
+        removeWindowWithHeldFinger();
+        assertTrue(perform(finger("b", move(30), DOWN)));
+        assertEquals("ACTION_POINTER_DOWN(1) 0@10 1@30", events.get(1));
+    }
+
+    @Test
+    public void switchingAwayAndBackResetsOnlyTheOldGesture() {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        when(window.isActive()).thenReturn(true);
+        when(window.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Arrays.asList(window));
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.onActivityChanged(8, android.os.SystemClock.uptimeMillis() + 1);
+        touches.onActivityChanged(7, android.os.SystemClock.uptimeMillis() + 2);
+        assertTrue(perform(finger("a", DOWN)));
+        touches.onActivityChanged(8, 0);
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
+    public void failedKeyOnlyRequestKeepsTheHeldTouch() {
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        rejectKeys = true;
+        assertFalse(perform("{\"type\":\"key\",\"id\":\"keyboard\",\"actions\":["
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}]}"));
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "keyDown", "keyUp", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
+    public void closedSessionCannotStartAnotherGesture() {
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.close();
+        assertFalse(perform(finger("a", move(10), DOWN)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
     }
 
     @Test

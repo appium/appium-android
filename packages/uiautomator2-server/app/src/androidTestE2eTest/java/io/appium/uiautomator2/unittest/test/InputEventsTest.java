@@ -288,8 +288,17 @@ public class InputEventsTest extends BaseTest {
 
     @Test
     public void homeCancelsTheOldTouchButKeepsItsPosition() throws IOException {
+        assertTouchResumesAfter("input keyevent KEYCODE_HOME");
+    }
+
+    @Test
+    public void switchingAppsAllowsTheFirstTapWithTheSameSource() throws IOException {
+        assertTouchResumesAfter("am start -W -a android.settings.SETTINGS");
+    }
+
+    private void assertTouchResumesAfter(String command) throws IOException {
         send(finger("a", move("input_check"), DOWN));
-        getUiDevice().executeShellCommand("input keyevent KEYCODE_HOME");
+        getUiDevice().executeShellCommand(command);
         assertTrue(getUiDevice().wait(Until.gone(androidx.test.uiautomator.By.res(Config.APP_PKG, "input_check")),
                 Config.APP_LAUNCH_TIMEOUT));
         Intent resume = new Intent().setClassName(Config.APP_PKG, Config.APP_PKG + ".view.InputEvents")
