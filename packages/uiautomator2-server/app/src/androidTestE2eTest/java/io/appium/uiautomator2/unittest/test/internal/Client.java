@@ -53,6 +53,10 @@ public abstract class Client {
         return execute("POST", baseUrl + path, body.toString());
     }
 
+    public static Response delete(String path) {
+        return execute("DELETE", WebDriverSession.getInstance().getBaseUrl() + path, null);
+    }
+
     public static Response delete() {
         return execute("DELETE", WebDriverSession.getInstance().getBaseUrl(),
                 new JsonObject().toString());

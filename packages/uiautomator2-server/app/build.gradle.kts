@@ -29,6 +29,8 @@ java {
     }
 }
 
+val inputEventsApk = System.getenv("APPIUM_INPUT_EVENTS_APK")?.let { file(it) }
+
 project.base.archivesName = "appium-uiautomator2"
 val buildTime = BuildConfigField(
     "String", "\"${System.currentTimeMillis()}\"", "build timestamp"
@@ -51,7 +53,8 @@ android {
             testInstrumentationRunnerArguments += mapOf(
                 "notAnnotation" to "androidx.test.filters.FlakyTest",
                 // Lets the tests adapt to the CI environment, where the emulators are slow
-                "isCi" to (System.getenv("CI") != null).toString()
+                "isCi" to (System.getenv("CI") != null).toString(),
+                "inputEvents" to (inputEventsApk != null).toString()
             )
         }
         buildFeatures {
@@ -178,20 +181,23 @@ val downloadApiDemosApk by tasks.register("downloadApiDemosApk") {
 val installAUT by tasks.register("installAUT", Exec::class) {
     group = "install"
     description = "Install app under test (ApiDemos) using AGP's ADB."
-    dependsOn(downloadApiDemosApk)
+    val apk = inputEventsApk ?: apiDemosApkFile
+    if (inputEventsApk == null) {
+        dependsOn(downloadApiDemosApk)
+    }
     val extension = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
     // To avoid issues caused by incorrect configuration of the ANDROID_HOME environment variable
     // or version inconsistencies from multiple adb installations.
     val adbFileProvider: Provider<RegularFile> = extension.sdkComponents.adb
     val targetSerial = System.getenv("ANDROID_SERIAL")
-    inputs.file(apiDemosApkFile)
+    inputs.file(apk)
         .withPathSensitivity(PathSensitivity.ABSOLUTE)
         .withPropertyName("autApkInput")
         .skipWhenEmpty(false)
 
     doFirst {
-        if (!apiDemosApkFile.exists()) {
-            throw GradleException("Required AUT APK not found at: ${apiDemosApkFile.absolutePath}")
+        if (!apk.exists()) {
+            throw GradleException("Required AUT APK not found at: ${apk.absolutePath}")
         }
         executable = adbFileProvider.get().asFile.absolutePath
         val commandArgs = mutableListOf<String>()
@@ -205,7 +211,7 @@ val installAUT by tasks.register("installAUT", Exec::class) {
         commandArgs.add("install")
         commandArgs.add("-g")
         commandArgs.add("-r")
-        commandArgs.add(apiDemosApkFile.absolutePath)
+        commandArgs.add(apk.absolutePath)
         setArgs(commandArgs)
         isIgnoreExitValue = false
         errorOutput = ByteArrayOutputStream()

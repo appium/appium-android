@@ -57,3 +57,22 @@ Versioned and published by `@appium/releaser` together with the other monorepo p
 
 * [WIKI](https://github.com/appium/appium-uiautomator2-server/wiki)
 * [XPath2 processor](../xpath2-processor/README.md)
+
+### Native input recorder tests
+
+Set `APPIUM_INPUT_EVENTS_APK` to the absolute path of an ApiDemos debug APK containing
+`.view.InputEvents` and `.view.GestureTiming`. The connected test task installs that APK
+instead of the pinned release, which predates these screens. Without the variable the
+recorder tests are skipped. Use an emulator with a compatible signing key.
+
+To run just these tests with the AUT and both E2E APKs already installed:
+
+```sh
+adb shell am instrument -w -e inputEvents true \
+  -e class io.appium.uiautomator2.unittest.test.InputEventsTest \
+  io.appium.uiautomator2.e2etest.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Use `-e inputEvents all` on a build that also includes stateful mouse input and
+tick-time element resolution to exercise drag cancellation, explicit pause timing,
+and tapping a target after it moves.
