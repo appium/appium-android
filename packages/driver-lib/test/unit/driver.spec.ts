@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
 import {ADB} from 'appium-adb';
-import {BaseDriver} from 'appium/driver.js';
+import {BaseDriver, errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
 import {AndroidDriver, type AndroidDriverOpts, type W3CAndroidDriverCaps} from '../../lib/driver.js';
@@ -155,6 +155,21 @@ describe('App list capabilities', function () {
         );
       });
     }
+    it(`should fail session creation with an invalid argument error for a wrong ${capName}`, async function () {
+      const driver = new AndroidDriver();
+      await assert.rejects(
+        driver.createSession({
+          alwaysMatch: {
+            platformName: 'Android',
+            'appium:automationName': 'UiAutomator2',
+            [`appium:${capName}`]: 5,
+          },
+          firstMatch: [{}],
+        }),
+        (e: Error) => e instanceof errors.InvalidArgumentError && e.message.includes(capName),
+      );
+      assert.equal(driver.sessionId, null);
+    });
   }
 });
 

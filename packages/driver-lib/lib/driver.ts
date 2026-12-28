@@ -9,7 +9,7 @@ import type {
 } from '@appium/types';
 import type {ADB, LogcatListener} from 'appium-adb';
 import type {Chromedriver as AppiumChromedriver} from 'appium-chromedriver';
-import {BaseDriver} from 'appium/driver.js';
+import {BaseDriver, errors} from 'appium/driver.js';
 import {SettingsApp} from 'io.appium.settings';
 import {LRUCache} from 'lru-cache';
 
@@ -365,7 +365,9 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
           throw new Error('all array items must be strings');
         }
       } catch (e) {
-        throw this.log.errorWithException(`Could not parse "${capName}" capability: ${(e as Error).message}`);
+        throw this.log.errorWithException(
+          new errors.InvalidArgumentError(`Could not parse "${capName}" capability: ${(e as Error).message}`),
+        );
       }
     }
 
