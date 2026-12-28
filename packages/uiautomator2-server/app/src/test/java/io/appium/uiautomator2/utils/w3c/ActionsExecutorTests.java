@@ -17,10 +17,10 @@
 package io.appium.uiautomator2.utils.w3c;
 
 import android.graphics.Point;
+import android.graphics.Rect;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityWindowInfo;
-
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -34,10 +34,13 @@ import org.robolectric.RobolectricTestRunner;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import io.appium.uiautomator2.StaticMocks;
+import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
+import io.appium.uiautomator2.model.AppiumUIA2Driver;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.utils.AXWindowHelpers;
@@ -48,6 +51,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -63,6 +67,7 @@ public class ActionsExecutorTests {
     private final TouchState touches = new TouchState();
     private int rejectedAction = -1;
     private boolean rejectKeys;
+    private boolean closeOnKey;
 
     @Before
     public void setUp() {
@@ -84,6 +89,9 @@ public class ActionsExecutorTests {
         when(device.injectInputEvent(any(KeyEvent.class))).thenAnswer(call -> {
             KeyEvent key = call.getArgument(0);
             events.add(key.getAction() == KeyEvent.ACTION_DOWN ? "keyDown" : "keyUp");
+            if (closeOnKey) {
+                touches.close();
+            }
             return !rejectKeys;
         });
         when(device.injectInputEventAsync(any(KeyEvent.class))).thenAnswer(call -> {
@@ -116,7 +124,7 @@ public class ActionsExecutorTests {
     private boolean perform(String... fingers) {
         String json = "[" + String.join(",", fingers) + "]";
         List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
-        return new ActionsRunner(touches).perform(models);
+        return new SessionActions(touches).perform(models);
     }
 
     @Test
@@ -407,6 +415,62 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void failedSessionReplacementLeavesTheOldInputStateUsable() {
+        AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
+        String id = driver.initializeSession(Collections.emptyMap());
+        TouchState original = driver.getSessionOrThrow().getTouchState();
+        assertThrows(InvalidArgumentException.class, () ->
+                driver.initializeSession(Collections.singletonMap("waitForIdleTimeout", "invalid")));
+        assertEquals(id, driver.getSessionOrThrow().getSessionId());
+        assertFalse(original.isClosed());
+        driver.initializeSession(Collections.emptyMap());
+        assertTrue(original.isClosed());
+    }
+
+    @Test
+    public void closeStopsTheNextKeyTickAtTheSameTimestamp() {
+        closeOnKey = true;
+        String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":["
+                + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"},"
+                + "{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}";
+        assertFalse(perform(keys));
+        assertEquals(Arrays.asList("keyDown", "asyncKeyUp"), events);
+    }
+
+    @Test
+    public void aPressInTheOtherPaneSurvivesTheFocusChange() {
+        AccessibilityWindowInfo focused = mock(AccessibilityWindowInfo.class);
+        when(focused.isActive()).thenReturn(true);
+        when(focused.getId()).thenReturn(7);
+        AccessibilityWindowInfo target = mock(AccessibilityWindowInfo.class);
+        when(target.getId()).thenReturn(8);
+        when(target.getType()).thenReturn(AccessibilityWindowInfo.TYPE_APPLICATION);
+        doAnswer(call -> {
+            call.<Rect>getArgument(0).set(0, 0, 100, 100);
+            return null;
+        }).when(target).getBoundsInScreen(any(Rect.class));
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Arrays.asList(focused, target)).thenReturn(Collections.singletonList(target));
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.onActivityChanged(8, android.os.SystemClock.uptimeMillis() + 1);
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
+    public void activityOverlayDoesNotInterruptAVisibleTarget() {
+        AccessibilityWindowInfo target = mock(AccessibilityWindowInfo.class);
+        when(target.isActive()).thenReturn(true);
+        when(target.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Collections.singletonList(target));
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.onActivityChanged(8, android.os.SystemClock.uptimeMillis() + 1);
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
     public void switchingAwayAndBackResetsOnlyTheOldGesture() {
         AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
         when(window.isActive()).thenReturn(true);
@@ -414,7 +478,9 @@ public class ActionsExecutorTests {
         staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
                 .thenReturn(Arrays.asList(window));
         assertTrue(perform(finger("a", move(10), DOWN)));
+        when(window.getId()).thenReturn(8);
         touches.onActivityChanged(8, android.os.SystemClock.uptimeMillis() + 1);
+        when(window.getId()).thenReturn(7);
         touches.onActivityChanged(7, android.os.SystemClock.uptimeMillis() + 2);
         assertTrue(perform(finger("a", DOWN)));
         touches.onActivityChanged(8, 0);
@@ -430,7 +496,7 @@ public class ActionsExecutorTests {
         assertFalse(perform("{\"type\":\"key\",\"id\":\"keyboard\",\"actions\":["
                 + "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}]}"));
         assertTrue(perform(finger("a", UP)));
-        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "keyDown", "keyUp", "ACTION_UP 0@10"), events);
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "keyDown", "asyncKeyUp", "ACTION_UP 0@10"), events);
     }
 
     @Test

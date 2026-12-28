@@ -583,14 +583,20 @@ public class ActionsExecutor {
             // Different W3C ticks can share a timestamp. Keep source order within a tick.
             events.sort(Comparator.comparingInt(event -> event.tick));
             for (int first = 0, end; first < events.size(); first = end) {
+                if (touches.isClosed()) {
+                    return false;
+                }
                 end = first + 1;
                 while (end < events.size() && events.get(end).tick == events.get(first).tick) {
                     end++;
                 }
                 List<InputEventParams> tick = events.subList(first, end);
+                long lookupBefore = touches.windowLookupTimeNs();
                 if (!dispatchTick(tick, startTimestampMs, depressedMetaKeys)) {
                     return false;
                 }
+                // Do not shorten a hold or swipe to catch up after finding its target window.
+                nextEventTimestampNs += touches.windowLookupTimeNs() - lookupBefore;
             }
 
             sleepTillNextEvent(nextEventTimestampNs);

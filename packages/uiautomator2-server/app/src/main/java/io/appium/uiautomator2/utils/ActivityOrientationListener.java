@@ -68,6 +68,8 @@ public class ActivityOrientationListener implements OnAccessibilityEventListener
     // start()/stop() risks a capture cycle with NotificationListener (#797).
     private volatile OnAccessibilityEventListener originalListener = null;
     private volatile boolean isListening;
+    @Nullable
+    private volatile ActivityChangeListener activityChangeListener;
     private boolean registered = false;
     @Nullable
     private ComponentName currentComponent;
@@ -81,6 +83,14 @@ public class ActivityOrientationListener implements OnAccessibilityEventListener
             INSTANCE = new ActivityOrientationListener();
         }
         return INSTANCE;
+    }
+
+    public interface ActivityChangeListener {
+        void onActivityChanged(int windowId, long eventTime);
+    }
+
+    public void setActivityChangeListener(@Nullable ActivityChangeListener listener) {
+        activityChangeListener = listener;
     }
 
     public void start() {
@@ -130,9 +140,9 @@ public class ActivityOrientationListener implements OnAccessibilityEventListener
                 // ListView) for non-Activity source views, so only trust components that
                 // actually resolve to a manifest-declared Activity.
                 if (activityInfoOf(candidate) != null) {
-                    Session session = AppiumUIA2Driver.getInstance().getSession();
-                    if (session != null) {
-                        session.getTouchState().onActivityChanged(event.getWindowId(), event.getEventTime());
+                    ActivityChangeListener listener = activityChangeListener;
+                    if (listener != null) {
+                        listener.onActivityChanged(event.getWindowId(), event.getEventTime());
                     }
                     synchronized (currentComponentGuard) {
                         currentComponent = candidate;

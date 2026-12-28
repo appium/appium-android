@@ -39,10 +39,11 @@ public class AppiumUIA2Driver {
     }
 
     public synchronized String initializeSession(Map<String, Object> capabilities) {
+        Session replacement = new Session(UUID.randomUUID().toString(), capabilities);
         if (session != null) {
             session.getTouchState().close();
         }
-        this.session = new Session(UUID.randomUUID().toString(), capabilities);
+        this.session = replacement;
         return this.session.getSessionId();
     }
 
