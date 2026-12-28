@@ -39,7 +39,11 @@ export function requireArgs(argNames: string | string[], opts: Record<string, an
  * @param cap - The capability to parse
  * @returns The parsed capability
  */
-export function parseArray(cap: string | string[]): string[] {
+export function parseArray(cap: unknown): string[] {
+  if (Array.isArray(cap)) {
+    return cap;
+  }
+
   let parsedCaps;
   try {
     parsedCaps = JSON.parse(cap as string);

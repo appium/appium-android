@@ -11,5 +11,8 @@ describe('Utils', function () {
     it('should parse a simple string to one item array', function () {
       assert.deepStrictEqual(parseArray('abc'), ['abc']);
     });
+    it('should return an array as is', function () {
+      assert.deepStrictEqual(parseArray(['a', 'b']), ['a', 'b']);
+    });
   });
 });

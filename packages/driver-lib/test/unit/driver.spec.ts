@@ -118,6 +118,22 @@ describe('ADB server host capabilities', function () {
   });
 });
 
+describe('App list capabilities', function () {
+  const values: [string, string | string[]][] = [
+    ['an array', ['one', 'two']],
+    ['a JSON array string', '["one", "two"]'],
+    ['a plain string', 'one'],
+  ];
+  for (const capName of ['otherApps', 'uninstallOtherPackages']) {
+    for (const [valueName, value] of values) {
+      it(`should accept ${capName} given as ${valueName}`, function () {
+        const driver = new AndroidDriver();
+        assert.ok(driver.validateDesiredCaps({platformName: 'Android', [capName]: value}));
+      });
+    }
+  }
+});
+
 describe('AndroidDriver inheritance', function () {
   it('should attach commands to the prototype', function () {
     assert.ok(Object.hasOwn(AndroidDriver.prototype, 'mobileSetUiMode'));
