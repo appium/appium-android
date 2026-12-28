@@ -29,6 +29,7 @@ public final class ActionsRunner {
         this.touches = touches;
     }
 
+    /** Validate a complete request before changing any held pointers. */
     public boolean perform(List<W3CItemModel> actions) {
         List<W3CItemModel> items = new ActionsPreprocessor().preprocess(actions);
         synchronized (touches) {
@@ -47,7 +48,9 @@ public final class ActionsRunner {
     }
 
     private boolean repeatsPress(List<W3CItemModel> items) {
-        return items.stream().filter(item -> touches.isPressed(item.id) || touches.mouse.isPressed()).flatMap(item -> item.actions.stream())
+        return items.stream()
+                .filter(item -> touches.isPressed(item.id) || touches.mouse.isPressed())
+                .flatMap(item -> item.actions.stream())
                 .anyMatch(action -> ActionsConstants.ACTION_ITEM_TYPE_POINTER_DOWN.equals(action.type));
     }
 
