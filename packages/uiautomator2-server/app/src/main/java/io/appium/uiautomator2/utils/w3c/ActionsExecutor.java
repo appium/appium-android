@@ -50,6 +50,7 @@ import io.appium.uiautomator2.common.exceptions.UiAutomator2Exception;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.model.settings.CurrentDisplayId;
 import io.appium.uiautomator2.model.settings.Settings;
+import io.appium.uiautomator2.utils.Device;
 import io.appium.uiautomator2.utils.Logger;
 
 import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
@@ -381,15 +382,20 @@ public class ActionsExecutor {
 
         // The tokenizer allows only one mouse or stylus, so these never need pointer indices.
         for (MotionInputEventParams event : events) {
-            long now = SystemClock.uptimeMillis();
-            int source = event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE
-                    ? InputDevice.SOURCE_MOUSE : InputDevice.SOURCE_STYLUS;
-            MotionEvent motion = MotionEvent.obtain(startTimestamp + event.startDelta, now, event.actionCode, 1,
-                    new MotionEvent.PointerProperties[]{event.properties},
-                    new MotionEvent.PointerCoords[]{event.coordinates},
-                    metaState, event.button, 1, 1, 0, 0, source, 0);
-            if (!injectMotionEvent(motion, now)) {
-                return false;
+            if (event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE) {
+                String id = actionTokens.pointerSources.get(event.properties.id);
+                if (!touches.mouse.dispatch(id, event, metaState)) {
+                    return false;
+                }
+            } else {
+                long now = SystemClock.uptimeMillis();
+                MotionEvent motion = MotionEvent.obtain(startTimestamp + event.startDelta, now, event.actionCode, 1,
+                        new MotionEvent.PointerProperties[]{event.properties},
+                        new MotionEvent.PointerCoords[]{event.coordinates},
+                        metaState, event.button, 1, 1, 0, 0, InputDevice.SOURCE_STYLUS, 0);
+                if (!injectMotionEvent(motion, now)) {
+                    return false;
+                }
             }
         }
         return true;
@@ -519,6 +525,9 @@ public class ActionsExecutor {
         if (actionTokens.cancelPreviousGesture) {
             touches.cancelGesture();
         }
+        if (actionTokens.hasElementMoves && !touches.hasPressedPointers()) {
+            Device.waitForIdle();
+        }
         boolean success = false;
         try {
             success = dispatch();
@@ -562,11 +571,24 @@ public class ActionsExecutor {
                     end++;
                 }
                 List<InputEventParams> tick = events.subList(first, end);
+                // Time spent resolving a moving element must not shorten the next hold or drag.
+                for (InputEventParams event : tick) {
+                    if (event instanceof PointerPreparation) {
+                        long before = System.nanoTime();
+                        ((PointerPreparation) event).resolve();
+                        nextEventTimestampNs += System.nanoTime() - before;
+                    }
+                }
                 if (!dispatchTick(tick, startTimestampMs, depressedMetaKeys)) {
                     return false;
                 }
             }
 
+            // Start a standalone pause after the previous tick finishes injecting events.
+            // A pause concurrent with a move must not extend the move.
+            if (actionTokens.pauseStarts.contains(currentDeltaMs)) {
+                nextEventTimestampNs = System.nanoTime() + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
+            }
             sleepTillNextEvent(nextEventTimestampNs);
         }
         return true;

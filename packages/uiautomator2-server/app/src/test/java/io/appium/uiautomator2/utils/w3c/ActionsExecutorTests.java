@@ -17,9 +17,11 @@
 package io.appium.uiautomator2.utils.w3c;
 
 import android.graphics.Point;
+import android.graphics.Rect;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityWindowInfo;
 
+import androidx.test.uiautomator.Configurator;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -37,9 +39,14 @@ import java.util.List;
 
 import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
+import io.appium.uiautomator2.model.AndroidElement;
+import io.appium.uiautomator2.model.AppiumUIA2Driver;
+import io.appium.uiautomator2.model.ElementsCache;
+import io.appium.uiautomator2.model.Session;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.utils.AXWindowHelpers;
+import io.appium.uiautomator2.utils.Device;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -47,6 +54,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -57,6 +65,7 @@ public class ActionsExecutorTests {
     public final StaticMocks staticMocks = new StaticMocks();
 
     private final List<String> events = new ArrayList<>();
+    private final List<Integer> buttonStates = new ArrayList<>();
     private final List<Float> pressures = new ArrayList<>();
     private final List<Float> sizes = new ArrayList<>();
     private final TouchState touches = new TouchState();
@@ -72,6 +81,7 @@ public class ActionsExecutorTests {
             for (int i = 0; i < event.getPointerCount(); i++) {
                 description.append(" ").append(event.getPointerId(i)).append("@").append((int) event.getX(i));
             }
+            buttonStates.add(event.getButtonState());
             pressures.add(event.getPressure());
             sizes.add(event.getSize());
             events.add(description.toString());
@@ -103,6 +113,31 @@ public class ActionsExecutorTests {
         String json = "[" + String.join(",", fingers) + "]";
         List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
         return touches.perform(models);
+    }
+
+    @Test
+    public void pauseAlongsideAMoveDoesNotRestartTheClock() {
+        String json = "[" + finger("a", PAUSE, PAUSE) + "," + finger("b", move(10, 60)) + "]";
+        List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
+        ActionTokens tokens = new ActionsTokenizer(touches).tokenize(new ActionsPreprocessor().preprocess(models));
+        assertEquals(java.util.Collections.singleton(60L), tokens.pauseStarts);
+    }
+
+    @Test
+    public void pauseStartsAfterThePreviousReleaseReturns() {
+        List<Long> times = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            if (times.size() == 1) {
+                Thread.sleep(40);
+            }
+            times.add(System.nanoTime());
+            return true;
+        }).when(device).injectInputEvent(any(MotionEvent.class));
+
+        assertTrue(perform(finger("a", move(10), DOWN, UP, PAUSE, DOWN, UP)));
+        assertEquals(4, times.size());
+        assertTrue(times.get(2) - times.get(1) >= 20_000_000L);
     }
 
     @Test
@@ -380,6 +415,29 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void resolveElementOnceAfterPreviousTapAndReuseForRelativeMove() {
+        staticMocks.mock(Device.class);
+        AppiumUIA2Driver driver = mock(AppiumUIA2Driver.class);
+        staticMocks.mock(AppiumUIA2Driver.class).when(AppiumUIA2Driver::getInstance).thenReturn(driver);
+        Session session = mock(Session.class);
+        ElementsCache cache = mock(ElementsCache.class);
+        AndroidElement element = mock(AndroidElement.class);
+        when(driver.getSessionOrThrow()).thenReturn(session);
+        when(session.getElementsCache()).thenReturn(cache);
+        when(cache.get("target")).thenReturn(element);
+        when(element.getBounds()).thenAnswer(call -> {
+            assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+            return new Rect(70, 10, 90, 30);
+        });
+
+        String target = move(5).replace("}", ",\"origin\":\"target\"}");
+        String relative = move(10).replace("}", ",\"origin\":\"pointer\"}");
+        assertTrue(perform(finger("a", move(10), DOWN, UP, target, DOWN, relative, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10",
+                "ACTION_DOWN 0@85", "ACTION_MOVE 0@95", "ACTION_UP 0@95"), events);
+    }
+
+    @Test
     public void interruptedTouchStartsFreshEvenWhenTheSameWindowReturns() {
         assertTrue(perform(finger("a", move(10), DOWN)));
         touches.markInterrupted();
@@ -411,6 +469,19 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void elementLookupRestoresIdleTimeoutAfterFailure() {
+        Configurator config = Configurator.getInstance();
+        long timeout = config.getWaitForIdleTimeout();
+        PointerPreparation lookup = new PointerPreparation(0, true);
+        lookup.add(() -> {
+            assertEquals(0L, config.getWaitForIdleTimeout());
+            throw new IllegalStateException("missing target");
+        });
+        assertThrows(IllegalStateException.class, lookup::resolve);
+        assertEquals(timeout, config.getWaitForIdleTimeout());
+    }
+
+    @Test
     public void onlyThePressedButtonCanReleaseATouch() {
         assertTrue(perform(finger("a", move(10), DOWN)));
         assertTrue(perform(finger("a", "{\"type\":\"pointerUp\",\"button\":1}", move(20))));
@@ -420,10 +491,168 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void forwardButtonCannotReleaseTheMiddleButton() {
+        String middleDown = "{\"type\":\"pointerDown\",\"button\":1}";
+        String forwardUp = "{\"type\":\"pointerUp\",\"button\":4}";
+        String middleUp = "{\"type\":\"pointerUp\",\"button\":1}";
+        assertTrue(perform(mouse(move(10), middleDown)));
+        assertTrue(perform(mouse(forwardUp)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10"), events);
+        assertTrue(perform(mouse(middleUp)));
+        assertEquals("ACTION_UP 0@10", events.get(1));
+    }
+
+    @Test
+    public void mouseButtonsUseAndroidMasksOnlyDuringPressAndDrag() {
+        int[] masks = {MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_TERTIARY,
+                MotionEvent.BUTTON_SECONDARY, MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_FORWARD};
+        for (int button = 0; button < masks.length; button++) {
+            String down = "{\"type\":\"pointerDown\",\"button\":" + button + "}";
+            String up = "{\"type\":\"pointerUp\",\"button\":" + button + "}";
+            buttonStates.clear();
+            assertTrue(perform(mouse(move(10), down, move(20), up)));
+            assertEquals(Arrays.asList(masks[button], masks[button], 0), buttonStates);
+        }
+    }
+
+    @Test
+    public void pressingAHeldMouseButtonAgainIsANoOp() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertTrue(perform(mouse(DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
+    public void mouseClicksInAdjacentTicksKeepBothReleases() {
+        assertTrue(perform(mouse(move(10), DOWN, UP, DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10",
+                "ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
+    public void mouseCancelUsesLastPositionAndClearsThePress() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertTrue(perform(mouse("{\"type\":\"pointerCancel\"}")));
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+    }
+
+    @Test
+    public void anotherMouseCannotReleaseTheHeldMouse() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertTrue(perform(mouseSource("other", move(10), UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10"), events);
+        assertTrue(perform(mouse(UP)));
+        assertEquals("ACTION_UP 0@10", events.get(1));
+    }
+
+    @Test
+    public void mouseDragIncludesInstantMove() {
+        assertTrue(perform(mouse(move(10), DOWN, move(40), UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@40", "ACTION_UP 0@40"), events);
+    }
+
+    @Test
     public void unmatchedUpDoesNotInterruptAnInstantDrag() {
         String otherUp = "{\"type\":\"pointerUp\",\"button\":1}";
         assertTrue(perform(finger("a", move(10), DOWN, otherUp, move(30), UP, UP)));
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
+    }
+
+    @Test
+    public void mouseCanDragAfterAnUnmatchedRelease() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertTrue(perform(mouse("{\"type\":\"pointerUp\",\"button\":1}", move(30), UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
+    }
+
+    @Test
+    public void mouseClickAfterWindowReplacementAcceptsSameAndDifferentSources() {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        when(window.isActive()).thenReturn(true);
+        when(window.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Arrays.asList(window));
+
+        for (String id : Arrays.asList("m", "other")) {
+            events.clear();
+            when(window.getId()).thenReturn(7);
+            assertTrue(perform(mouse(move(10), DOWN)));
+            when(window.getId()).thenReturn(8);
+            assertTrue(perform(mouseSource(id, move(30), DOWN, UP)));
+            assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                    "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
+        }
+    }
+
+    @Test
+    public void interruptedMouseCanClickAtItsLastPositionOrMoveRelativeToIt() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        touches.markInterrupted();
+        assertTrue(perform(mouse(DOWN, UP)));
+        assertTrue(perform(mouse(move(20), DOWN)));
+        touches.markInterrupted();
+        assertTrue(perform(mouse(
+                "{\"type\":\"pointerMove\",\"duration\":0,\"origin\":\"pointer\",\"x\":5,\"y\":0}", DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_DOWN 0@20", "ACTION_CANCEL 0@20",
+                "ACTION_DOWN 0@25", "ACTION_UP 0@25"), events);
+    }
+
+    @Test
+    public void mouseReleaseOnlyIgnoresRejectionAfterWindowLoss() {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        when(window.isActive()).thenReturn(true);
+        when(window.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Arrays.asList(window));
+        rejectedAction = MotionEvent.ACTION_UP;
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertFalse(touches.release());
+        assertTrue(perform(mouse(move(10), DOWN)));
+        when(window.getId()).thenReturn(8);
+        assertTrue(touches.release());
+        assertFalse(touches.hasPressedPointers());
+        assertThrows(ActionsParseException.class, () -> perform(mouse(DOWN)));
+    }
+
+    @Test
+    public void competingMouseCannotCancelAnExistingDrag() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertTrue(perform(mouseSource("other", move(10), move(20, 60), UP)));
+        assertThrows(ActionsParseException.class, () -> perform(mouseSource("other", move(10), DOWN)));
+        assertTrue(perform(mouse(UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    private static String mouseSource(String id, String... actions) {
+        return finger(id, actions).replace("touch", "mouse");
+    }
+
+    private static String mouse(String... actions) {
+        return mouseSource("m", actions);
+    }
+
+    @Test
+    public void aHeldMouseDragsAcrossRequestsAndCanHoverAfterRelease() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertTrue(perform(mouse(move(20), move(40, 40))));
+        assertTrue(perform(mouse(move(50), UP)));
+        assertEquals("ACTION_DOWN 0@10", events.get(0));
+        assertEquals("ACTION_UP 0@50", events.get(events.size() - 1));
+        assertTrue(events.subList(1, events.size() - 1).stream().allMatch(e -> e.startsWith("ACTION_MOVE")));
+        events.clear();
+        assertTrue(perform(mouse(move(50), move(60, 60))));
+        assertEquals("ACTION_HOVER_ENTER 0@50", events.get(0));
+        assertEquals("ACTION_HOVER_EXIT 0@60", events.get(events.size() - 1));
+    }
+
+    @Test
+    public void aHeldMouseIsCancelledOnSessionTeardown() {
+        assertTrue(perform(mouse(move(10), DOWN)));
+        touches.cancelQuietly();
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
     }
 
     private static ActionsExecutor executorOfWheelItems(String items) {
