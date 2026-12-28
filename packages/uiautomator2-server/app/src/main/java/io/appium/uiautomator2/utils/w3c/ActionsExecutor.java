@@ -382,15 +382,20 @@ public class ActionsExecutor {
 
         // The tokenizer allows only one mouse or stylus, so these never need pointer indices.
         for (MotionInputEventParams event : events) {
-            long now = SystemClock.uptimeMillis();
-            int source = event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE
-                    ? InputDevice.SOURCE_MOUSE : InputDevice.SOURCE_STYLUS;
-            MotionEvent motion = MotionEvent.obtain(startTimestamp + event.startDelta, now, event.actionCode, 1,
-                    new MotionEvent.PointerProperties[]{event.properties},
-                    new MotionEvent.PointerCoords[]{event.coordinates},
-                    metaState, event.button, 1, 1, 0, 0, source, 0);
-            if (!injectMotionEvent(motion, now)) {
-                return false;
+            if (event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE) {
+                String id = actionTokens.pointerSources.get(event.properties.id);
+                if (!touches.mouse.dispatch(id, event, metaState)) {
+                    return false;
+                }
+            } else {
+                long now = SystemClock.uptimeMillis();
+                MotionEvent motion = MotionEvent.obtain(startTimestamp + event.startDelta, now, event.actionCode, 1,
+                        new MotionEvent.PointerProperties[]{event.properties},
+                        new MotionEvent.PointerCoords[]{event.coordinates},
+                        metaState, event.button, 1, 1, 0, 0, InputDevice.SOURCE_STYLUS, 0);
+                if (!injectMotionEvent(motion, now)) {
+                    return false;
+                }
             }
         }
         return true;

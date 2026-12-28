@@ -54,6 +54,7 @@ public class TouchState {
         }
     }
 
+    final MouseState mouse = new MouseState();
     private List<Finger> pressed = new ArrayList<>();
     private long downTime;
 
@@ -85,7 +86,7 @@ public class TouchState {
     }
 
     boolean hasPressedPointers() {
-        return !pressed.isEmpty();
+        return !pressed.isEmpty() || mouse.isPressed();
     }
 
     private static boolean startsPress(List<W3CItemModel> items) {
@@ -137,7 +138,9 @@ public class TouchState {
 
     void finish(ActionTokens tokens) {
         positions.putAll(tokens.positions);
-        if (!pressed.isEmpty() && windowId == null) {
+        if (!hasPressedPointers()) {
+            windowId = null;
+        } else if (windowId == null) {
             try {
                 windowId = AXWindowHelpers.getWindows().stream().filter(AccessibilityWindowInfo::isActive)
                         .map(AccessibilityWindowInfo::getId).findFirst().orElse(null);
@@ -164,6 +167,11 @@ public class TouchState {
             pressed.clear();
             windowId = null;
         }
+        try {
+            mouse.cancel();
+        } catch (RuntimeException e) {
+            Logger.warn("Could not cancel mouse: " + e.getMessage());
+        }
     }
 
     public synchronized boolean release() {
@@ -176,7 +184,7 @@ public class TouchState {
                     return windowDisappeared();
                 }
             }
-            return true;
+            return mouse.release() || windowDisappeared();
         } finally {
             cancelQuietly();
         }
