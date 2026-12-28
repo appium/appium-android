@@ -25,13 +25,22 @@ import androidx.core.content.ContextCompat;
 
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 import io.appium.uiautomator2.model.Session;
+import io.appium.uiautomator2.utils.ActivityOrientationListener;
 
-/** Handles system interruptions even when the launcher sends no Activity event. */
+/** Observes Activity transitions and system interruptions for the current session. */
 final class InputInterruptionListener extends BroadcastReceiver {
     void start(Context context) {
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
         ContextCompat.registerReceiver(context, this, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        ActivityOrientationListener.getInstance().setActivityChangeListener(this::onActivityChanged);
+    }
+
+    private void onActivityChanged(int windowId, long eventTime) {
+        Session session = AppiumUIA2Driver.getInstance().getSession();
+        if (session != null) {
+            session.getTouchState().onActivityChanged(windowId, eventTime);
+        }
     }
 
     @Override
@@ -48,6 +57,7 @@ final class InputInterruptionListener extends BroadcastReceiver {
     }
 
     void stop(Context context) {
+        ActivityOrientationListener.getInstance().setActivityChangeListener(null);
         context.unregisterReceiver(this);
         Session session = AppiumUIA2Driver.getInstance().getSession();
         if (session != null) {

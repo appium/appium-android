@@ -16,6 +16,7 @@
 
 package io.appium.uiautomator2.utils.w3c;
 
+import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -55,6 +56,7 @@ public class TouchState {
     final MouseState mouse = new MouseState();
     private List<Finger> pressed = new ArrayList<>();
     private long downTime;
+    private long windowLookupTimeNs;
 
     private final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
     private volatile Gesture gesture;
@@ -78,11 +80,12 @@ public class TouchState {
         }
     }
 
-    /** Only a confirmed Activity change after DOWN can interrupt the current gesture. */
+    /** A focus change alone need not cancel a press in another visible pane. */
     public void onActivityChanged(int newWindowId, long eventTime) {
         Gesture current = gesture;
         if (current != null && current.windowId != null && newWindowId >= 0
-                && current.windowId != newWindowId && eventTime > current.startedAt) {
+                && current.windowId != newWindowId && eventTime > current.startedAt
+                && windowDisappeared()) {
             current.interrupted = true;
         }
     }
@@ -91,12 +94,6 @@ public class TouchState {
     public void close() {
         closed = true;
         cancelQuietly();
-    }
-
-    /** Cancel held pointers and forget their positions. Serialized with perform and release. */
-    public synchronized void cancelQuietly() {
-        positions.clear();
-        cancelGesture();
     }
 
     /** Lift contacts in reverse order and clear positions even if Android rejects a release. */
@@ -150,15 +147,40 @@ public class TouchState {
         }
     }
 
-    void beginGesture() {
-        Integer windowId = null;
+    long windowLookupTimeNs() {
+        return windowLookupTimeNs;
+    }
+
+    void beginGesture(MotionEvent.PointerCoords point) {
+        long start = System.nanoTime();
         try {
-            windowId = AXWindowHelpers.getWindows().stream().filter(AccessibilityWindowInfo::isActive)
-                    .map(AccessibilityWindowInfo::getId).findFirst().orElse(null);
+            gesture = new Gesture(targetWindow(point));
+        } finally {
+            windowLookupTimeNs += System.nanoTime() - start;
+        }
+    }
+
+    @Nullable
+    private static Integer targetWindow(MotionEvent.PointerCoords point) {
+        // In split screen the focused app can be in the other pane. Windows are in Z order.
+        Integer active = null;
+        Rect bounds = new Rect();
+        try {
+            for (AccessibilityWindowInfo window : AXWindowHelpers.getWindows()) {
+                if (window.isActive()) {
+                    active = window.getId();
+                }
+                if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    window.getBoundsInScreen(bounds);
+                    if (bounds.contains((int) point.x, (int) point.y)) {
+                        return window.getId();
+                    }
+                }
+            }
         } catch (RuntimeException e) {
             Logger.debug("Could not identify touch window: " + e.getMessage());
         }
-        gesture = new Gesture(windowId);
+        return active;
     }
 
     void finish(ActionTokens tokens) {
@@ -244,6 +266,12 @@ public class TouchState {
         return moved == null || move(moved, metaState);
     }
 
+    /** Cancel held pointers and forget their positions. Serialized with perform and release. */
+    private synchronized void cancelQuietly() {
+        positions.clear();
+        cancelGesture();
+    }
+
     private int indexOf(String source) {
         for (int i = 0; i < pressed.size(); i++) {
             if (pressed.get(i).source.equals(source)) {
@@ -273,7 +301,7 @@ public class TouchState {
         List<Finger> next = new ArrayList<>(pressed);
         next.add(new Finger(source, nextId(), event.button, event.coordinates));
         if (pressed.isEmpty()) {
-            beginGesture();
+            beginGesture(event.coordinates);
             downTime = SystemClock.uptimeMillis();
         }
         int action = pressed.isEmpty() ? MotionEvent.ACTION_DOWN
