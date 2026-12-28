@@ -2689,6 +2689,22 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".view.InputEvents" android:exported="true"
+                  android:label="Views/Input Events/Touch Event Recorder">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="appium.android.intent.category.SAMPLE_CODE" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".view.GestureTiming" android:exported="true"
+                  android:label="Views/Input Events/Gesture Timing">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="appium.android.intent.category.SAMPLE_CODE" />
+            </intent-filter>
+        </activity>
+
         <activity android:name=".view.SplitTouchView"
                   android:exported="true"
                   android:label="Views/Splitting Touches across Views">
