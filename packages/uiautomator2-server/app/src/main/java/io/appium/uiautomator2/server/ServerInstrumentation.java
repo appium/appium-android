@@ -20,6 +20,7 @@ import android.app.UiAutomation;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -28,6 +29,8 @@ import androidx.annotation.Nullable;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.Configurator;
 
+import io.appium.uiautomator2.model.AppiumUIA2Driver;
+import io.appium.uiautomator2.model.Session;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.model.settings.ShutdownOnPowerDisconnect;
 import io.appium.uiautomator2.server.mjpeg.MjpegScreenshotServer;
@@ -49,6 +52,20 @@ public class ServerInstrumentation {
     public static final long MAX_TEST_DURATION = 24 * 60 * 60 * 1000;
 
     private static ServerInstrumentation instance;
+
+    // Home and screen off can interrupt a gesture without changing the window ID on return.
+    private final BroadcastReceiver inputInterruptions = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+                    || "homekey".equals(intent.getStringExtra("reason"))) {
+                Session session = AppiumUIA2Driver.getInstance().getSession();
+                if (session != null) {
+                    session.getTouchState().markInterrupted();
+                }
+            }
+        }
+    };
 
     private final PowerManager powerManager;
     private final int httpServerPort;
@@ -127,6 +144,7 @@ public class ServerInstrumentation {
                 stopMjpegServer();
                 releaseWakeLock();
                 stopHttpServer();
+                getApplicationContext().unregisterReceiver(inputInterruptions);
                 Logger.info("ServerInstrumentation stopped");
             } finally {
                 if (null != shutdownLatch) {
@@ -147,6 +165,9 @@ public class ServerInstrumentation {
             Logger.info(String.format("buildConfig: %s", new Gson().toJson(BuildUtils.getBuildConfig())));
             shutdownLatch = new CountDownLatch(1);
             acquireWakeLock(MAX_TEST_DURATION);
+            IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+            getApplicationContext().registerReceiver(inputInterruptions, filter);
             startHttpServer();
             startMjpegServer();
             //client to wait for io.appium.uiautomator2.server to up

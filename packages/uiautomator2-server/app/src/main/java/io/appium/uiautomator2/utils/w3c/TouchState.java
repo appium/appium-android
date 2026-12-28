@@ -58,9 +58,22 @@ public class TouchState {
 
     private final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
     private Integer windowId;
+    private volatile boolean interrupted;
+
+    // Never inject events on the broadcast receiver's thread.
+    public void markInterrupted() {
+        interrupted = true;
+    }
 
     public synchronized boolean perform(List<W3CItemModel> actions) {
-        ActionTokens tokens = new ActionsTokenizer(this).tokenize(new ActionsPreprocessor().preprocess(actions));
+        List<W3CItemModel> items = new ActionsPreprocessor().preprocess(actions);
+        if (!hasPressedPointers()) {
+            interrupted = false;
+        }
+        boolean lost = interrupted || (hasPressedPointers() && startsPress(items) && windowDisappeared());
+        // Validate against the state the new gesture will see before cancelling stale input.
+        ActionTokens tokens = new ActionsTokenizer(lost ? new TouchState() : this).tokenize(items);
+        tokens.cancelPreviousGesture = lost;
         return new ActionsExecutor(tokens, this).execute();
     }
 
@@ -68,19 +81,23 @@ public class TouchState {
         return !pressed.isEmpty();
     }
 
+    private static boolean startsPress(List<W3CItemModel> items) {
+        return items.stream().flatMap(item -> item.actions.stream())
+                .anyMatch(action -> ActionsConstants.ACTION_ITEM_TYPE_POINTER_DOWN.equals(action.type));
+    }
+
     // A dialog may hide the receiving window from accessibility while it still
     // owns the gesture. Only check for a lost window when starting a new press.
-    void checkWindow() {
-        if (pressed.isEmpty() || windowId == null) {
-            return;
+    private boolean windowDisappeared() {
+        if (windowId == null) {
+            return false;
         }
         try {
             List<AccessibilityWindowInfo> windows = AXWindowHelpers.getWindows();
-            if (!windows.isEmpty() && windows.stream().noneMatch(window -> window.getId() == windowId)) {
-                cancelQuietly();
-            }
+            return !windows.isEmpty() && windows.stream().noneMatch(window -> window.getId() == windowId);
         } catch (RuntimeException e) {
             Logger.debug("Could not check touch window: " + e.getMessage());
+            return false;
         }
     }
 
@@ -97,6 +114,7 @@ public class TouchState {
     }
 
     public synchronized void cancelQuietly() {
+        interrupted = false;
         try {
             if (!pressed.isEmpty() && !inject(MotionEvent.ACTION_CANCEL, pressed, 0, false)) {
                 Logger.warn("Could not cancel W3C touches");
@@ -112,6 +130,9 @@ public class TouchState {
 
     public synchronized boolean release() {
         try {
+            if (interrupted) {
+                return true;
+            }
             while (!pressed.isEmpty()) {
                 if (!lift(pressed.size() - 1, 0)) {
                     return false;
