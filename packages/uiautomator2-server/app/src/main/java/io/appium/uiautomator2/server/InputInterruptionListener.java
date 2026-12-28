@@ -20,27 +20,29 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.os.Build;
+
+import androidx.core.content.ContextCompat;
 
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 import io.appium.uiautomator2.model.Session;
 
-/** Screen-off has no Activity transition. Home and app switches use validated window events. */
+/** Handles system interruptions even when the launcher sends no Activity event. */
 final class InputInterruptionListener extends BroadcastReceiver {
     void start(Context context) {
-        // SCREEN_OFF is protected. Do not accept arbitrary CLOSE_SYSTEM_DIALOGS broadcasts.
-        IntentFilter screenOff = new IntentFilter(Intent.ACTION_SCREEN_OFF);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(this, screenOff, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            context.registerReceiver(this, screenOff);
-        }
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+        ContextCompat.registerReceiver(context, this, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        String reason = intent.getStringExtra("reason");
+        if (!Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+                && !"homekey".equals(reason) && !"recentapps".equals(reason)) {
+            return;
+        }
         Session session = AppiumUIA2Driver.getInstance().getSession();
-        if (session != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+        if (session != null) {
             session.getTouchState().markInterrupted();
         }
     }
