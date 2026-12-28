@@ -57,6 +57,12 @@ public class ActionsPreprocessor {
         }
     }
 
+    private static boolean acceptsPressure(String type) {
+        return ActionsConstants.ACTION_ITEM_TYPE_POINTER_DOWN.equals(type)
+                || ActionsConstants.ACTION_ITEM_TYPE_POINTER_UP.equals(type)
+                || ActionsConstants.ACTION_ITEM_TYPE_POINTER_MOVE.equals(type);
+    }
+
     private static void validateGestures(String actionId, String actionType, List<W3CGestureModel> gestures) {
         List<String> allowedItemTypes = allowedGestures(actionType);
         for (W3CGestureModel gesture : gestures) {
@@ -64,6 +70,10 @@ public class ActionsPreprocessor {
                 throw new ActionsParseException(
                         String.format("All items of '%s' action must have the %s key set",
                                 actionId, ACTION_ITEM_TYPE_KEY));
+            }
+            if (gesture.pressure != null && acceptsPressure(gesture.type)
+                    && (!Double.isFinite(gesture.pressure) || gesture.pressure < 0 || gesture.pressure > 1)) {
+                throw new ActionsParseException("Pointer pressure must be between 0 and 1 for '" + actionId + "'");
             }
             if (!allowedItemTypes.contains(gesture.type)) {
                 throw new ActionsParseException(String.format(

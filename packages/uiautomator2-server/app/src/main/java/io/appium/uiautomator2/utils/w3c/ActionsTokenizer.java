@@ -129,14 +129,10 @@ public class ActionsTokenizer {
     }
 
 
-    private static long extractDuration(final W3CItemModel item, final W3CGestureModel gesture) {
+    private long durationForTick(W3CItemModel item, W3CGestureModel gesture, int tick) {
+        // Missing durations inherit the longest action in this tick. An explicit zero stays instant.
         if (gesture.duration == null) {
-            throw new ActionsParseException(
-                String.format(
-                    "Missing %s key for action item '%s' of action with id '%s'",
-                    ACTION_ITEM_DURATION_KEY, gesture.type, item.id
-                )
-            );
+            return tickStarts[tick + 1] - tickStarts[tick];
         }
         if (gesture.duration < 0) {
             throw new ActionsParseException(
@@ -146,7 +142,7 @@ public class ActionsTokenizer {
                 )
             );
         }
-        return gesture.duration;
+        return alignDuration(gesture.duration);
     }
 
     @Nullable
@@ -298,7 +294,7 @@ public class ActionsTokenizer {
                     )
                 );
             }
-            timeDelta += alignDuration(extractDuration(item, gesture));
+            timeDelta += durationForTick(item, gesture, tick);
             recordEventParams(timeDelta, null);
         }
     }
@@ -312,7 +308,7 @@ public class ActionsTokenizer {
             timeDelta = alignToTick(timeDelta, tickIdx);
             switch (gesture.type) {
                 case ACTION_ITEM_TYPE_PAUSE:
-                    timeDelta += alignDuration(extractDuration(item, gesture));
+                    timeDelta += durationForTick(item, gesture, tickIdx);
                     recordEventParams(timeDelta, null);
                     break;
                 case ACTION_ITEM_TYPE_KEY_DOWN:
@@ -589,7 +585,7 @@ public class ActionsTokenizer {
             timeDelta = alignToTick(timeDelta, actionItemIdx);
             switch (gesture.type) {
                 case ACTION_ITEM_TYPE_PAUSE: {
-                    timeDelta += alignDuration(extractDuration(item, gesture));
+                    timeDelta += durationForTick(item, gesture, actionItemIdx);
                     recordEventParams(timeDelta, null);
                 }
                 break;
@@ -656,7 +652,7 @@ public class ActionsTokenizer {
                 }
                 break;
                 case ACTION_ITEM_TYPE_POINTER_MOVE: {
-                    long duration = alignDuration(extractDuration(item, gesture));
+                    long duration = durationForTick(item, gesture, actionItemIdx);
                     final MotionEvent.PointerCoords previous = position;
                     final MotionEvent.PointerCoords endCoordinates = prepareMoveTarget(actionId, gesture, previous);
                     position = endCoordinates;

@@ -703,18 +703,19 @@ public class W3CActionsTokenizationTests {
         actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
     }
 
-    @Test(expected = ActionsParseException.class)
-    public void verifyChainCompilationFailsIfNoDurationIsProvided() {
-        final String actionJson = "[ {" +
-                "\"type\": \"pointer\"," +
-                "\"id\": \"mouse1\"," +
-                "\"actions\": [" +
-                "{\"type\": \"pointerMove\", \"x\": 100, \"y\": 100}," +
-                "{\"type\": \"pointerDown\", \"button\": 1}," +
-                "{\"type\": \"pointerMove\", \"duration\": 10, \"origin\": \"pointer\", \"x\": -50, \"y\": 0}," +
-                "{\"type\": \"pointerUp\", \"button\": 1}]" +
-                "} ]";
-        actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
+    @Test
+    public void omittedDurationUsesTheSharedTickDuration() {
+        String json = "[{\"type\":\"pointer\",\"id\":\"finger\",\"actions\":["
+                + "{\"type\":\"pointerMove\",\"x\":100,\"y\":100},"
+                + "{\"type\":\"pointerDown\",\"button\":0},"
+                + "{\"type\":\"pointerMove\",\"x\":160,\"y\":100},"
+                + "{\"type\":\"pointerUp\",\"button\":0}]},"
+                + "{\"type\":\"none\",\"id\":\"clock\",\"actions\":["
+                + "{\"type\":\"pause\"},{\"type\":\"pause\"},{\"type\":\"pause\",\"duration\":60}]}]";
+        ActionTokens tokens = actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(json)));
+        assertEquals(60L, tokens.maxTimeDelta());
+        assertEquals(MotionEvent.ACTION_MOVE,
+                ((MotionInputEventParams) tokens.eventsAt(20).get(0)).actionCode);
     }
 
     @Test(expected = ActionsParseException.class)
