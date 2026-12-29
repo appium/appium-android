@@ -885,13 +885,13 @@ package:com.android.chrome`;
       assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.SearchActivity`);
     });
 
-    it('should preserve launcher order when multiple launchers match INFO', async function () {
+    it('should follow INFO order when multiple launchers match INFO', async function () {
       stubShell({
         [resolveCmd]: severalActivities,
         [launcherQueryCmd]: `${pkg}/.VoiceSearchActivity\n${pkg}/.SearchActivity\n`,
         [infoQueryCmd]: `${pkg}/.SearchActivity\n${pkg}/.VoiceSearchActivity\n`,
       });
-      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.VoiceSearchActivity`);
+      assert.strictEqual(await adb.resolveLaunchableActivity(pkg), `${pkg}/.SearchActivity`);
     });
 
     it('should return the first launcher activity if none has the INFO category', async function () {

@@ -70,7 +70,7 @@ export function isValidClass(this: ADB, classString: string): boolean {
  * given package. It is expected the package is already installed on
  * the device under test.
  * If the package has several launcher activities and Android cannot choose between them
- * then the one having the INFO category is preferred over the first one in the list.
+ * then the first INFO result that is also a launcher is preferred over the first launcher.
  *
  * @param pkg - The target package identifier
  * @param opts - Options for resolving the activity
@@ -1144,8 +1144,9 @@ async function findLauncherActivity(adb: ADB, pkg: string): Promise<string | und
   }
 
   // A single query would require both categories in the same intent filter.
-  const infoActivities = new Set(await queryActivities(INFO_CATEGORY));
-  return launchers.find((name) => infoActivities.has(name)) ?? launchers[0];
+  const launcherNames = new Set(launchers);
+  const infoActivities = await queryActivities(INFO_CATEGORY);
+  return infoActivities.find((name) => launcherNames.has(name)) ?? launchers[0];
 }
 
 /**
