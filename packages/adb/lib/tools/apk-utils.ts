@@ -103,18 +103,19 @@ export async function cacheApk(this: ADB, apkPath: string, options: CachingOptio
   try {
     const errorMarker = '_ERROR_';
     let lsOutput: string | null = null;
-    if (this._areExtendedLsOptionsSupported === true || typeof this._areExtendedLsOptionsSupported !== 'boolean') {
+    const features = this._deviceFeatures;
+    if (features.supportsExtendedLs !== false) {
       // Constant shell expression (redirection and fallback), no client data: intentionally not quoted
       lsOutput = await this.shell([`ls -t -1 ${REMOTE_CACHE_ROOT} 2>&1 || echo ${errorMarker}`], {quoteArgs: false});
     }
     if (typeof lsOutput !== 'string' || (lsOutput.includes(errorMarker) && !lsOutput.includes(REMOTE_CACHE_ROOT))) {
-      if (typeof this._areExtendedLsOptionsSupported !== 'boolean') {
+      if (features.supportsExtendedLs === undefined) {
         log.debug('The current Android API does not support extended ls options. Defaulting to no-options call');
       }
       lsOutput = await this.shell([`ls ${REMOTE_CACHE_ROOT} 2>&1 || echo ${errorMarker}`], {quoteArgs: false});
-      this._areExtendedLsOptionsSupported = false;
+      features.supportsExtendedLs = false;
     } else {
-      this._areExtendedLsOptionsSupported = true;
+      features.supportsExtendedLs = true;
     }
     if (lsOutput.includes(errorMarker)) {
       throw new Error(lsOutput.substring(0, lsOutput.indexOf(errorMarker)));

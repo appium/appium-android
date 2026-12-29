@@ -66,12 +66,12 @@ export async function initBundletool(this: ADB): Promise<void> {
  * @returns The API level, cached until a different device is selected.
  */
 export async function getApiLevel(this: ADB): Promise<number> {
-  if (Number.isInteger(this._apiLevel)) {
-    return this._apiLevel as number;
+  const features = this._deviceFeatures;
+  if (features.apiLevel !== undefined) {
+    return features.apiLevel;
   }
 
   try {
-    const deviceId = this.curDeviceId;
     const strOutput = await this.getDeviceProperty('ro.build.version.sdk');
     let apiLevel = parseInt(strOutput.trim(), 10);
 
@@ -90,9 +90,7 @@ export async function getApiLevel(this: ADB): Promise<number> {
     if (isNaN(apiLevel)) {
       throw new Error(`The actual output '${strOutput}' cannot be converted to an integer`);
     }
-    if (this.curDeviceId === deviceId) {
-      this._apiLevel = apiLevel;
-    }
+    features.apiLevel = apiLevel;
     log.debug(`Device API level: ${apiLevel}`);
     return apiLevel;
   } catch (e) {

@@ -17,16 +17,12 @@ const KEYCODE_WAKEUP = 224;
  * @return True if supported. The result is cached until the selected device changes.
  */
 export async function isLockManagementSupported(this: ADB): Promise<boolean> {
-  if (typeof this._isLockManagementSupported === 'boolean') {
-    return this._isLockManagementSupported;
+  const features = this._deviceFeatures;
+  if (features.supportsLockManagement === undefined) {
+    features.supportsLockManagement = (await this.getApiLevel()) >= 27;
+    log.debug(`Extended lock settings management is ${features.supportsLockManagement ? '' : 'not '}supported`);
   }
-  const deviceId = this.curDeviceId;
-  const supported = (await this.getApiLevel()) >= 27;
-  if (deviceId === this.curDeviceId) {
-    this._isLockManagementSupported = supported;
-  }
-  log.debug(`Extended lock settings management is ${supported ? '' : 'not '}supported`);
-  return supported;
+  return features.supportsLockManagement;
 }
 
 /**

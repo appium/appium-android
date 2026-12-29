@@ -48,19 +48,20 @@ export const DEFAULT_OPTS = {
   listenAllNetwork: false,
 } as const;
 
+interface DeviceFeaturesCache {
+  apiLevel?: number;
+  supportsLockManagement?: boolean;
+  supportsPsA?: boolean;
+  supportsExtendedLs?: boolean;
+}
+
 export class ADB implements ADBOptions {
   adbHost?: string;
   adbPort?: number;
-  _apiLevel: number | undefined;
+  _deviceFeatures: DeviceFeaturesCache = {};
   _logcatStartupParams: LogcatOpts | undefined;
-  _doesPsSupportAOption: boolean | undefined;
-  _isPgrepAvailable: boolean | undefined;
-  _canPgrepUseFullCmdLineSearch: boolean | undefined;
-  _isPidofAvailable: boolean | undefined;
   _memoizedFeatures: (() => Promise<string>) | undefined;
-  _areExtendedLsOptionsSupported: boolean | undefined;
   remoteAppsCache: LRUCache<string, string> | undefined;
-  _isLockManagementSupported: boolean | undefined;
 
   sdkRoot?: string;
   udid?: string;

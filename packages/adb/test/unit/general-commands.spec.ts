@@ -131,13 +131,13 @@ describe('general commands', function () {
         assert.strictEqual(await adb.getApiLevel(), apiLevel);
       });
       it('should call shell with correct args with Q preview device', async function () {
-        adb._apiLevel = undefined;
+        adb._deviceFeatures = {};
         mocks.adb.expects('getDeviceProperty').once().withExactArgs('ro.build.version.sdk').returns('28');
         mocks.adb.expects('getDeviceProperty').once().withExactArgs('ro.build.version.release').returns('q');
         assert.strictEqual(await adb.getApiLevel(), 29);
       });
       it('should call shell with correct args with R preview device', async function () {
-        adb._apiLevel = undefined;
+        adb._deviceFeatures = {};
         mocks.adb.expects('getDeviceProperty').once().withExactArgs('ro.build.version.sdk').returns('29');
         mocks.adb.expects('getDeviceProperty').once().withExactArgs('ro.build.version.release').returns('R');
         assert.strictEqual(await adb.getApiLevel(), 30);

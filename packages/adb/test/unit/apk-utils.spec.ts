@@ -475,9 +475,25 @@ describe('Apk-utils', function () {
     });
   });
   describe('cacheApk', function () {
+    it('should not cache a late ls fallback for the next device', async function () {
+      const device = new ADB({udid: 'first'});
+      mocks.fs.expects('hash').twice().returns('123');
+      const shell = sandbox.stub(device, 'shell').resolves('123.apk');
+      const extendedLs = shell.withArgs([`ls -t -1 ${REMOTE_CACHE_ROOT} 2>&1 || echo _ERROR_`]);
+      extendedLs.onFirstCall().callsFake(async () => {
+        device.setDeviceId('second');
+        return '_ERROR_';
+      });
+
+      await device.cacheApk('app.apk');
+      await device.cacheApk('app.apk');
+
+      sinon.assert.calledTwice(extendedLs);
+    });
+
     it('should remove extra apks from the cache', async function () {
       const apkPath = '/dummy/foo.apk';
-      adb._areExtendedLsOptionsSupported = true;
+      adb._deviceFeatures.supportsExtendedLs = true;
       mocks.adb
         .expects('shell')
         .once()
@@ -510,7 +526,7 @@ describe('Apk-utils', function () {
     it('should add apk into the cache if it is not there yet', async function () {
       const apkPath = '/dummy/foo.apk';
       const hash = '12345';
-      adb._areExtendedLsOptionsSupported = true;
+      adb._deviceFeatures.supportsExtendedLs = true;
       mocks.fs.expects('hash').withExactArgs(apkPath).returns(hash);
       mocks.adb
         .expects('shell')
