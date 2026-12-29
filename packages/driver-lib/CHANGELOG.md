@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.0.21](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.20...appium-android-driver@17.0.21) (2026-12-29)
+
+### Bug Fixes
+
+* **driver-lib:** finalize sessions even when Android cleanup fails ([#252](https://github.com/appium/appium-android/issues/252)) ([033b5ef](https://github.com/appium/appium-android/commit/033b5ef1ba52731edf9e455954a15826346a0550))
+
+
 ## [17.0.20](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.19...appium-android-driver@17.0.20) (2026-12-29)
 
 **Note:** Version bump only for package appium-android-driver
