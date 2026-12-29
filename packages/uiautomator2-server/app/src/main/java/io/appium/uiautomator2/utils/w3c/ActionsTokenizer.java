@@ -655,6 +655,10 @@ public class ActionsTokenizer {
             if (tracksPress && isPointerDown && button == recentButton) {
                 return;
             }
+            if (mouse && isPointerDown) {
+                throw new ActionsParseException("Cannot press mouse button " + button
+                        + " while button " + recentButton + " is already held by '" + actionId + "'");
+            }
             if (isPointerDown || recentDownDelta == timeDelta) {
                 throw new ActionsParseException(
                     String.format(
@@ -714,7 +718,7 @@ public class ActionsTokenizer {
                 recordEventParams(timeDelta, preparation);
             }
             position = endCoordinates;
-            if (tracksPress && !otherMouseHeld) {
+            if (tracksPress) {
                 tokenizedActions.getPositions().put(actionId, position);
             }
             // Android has one mouse stream. Hovering must not cancel another source's drag.

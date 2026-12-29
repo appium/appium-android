@@ -433,8 +433,8 @@ public class ActionsExecutor {
             if (event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE) {
                 String id = actionTokens.getPointerSources().get(event.properties.id);
                 dispatchedPointer = true;
-                if (event.actionCode == MotionEvent.ACTION_DOWN && !touches.mouse.isPressed()) {
-                    touches.beginGesture(event.coordinates);
+                if (event.actionCode == MotionEvent.ACTION_DOWN) {
+                    touches.beginGestureIfIdle(event.coordinates);
                 }
                 if (!touches.mouse.dispatch(id, event, metaState)) {
                     return false;
