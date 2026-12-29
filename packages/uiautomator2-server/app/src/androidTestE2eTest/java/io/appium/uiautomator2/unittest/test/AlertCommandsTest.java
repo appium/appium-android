@@ -130,8 +130,9 @@ public class AlertCommandsTest extends BaseTest {
         settings.addProperty("deferAccessibilityCacheReset", true);
         JsonObject defaultSettings = getSettings().getValue(JsonObject.class);
         defaultSettings.keySet().retainAll(settings.keySet());
-        updateSettings(settings);
+        Response restoreResponse;
         try {
+            assertTrue(updateSettings(settings).isSuccessful());
             // With these settings the second page source does not reset the accessibility cache
             for (int i = 0; i < 2; i++) {
                 assertEquals("I am a secure dialog!", getAlertText().getValue(String.class));
@@ -142,10 +143,17 @@ public class AlertCommandsTest extends BaseTest {
             assertEquals(HttpResponseStatus.NOT_FOUND.code(),
                     findElement(By.id("android:id/parentPanel")).code());
             assertTrue(acceptAlert(null).isSuccessful());
+            waitForElement(By.accessibilityId("Show secure dialog"));
+
+            // A missing alert must also restore compression before the next page source.
+            assertEquals(HttpResponseStatus.NOT_FOUND.code(), getAlertText().code());
+            String activitySource = source().getValue(String.class);
+            assertTrue(activitySource.contains("Show secure dialog"));
+            assertFalse(activitySource.contains("resource-id=\"android:id/content\""));
         } finally {
-            updateSettings(defaultSettings);
+            restoreResponse = updateSettings(defaultSettings);
         }
-        waitForElement(By.accessibilityId("Show secure dialog"));
+        assertTrue(restoreResponse.isSuccessful());
     }
 
     @Test
