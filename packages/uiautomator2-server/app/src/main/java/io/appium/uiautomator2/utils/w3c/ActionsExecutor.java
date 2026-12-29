@@ -586,15 +586,17 @@ public class ActionsExecutor {
             if (touches.isClosed()) {
                 return false;
             }
-            final List<InputEventParams> events = actionTokens.eventsAt(currentDeltaMs);
+            List<InputEventParams> events = actionTokens.eventsAt(currentDeltaMs);
             nextEventTimestampNs += EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
-            if (events == null || events.isEmpty()) {
-                sleepTillNextEvent(nextEventTimestampNs);
-                continue;
+            // A pause can start between samples, with no event to inject at this timestamp.
+            if (events == null) {
+                events = Collections.emptyList();
             }
 
             // Different W3C ticks can share a timestamp. Keep source order within a tick.
-            events.sort(Comparator.comparingInt(event -> event.tick));
+            if (events.size() > 1) {
+                events.sort(Comparator.comparingInt(event -> event.tick));
+            }
             for (int first = 0, end; first < events.size(); first = end) {
                 if (touches.isClosed()) {
                     return false;

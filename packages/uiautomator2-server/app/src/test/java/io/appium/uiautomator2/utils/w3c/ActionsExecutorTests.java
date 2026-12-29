@@ -171,6 +171,26 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void pauseAfterTimedMoveStartsWhenTheLastMoveReturns() {
+        List<Long> times = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            MotionEvent event = call.getArgument(0);
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE && event.getX() == 50) {
+                Thread.sleep(40);
+                times.add(System.nanoTime());
+            } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                times.add(System.nanoTime());
+            }
+            return true;
+        }).when(device).injectInputEvent(any(MotionEvent.class));
+
+        assertTrue(perform(finger("a", move(10), DOWN, move(50, 60), PAUSE, UP)));
+        assertEquals(2, times.size());
+        assertTrue(times.get(1) - times.get(0) >= 20_000_000L);
+    }
+
+    @Test
     public void pauseStartsAfterThePreviousReleaseReturns() {
         List<Long> times = new ArrayList<>();
         CustomUiDevice device = CustomUiDevice.getInstance();
