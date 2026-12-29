@@ -40,7 +40,8 @@ export async function getStrings(
     return result;
   };
 
-  const options: AndroidDriverOpts = stringFile ? {...this.opts, app: stringFile} : this.opts;
+  const opts = this.opts as AndroidDriverOpts;
+  const options: AndroidDriverOpts = stringFile ? {...opts, app: stringFile} : opts;
 
   return preprocessStringsMap(await extractStringsFromResources(this, language, options));
 }

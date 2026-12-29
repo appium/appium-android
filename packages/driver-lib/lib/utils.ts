@@ -34,28 +34,29 @@ export function requireArgs(argNames: string | string[], opts: Record<string, an
 }
 
 /**
- * Parses a capability into an array
+ * Parses a capability into an array of strings
  *
- * @param cap - The capability to parse
+ * @param cap - The capability to parse: a string, a JSON array string or an array
  * @returns The parsed capability
+ * @throws {Error} If the value is not a string or an array, or if any array item is not a string
  */
 export function parseArray(cap: unknown): string[] {
-  if (Array.isArray(cap)) {
-    return cap;
+  let items: unknown = cap;
+  if (typeof cap === 'string') {
+    try {
+      items = JSON.parse(cap);
+    } catch {}
+    if (!Array.isArray(items)) {
+      return [cap];
+    }
   }
-
-  let parsedCaps;
-  try {
-    parsedCaps = JSON.parse(cap as string);
-  } catch {}
-
-  if (Array.isArray(parsedCaps)) {
-    return parsedCaps;
-  } else if (typeof cap === 'string') {
-    return [cap];
+  if (!Array.isArray(items)) {
+    throw new Error(`must provide a string or JSON Array; received ${String(cap)}`);
   }
-
-  throw new Error(`must provide a string or JSON Array; received ${String(cap)}`);
+  if (!items.every((item) => typeof item === 'string')) {
+    throw new Error('all array items must be strings');
+  }
+  return items;
 }
 
 /**

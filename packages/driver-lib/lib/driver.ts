@@ -238,9 +238,14 @@ import './commands/system-bars.js';
 import './commands/time.js';
 // oxlint-enable import/no-duplicates
 
-export type AndroidDriverCaps = DriverCaps<AndroidDriverConstraints>;
+/** Capabilities whose constraints cannot express "a string or an array of strings" */
+interface AppListCaps {
+  otherApps?: string | string[];
+  uninstallOtherPackages?: string | string[];
+}
+export type AndroidDriverCaps = DriverCaps<AndroidDriverConstraints> & AppListCaps;
 export type W3CAndroidDriverCaps = W3CDriverCaps<AndroidDriverConstraints>;
-export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints>;
+export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints> & AppListCaps;
 
 const EMULATOR_PATTERN = /\bemulator\b/i;
 
@@ -361,9 +366,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
         continue;
       }
       try {
-        if (parseArray(value).some((item) => typeof item !== 'string')) {
-          throw new Error('all array items must be strings');
-        }
+        parseArray(value);
       } catch (e) {
         throw this.log.errorWithException(
           new errors.InvalidArgumentError(`Could not parse "${capName}" capability: ${(e as Error).message}`),
