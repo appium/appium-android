@@ -52,18 +52,11 @@ public class InputEventsTest extends BaseTest {
     private static final String UP = "{\"type\":\"pointerUp\",\"button\":0}";
     private static final String PAUSE = "{\"type\":\"pause\",\"duration\":0}";
 
-    private static String mode() {
-        return InstrumentationRegistry.getArguments().getString("inputEvents", "false");
-    }
-
-    private static void requireFollowUps() {
-        Assume.assumeTrue("Requires the mouse state and element timing changes", "all".equals(mode()));
-    }
-
     @Override
     public void launchAUT() {
+        String mode = InstrumentationRegistry.getArguments().getString("inputEvents", "false");
         Assume.assumeTrue("Requires ApiDemos with InputEvents",
-                "true".equals(mode()) || "all".equals(mode()));
+                "true".equals(mode) || "all".equals(mode));
         dismissSystemAlert();
         restartRecorder();
     }
@@ -88,6 +81,11 @@ public class InputEventsTest extends BaseTest {
         int x = rect.get("x").getAsInt() + rect.get("width").getAsInt() / 2;
         int y = rect.get("y").getAsInt() + rect.get("height").getAsInt() / 2;
         return "{\"type\":\"pointerMove\",\"x\":" + x + ",\"y\":" + y + "}";
+    }
+
+    private static String moveToElement(String id) {
+        return "{\"type\":\"pointerMove\",\"origin\":{\"element-6066-11e4-a52e-4f735466cecf\":\""
+                + id + "\"},\"x\":0,\"y\":0,\"duration\":0}";
     }
 
     private static String finger(String id, String... actions) {
@@ -230,7 +228,6 @@ public class InputEventsTest extends BaseTest {
 
     @Test
     public void mouseReleaseAfterWindowLossDoesNotClickTheNewWindow() {
-        requireFollowUps();
         send(pointerSource("mouse", "a", move("input_check"), DOWN));
         restartRecorder();
         assertTrue(Client.delete("/actions").isSuccessful());
@@ -263,7 +260,6 @@ public class InputEventsTest extends BaseTest {
 
     @Test
     public void mouseRetainsItsPositionAfterWindowLoss() {
-        requireFollowUps();
         checkRelativeTapAfterRestart("mouse", InputDevice.SOURCE_MOUSE, MotionEvent.TOOL_TYPE_MOUSE);
     }
 
@@ -319,6 +315,16 @@ public class InputEventsTest extends BaseTest {
     }
 
     @Test
+    public void unknownElementOriginRejectsTheRequestBeforeTheFirstTap() {
+        String sequence = finger("a", move("input_check"), DOWN, UP, moveToElement("missing"), DOWN, UP);
+        assertEquals(404, performActions(sources(sequence)).code());
+        JsonObject report = read();
+        assertEquals(0, report.get("eventCount").getAsInt());
+        assertEquals(0, report.get("clicks").getAsInt());
+        assertEquals("false", getAttribute(element("input_check"), "checked").getValue(String.class));
+    }
+
+    @Test
     public void invalidPressureRejectsTheWholeSequence() {
         String invalid = "{\"type\":\"pointerUp\",\"button\":0,\"pressure\":1.1}";
         assertEquals(400, performActions(sources(finger("a", move("input_check"), DOWN, invalid))).code());
@@ -349,7 +355,6 @@ public class InputEventsTest extends BaseTest {
 
     @Test
     public void explicitPauseSeparatesTwoTaps() {
-        requireFollowUps();
         send(finger("a", move("input_check"), DOWN, UP, "{\"type\":\"pause\",\"duration\":80}", DOWN, UP));
         JsonObject report = read();
         JsonArray events = report.getAsJsonArray("events");
@@ -362,7 +367,6 @@ public class InputEventsTest extends BaseTest {
 
     @Test
     public void mouseCancelEndsASplitDragWithoutClicking() {
-        requireFollowUps();
         send(pointerSource("mouse", "m", move("input_pad"), DOWN));
         send(pointerSource("mouse", "m", "{\"type\":\"pointerMove\",\"origin\":\"pointer\","
                 + "\"duration\":0,\"x\":60,\"y\":0}", "{\"type\":\"pointerCancel\"}"));
@@ -376,10 +380,8 @@ public class InputEventsTest extends BaseTest {
 
     @Test
     public void elementMovesAfterTheFirstTap() {
-        requireFollowUps();
         startActivity(".view.GestureTiming");
-        String target = "{\"type\":\"pointerMove\",\"origin\":{\"element-6066-11e4-a52e-4f735466cecf\":\""
-                + element("input_target") + "\"},\"x\":0,\"y\":0,\"duration\":0}";
+        String target = moveToElement(element("input_target"));
         send(finger("a", move("input_shift"), DOWN, UP,
                 "{\"type\":\"pause\",\"duration\":500}", target, DOWN, UP));
         JsonObject report = read();

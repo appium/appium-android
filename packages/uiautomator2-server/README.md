@@ -77,6 +77,5 @@ The touch tests also replace the recorder Activity and return from Home and Sett
 to check that interrupted contacts cannot click a new window and that a new
 press can reuse the source's position. Run on an unlocked device.
 
-Use `-e inputEvents all` on a build that also includes stateful mouse input and
-tick-time element resolution to exercise mouse cancellation, release and relative
-movement after window loss, explicit pause timing, and tapping a target after it moves.
+The same run covers mouse cancellation and release, relative movement after window loss,
+explicit pauses, and element origins that move or are unknown.
