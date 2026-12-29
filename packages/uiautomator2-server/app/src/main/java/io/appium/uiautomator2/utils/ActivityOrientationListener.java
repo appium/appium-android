@@ -19,6 +19,7 @@ package io.appium.uiautomator2.utils;
 import android.content.ComponentName;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -85,10 +86,18 @@ public class ActivityOrientationListener implements OnAccessibilityEventListener
         return INSTANCE;
     }
 
+    /**
+     * Receives validated Activity changes and window updates on the accessibility
+     * callback thread while the orientation listener is started.
+     */
     public interface ActivityChangeListener {
         void onActivityChanged(int windowId, long eventTime);
+
+        /** The removed window ID is null when Android does not identify a removal. */
+        void onWindowsChanged(@Nullable Integer removedWindowId, long eventTime);
     }
 
+    /** Replace the single listener, or pass null to detach it. */
     public void setActivityChangeListener(@Nullable ActivityChangeListener listener) {
         activityChangeListener = listener;
     }
@@ -131,7 +140,12 @@ public class ActivityOrientationListener implements OnAccessibilityEventListener
     public void onAccessibilityEvent(AccessibilityEvent event) {
         boolean listening = isListening;
         OnAccessibilityEventListener delegate = originalListener;
-        if (listening && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        ActivityChangeListener listener = activityChangeListener;
+        if (listening && listener != null && event.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            boolean removed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    && (event.getWindowChanges() & AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0;
+            listener.onWindowsChanged(removed ? event.getWindowId() : null, event.getEventTime());
+        } else if (listening && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             CharSequence packageName = event.getPackageName();
             CharSequence className = event.getClassName();
             if (packageName != null && className != null) {
@@ -140,7 +154,6 @@ public class ActivityOrientationListener implements OnAccessibilityEventListener
                 // ListView) for non-Activity source views, so only trust components that
                 // actually resolve to a manifest-declared Activity.
                 if (activityInfoOf(candidate) != null) {
-                    ActivityChangeListener listener = activityChangeListener;
                     if (listener != null) {
                         listener.onActivityChanged(event.getWindowId(), event.getEventTime());
                     }

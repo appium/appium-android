@@ -47,8 +47,8 @@ public final class SessionActions {
                     || (repeatsPress(items) && touches.windowDisappeared()));
             TouchState initial = lost ? touches.positionsOnly() : touches;
             ActionTokens tokens = new ActionsTokenizer(initial).tokenize(items);
-            tokens.cancelPreviousGesture = lost;
-            tokens.endsPreviousGesture = !lost && ending;
+            tokens.setCancelPreviousGesture(lost);
+            tokens.setEndsPreviousGesture(!lost && ending);
             return new ActionsExecutor(tokens, touches).execute();
         }
     }

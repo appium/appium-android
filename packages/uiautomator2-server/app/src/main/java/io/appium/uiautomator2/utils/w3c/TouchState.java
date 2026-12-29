@@ -62,10 +62,12 @@ public class TouchState {
     private volatile boolean closed;
 
     private static final class Gesture {
-        final Integer windowId;
-        final long startedAt = SystemClock.uptimeMillis();
-        volatile boolean interrupted;
-        volatile boolean activityChanged;
+        private final Integer windowId;
+        private final long startedAt = SystemClock.uptimeMillis();
+        private volatile boolean interrupted;
+        private volatile boolean activityChanged;
+        // Only the accessibility callback thread tracks the transition.
+        private long watchingSince;
 
         Gesture(Integer windowId) {
             this.windowId = windowId;
@@ -87,12 +89,29 @@ public class TouchState {
             return;
         }
         if (current.windowId == newWindowId) {
+            current.watchingSince = 0;
             // Returning to the original Activity cannot revive an interrupted gesture.
             if (current.activityChanged) {
                 current.interrupted = true;
             }
-        } else if (windowDisappeared()) {
+        } else if (!current.activityChanged) {
+            // The old window can still be present while the new Activity animates in.
+            current.watchingSince = eventTime;
+            onWindowsChanged(null, eventTime);
+        }
+    }
+
+    /** Confirm a pending transition without taking the dispatch lock or injecting input. */
+    public void onWindowsChanged(@Nullable Integer removedWindowId, long eventTime) {
+        Gesture current = gesture;
+        if (current == null || current.watchingSince == 0 || eventTime < current.watchingSince) {
+            return;
+        }
+        // A removal can be delivered after the window has already reappeared.
+        // Android 8 only reports a generic change, so also check the visible windows.
+        if (current.windowId.equals(removedWindowId) || windowDisappeared(current.windowId)) {
             current.activityChanged = true;
+            current.watchingSince = 0;
         }
     }
 
@@ -146,9 +165,10 @@ public class TouchState {
     boolean windowDisappeared() {
         Gesture current = gesture;
         Integer windowId = current == null ? null : current.windowId;
-        if (windowId == null) {
-            return false;
-        }
+        return windowId != null && windowDisappeared(windowId);
+    }
+
+    private static boolean windowDisappeared(int windowId) {
         try {
             List<AccessibilityWindowInfo> windows = AXWindowHelpers.getWindows();
             return !windows.isEmpty() && windows.stream().noneMatch(window -> window.getId() == windowId);
@@ -195,7 +215,7 @@ public class TouchState {
     }
 
     void finish(ActionTokens tokens) {
-        positions.putAll(tokens.positions);
+        positions.putAll(tokens.getPositions());
         if (!hasPressedPointers()) {
             gesture = null;
         }

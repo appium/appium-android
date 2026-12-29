@@ -21,6 +21,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
@@ -28,18 +29,28 @@ import io.appium.uiautomator2.model.Session;
 import io.appium.uiautomator2.utils.ActivityOrientationListener;
 
 /** Observes Activity transitions and system interruptions for the current session. */
-final class InputInterruptionListener extends BroadcastReceiver {
+final class InputInterruptionListener extends BroadcastReceiver
+        implements ActivityOrientationListener.ActivityChangeListener {
     void start(Context context) {
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
         ContextCompat.registerReceiver(context, this, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
-        ActivityOrientationListener.getInstance().setActivityChangeListener(this::onActivityChanged);
+        ActivityOrientationListener.getInstance().setActivityChangeListener(this);
     }
 
-    private void onActivityChanged(int windowId, long eventTime) {
+    @Override
+    public void onActivityChanged(int windowId, long eventTime) {
         Session session = AppiumUIA2Driver.getInstance().getSession();
         if (session != null) {
             session.getTouchState().onActivityChanged(windowId, eventTime);
+        }
+    }
+
+    @Override
+    public void onWindowsChanged(@Nullable Integer removedWindowId, long eventTime) {
+        Session session = AppiumUIA2Driver.getInstance().getSession();
+        if (session != null) {
+            session.getTouchState().onWindowsChanged(removedWindowId, eventTime);
         }
     }
 

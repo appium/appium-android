@@ -424,7 +424,7 @@ public class ActionsExecutor {
         int metaState = metaKeysToState(depressedMetaKeys);
         if (events.get(0).properties.toolType == MotionEvent.TOOL_TYPE_FINGER) {
             dispatchedPointer = true;
-            return touches.dispatch(events, actionTokens.pointerSources, metaState);
+            return touches.dispatch(events, actionTokens.getPointerSources(), metaState);
         }
 
         // The tokenizer allows only one mouse or stylus, so these never need pointer indices.
@@ -535,7 +535,7 @@ public class ActionsExecutor {
 
     public boolean execute() {
         verifyViewportWheelTargets();
-        if (actionTokens.cancelPreviousGesture) {
+        if (actionTokens.shouldCancelPreviousGesture()) {
             touches.cancelGesture();
         }
         boolean success = false;
@@ -543,7 +543,7 @@ public class ActionsExecutor {
             success = dispatch();
             // A dialog can hide the original window while it still owns the gesture.
             // Only treat a missing window as a completed release after injection fails.
-            if (!success && actionTokens.endsPreviousGesture && touches.windowDisappeared()) {
+            if (!success && actionTokens.endsPreviousGesture() && touches.windowDisappeared()) {
                 touches.cancelGesture();
                 success = true;
             }
