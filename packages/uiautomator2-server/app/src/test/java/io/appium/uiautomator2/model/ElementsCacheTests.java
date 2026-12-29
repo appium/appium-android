@@ -75,6 +75,13 @@ public class ElementsCacheTests {
     }
 
     @Test
+    public void validateMembershipWithoutRestoringStaleElements() {
+        stale(element("known", false, null));
+        cache.requireCached("known");
+        assertThrows(ElementNotFoundException.class, () -> cache.requireCached("missing"));
+    }
+
+    @Test
     public void singleMatchWithLocatorIsRestorable() {
         element("a", true, null);
         assertTrue(cache.isRestorable("a"));

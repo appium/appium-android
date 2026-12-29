@@ -23,6 +23,9 @@
 
 ## Before opening or updating a pull request
 
+Check that callers change instance state through methods on the owning class,
+without writing its fields directly.
+
 Review your diff against the code review checklist at
 https://raw.githubusercontent.com/appium/appium-workflows/main/review/REVIEW.md.
 It covers correctness, security, performance, external contracts, design, tests and documentation

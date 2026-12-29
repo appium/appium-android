@@ -35,14 +35,18 @@ import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.appium.uiautomator2.common.exceptions.InvalidElementStateException;
 import io.appium.uiautomator2.common.exceptions.NoAlertOpenException;
+import io.appium.uiautomator2.core.UiAutomatorBridge;
 import io.appium.uiautomator2.model.AccessibleUiObject;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
+import io.appium.uiautomator2.model.settings.CompressedLayoutHierarchy;
+import io.appium.uiautomator2.model.settings.Settings;
 
 import static android.text.TextUtils.join;
 import static io.appium.uiautomator2.model.AccessibleUiObject.toAccessibleUiObjects;
@@ -85,6 +89,23 @@ public class AlertHelpers {
 
     private static String buttonResIdByIdx(int index) {
         return String.format("%s%s", regularAlertButtonResIdPrefix, index);
+    }
+
+    /**
+     * The content and the parent panel of an alert are not in the hierarchy if unimportant views are ignored.
+     */
+    private static <T> T withFullHierarchy(Supplier<T> action) {
+        if (!Settings.get(CompressedLayoutHierarchy.class).getValue()) {
+            return action.get();
+        }
+        getUiDevice().setCompressedLayoutHierarchy(false);
+        try {
+            return action.get();
+        } finally {
+            getUiDevice().setCompressedLayoutHierarchy(true);
+            // The setter only stores the value, and AXWindowHelpers#getWindows does not apply it
+            UiAutomatorBridge.getInstance().getUiAutomation();
+        }
     }
 
     /**
@@ -256,7 +277,7 @@ public class AlertHelpers {
      */
     public static String handle(AlertAction action, @Nullable String buttonLabel) {
         try {
-            return handleAlert(getAlert(), action, buttonLabel);
+            return withFullHierarchy(() -> handleAlert(getAlert(), action, buttonLabel));
         } catch (StaleObjectException e) {
             throw new NoAlertOpenException();
         }
@@ -269,7 +290,7 @@ public class AlertHelpers {
      */
     public static String getText() {
         try {
-            return getAlertText(getAlert());
+            return withFullHierarchy(() -> getAlertText(getAlert()));
         } catch (StaleObjectException e) {
             throw new NoAlertOpenException();
         }

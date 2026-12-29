@@ -300,15 +300,31 @@ public class ActionsExecutor {
         return index < 0 ? length : Math.min(index, length);
     }
 
-    private boolean sendKey(KeyEvent key) {
-        if (key.getAction() == KeyEvent.ACTION_DOWN) {
-            heldKeys.removeIf(down -> down.getKeyCode() == key.getKeyCode());
+    private boolean sendKey(int action, int keyCode, int metaState) {
+        syncImeIfNeeded();
+        long now = SystemClock.uptimeMillis();
+        // A pause or slow injection can put us behind schedule. Pair UP with its own DOWN.
+        long downTime = now;
+        if (action == KeyEvent.ACTION_UP) {
+            for (KeyEvent held : heldKeys) {
+                if (held.getKeyCode() == keyCode) {
+                    downTime = held.getDownTime();
+                    break;
+                }
+            }
+        }
+        KeyEvent key = new KeyEvent(downTime, now, action, keyCode, 0, metaState,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
+        if (action == KeyEvent.ACTION_DOWN) {
+            heldKeys.removeIf(down -> down.getKeyCode() == keyCode);
             heldKeys.add(key);
         }
         boolean sent = CustomUiDevice.getInstance().injectInputEvent(key);
-        if (sent && key.getAction() == KeyEvent.ACTION_UP) {
-            heldKeys.removeIf(down -> down.getKeyCode() == key.getKeyCode());
+        if (sent && action == KeyEvent.ACTION_UP) {
+            heldKeys.removeIf(down -> down.getKeyCode() == keyCode);
         }
+        MotionEventInjector.logEvent(key, now, sent);
+        hasUnsettledKeyEvents = true;
         return sent;
     }
 
@@ -356,7 +372,7 @@ public class ActionsExecutor {
         }
     }
 
-    private boolean injectKeyEvent(KeyInputEventParams eventParam, long startTimestamp,
+    private boolean injectKeyEvent(KeyInputEventParams eventParam,
                                    Set<Integer> depressedMetaKeys) {
         final int keyCode = eventParam.keyCode;
         if (keyCode <= 0) {
@@ -364,7 +380,6 @@ public class ActionsExecutor {
         }
         final int keyAction = eventParam.keyAction;
 
-        boolean result = true;
         final W3CKeyCode w3CKeyCode = W3CKeyCode.fromCodePoint(keyCode);
         if (w3CKeyCode == null) {
             if (!Character.isValidCodePoint(keyCode)) {
@@ -377,17 +392,11 @@ public class ActionsExecutor {
                 // characters is preserved when a client presses all the keys before releasing them
                 return keyAction != KeyEvent.ACTION_DOWN || insertCharacter(keyCode, depressedMetaKeys);
             }
+            boolean result = true;
             for (KeyEvent event : events) {
                 if (event.getAction() == keyAction) {
-                    syncImeIfNeeded();
-                    final long eventTime = SystemClock.uptimeMillis();
-                    final KeyEvent keyEvent = new KeyEvent(startTimestamp + eventParam.startDelta,
-                            eventTime, keyAction, event.getKeyCode(), 0,
-                            event.getMetaState() | metaKeysToState(depressedMetaKeys),
-                            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
-                    result &= sendKey(keyEvent);
-                    MotionEventInjector.logEvent(keyEvent, eventTime, result);
-                    hasUnsettledKeyEvents = true;
+                    result &= sendKey(keyAction, event.getKeyCode(),
+                            event.getMetaState() | metaKeysToState(depressedMetaKeys));
                 }
             }
             return result;
@@ -403,24 +412,16 @@ public class ActionsExecutor {
             return true;
         }
 
-        syncImeIfNeeded();
-        final long eventTime = SystemClock.uptimeMillis();
-        final KeyEvent keyEvent = new KeyEvent(startTimestamp + eventParam.startDelta,
-                eventTime, keyAction, w3CKeyCode.getAndroidCodePoint(), 0,
-                metaKeysToState(depressedMetaKeys), KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
-        result = sendKey(keyEvent);
-        MotionEventInjector.logEvent(keyEvent, eventTime, result);
-        hasUnsettledKeyEvents = true;
-        return result;
+        return sendKey(keyAction, w3CKeyCode.getAndroidCodePoint(), metaKeysToState(depressedMetaKeys));
     }
 
-    private boolean executeKeyEvents(List<KeyInputEventParams> events, long startTimestamp,
+    private boolean executeKeyEvents(List<KeyInputEventParams> events,
                                      Set<Integer> depressedMetaKeys) {
         return events.stream()
-                .allMatch(event -> injectKeyEvent(event, startTimestamp, depressedMetaKeys));
+                .allMatch(event -> injectKeyEvent(event, depressedMetaKeys));
     }
 
-    private boolean executeMotionEvents(List<MotionInputEventParams> events, long startTimestamp,
+    private boolean executeMotionEvents(List<MotionInputEventParams> events,
                                         Set<Integer> depressedMetaKeys) {
         int metaState = metaKeysToState(depressedMetaKeys);
         if (events.get(0).properties.toolType == MotionEvent.TOOL_TYPE_FINGER) {
@@ -433,15 +434,17 @@ public class ActionsExecutor {
             if (event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE) {
                 String id = actionTokens.getPointerSources().get(event.properties.id);
                 dispatchedPointer = true;
-                if (event.actionCode == MotionEvent.ACTION_DOWN && !touches.mouse.isPressed()) {
-                    touches.beginGesture(event.coordinates);
+                if (event.actionCode == MotionEvent.ACTION_DOWN) {
+                    touches.beginGestureIfIdle(event.coordinates);
                 }
                 if (!touches.mouse.dispatch(id, event, metaState)) {
                     return false;
                 }
             } else {
                 long now = SystemClock.uptimeMillis();
-                MotionEvent motion = MotionEvent.obtain(startTimestamp + event.startDelta, now, event.actionCode, 1,
+                long downTime = event.actionCode == MotionEvent.ACTION_DOWN || heldButton == null
+                        ? now : heldButton.getDownTime();
+                MotionEvent motion = MotionEvent.obtain(downTime, now, event.actionCode, 1,
                         new MotionEvent.PointerProperties[]{event.properties},
                         new MotionEvent.PointerCoords[]{event.coordinates},
                         metaState, event.button, 1, 1, 0, 0, InputDevice.SOURCE_STYLUS, 0);
@@ -548,7 +551,7 @@ public class ActionsExecutor {
         if (actionTokens.shouldCancelPreviousGesture()) {
             touches.cancelGesture();
         }
-        if (actionTokens.hasElementMoves && !touches.hasPressedPointers()) {
+        if (actionTokens.hasElementMoves() && !touches.hasPressedPointers()) {
             Device.waitForIdle();
         }
         boolean success = false;
@@ -586,15 +589,17 @@ public class ActionsExecutor {
             if (touches.isClosed()) {
                 return false;
             }
-            final List<InputEventParams> events = actionTokens.eventsAt(currentDeltaMs);
+            List<InputEventParams> events = actionTokens.eventsAt(currentDeltaMs);
             nextEventTimestampNs += EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
-            if (events == null || events.isEmpty()) {
-                sleepTillNextEvent(nextEventTimestampNs);
-                continue;
+            // A pause can start between samples, with no event to inject at this timestamp.
+            if (events == null) {
+                events = Collections.emptyList();
             }
 
             // Different W3C ticks can share a timestamp. Keep source order within a tick.
-            events.sort(Comparator.comparingInt(event -> event.tick));
+            if (events.size() > 1) {
+                events.sort(Comparator.comparingInt(event -> event.tick));
+            }
             for (int first = 0, end; first < events.size(); first = end) {
                 if (touches.isClosed()) {
                     return false;
@@ -622,7 +627,7 @@ public class ActionsExecutor {
 
             // Start a standalone pause after the previous tick finishes injecting events.
             // A pause concurrent with a move must not extend the move.
-            if (actionTokens.pauseStarts.contains(currentDeltaMs)) {
+            if (actionTokens.startsPauseAt(currentDeltaMs)) {
                 nextEventTimestampNs = System.nanoTime() + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
             }
             sleepTillNextEvent(nextEventTimestampNs);
@@ -644,8 +649,8 @@ public class ActionsExecutor {
                 wheelEvents.add((WheelInputEventParams) eventParam);
             }
         }
-        return (keyEvents.isEmpty() || executeKeyEvents(keyEvents, startTimestampMs, depressedMetaKeys))
-                && (motionEvents.isEmpty() || executeMotionEvents(motionEvents, startTimestampMs, depressedMetaKeys))
+        return (keyEvents.isEmpty() || executeKeyEvents(keyEvents, depressedMetaKeys))
+                && (motionEvents.isEmpty() || executeMotionEvents(motionEvents, depressedMetaKeys))
                 && (wheelEvents.isEmpty() || executeWheelEvents(wheelEvents, startTimestampMs, depressedMetaKeys));
     }
 }

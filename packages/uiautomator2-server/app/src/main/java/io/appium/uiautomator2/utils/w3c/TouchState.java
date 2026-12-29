@@ -183,7 +183,11 @@ public class TouchState {
         return windowLookupTimeNs;
     }
 
-    void beginGesture(MotionEvent.PointerCoords point) {
+    void beginGestureIfIdle(MotionEvent.PointerCoords point) {
+        // A second input stream must not replace the first press's target window.
+        if (hasPressedPointers()) {
+            return;
+        }
         long start = System.nanoTime();
         try {
             gesture = new Gesture(targetWindow(point));
@@ -333,7 +337,7 @@ public class TouchState {
         List<Finger> next = new ArrayList<>(pressed);
         next.add(new Finger(source, nextId(), event.button, event.coordinates));
         if (pressed.isEmpty()) {
-            beginGesture(event.coordinates);
+            beginGestureIfIdle(event.coordinates);
             downTime = SystemClock.uptimeMillis();
         }
         int action = pressed.isEmpty() ? MotionEvent.ACTION_DOWN
