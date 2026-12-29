@@ -790,6 +790,28 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void onlySkipSelectorWaitWhileAPointerIsHeld() {
+        ElementsCache cache = mockElementCache();
+        AndroidElement element = mock(AndroidElement.class);
+        Configurator config = Configurator.getInstance();
+        long original = config.getWaitForSelectorTimeout();
+        List<Long> waits = new ArrayList<>();
+        when(cache.get("target")).thenAnswer(call -> {
+            waits.add(config.getWaitForSelectorTimeout());
+            return element;
+        });
+        when(element.getBounds()).thenReturn(new Rect(50, 10, 70, 30));
+        String target = move(0).replace("}", ",\"origin\":\"target\"}");
+        try {
+            config.setWaitForSelectorTimeout(1234);
+            assertTrue(perform(finger("a", target, DOWN, target, UP, target)));
+            assertEquals(Arrays.asList(1234L, 0L, 1234L), waits);
+        } finally {
+            config.setWaitForSelectorTimeout(original);
+        }
+    }
+
+    @Test
     public void elementLookupRestoresTimeoutsAfterFailure() {
         Configurator config = Configurator.getInstance();
         long timeout = config.getWaitForIdleTimeout();
@@ -800,7 +822,7 @@ public class ActionsExecutorTests {
             assertEquals(0L, config.getWaitForSelectorTimeout());
             throw new IllegalStateException("missing target");
         });
-        assertThrows(IllegalStateException.class, lookup::resolve);
+        assertThrows(IllegalStateException.class, () -> lookup.resolve(true));
         assertEquals(timeout, config.getWaitForIdleTimeout());
         assertEquals(selectorTimeout, config.getWaitForSelectorTimeout());
     }

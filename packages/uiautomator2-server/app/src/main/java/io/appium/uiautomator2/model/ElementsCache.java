@@ -194,7 +194,7 @@ public class ElementsCache {
         }
     }
 
-    /** Validate an action origin without querying the UI or trying to restore a stale element. */
+    /** Fails unless the id is cached. Does not check liveness or restore the element. */
     public void requireCached(String id) {
         lookup(id, false);
     }

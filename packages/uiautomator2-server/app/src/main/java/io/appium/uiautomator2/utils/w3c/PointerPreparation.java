@@ -38,7 +38,7 @@ final class PointerPreparation extends InputEventParams {
         }
     }
 
-    void resolve() {
+    void resolve(boolean pointerDown) {
         if (steps == null) {
             return;
         }
@@ -48,10 +48,15 @@ final class PointerPreparation extends InputEventParams {
         long selectorTimeout = config.getWaitForSelectorTimeout();
         try {
             config.setWaitForIdleTimeout(0);
-            config.setWaitForSelectorTimeout(0);
+            // Before DOWN, a temporarily missing selector can still recover safely.
+            if (pointerDown) {
+                config.setWaitForSelectorTimeout(0);
+            }
             steps.forEach(Runnable::run);
         } finally {
-            config.setWaitForSelectorTimeout(selectorTimeout);
+            if (pointerDown) {
+                config.setWaitForSelectorTimeout(selectorTimeout);
+            }
             config.setWaitForIdleTimeout(idleTimeout);
         }
     }
