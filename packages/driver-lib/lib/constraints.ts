@@ -1,13 +1,5 @@
 import {type Constraints} from '@appium/types';
 
-/**
- * Types a capability as `string | string[]`. Constraints cannot express that, so the runtime
- * constraint stays empty and `validateDesiredCaps` checks the value.
- *
- * `any` makes the conditional type `ConstraintToCapKind` from `@appium/types` take both branches.
- */
-type StringOrArrayConstraint = {readonly isString: any; readonly isArray: true};
-
 export const ANDROID_DRIVER_CONSTRAINTS = {
   platformName: {
     isString: true,
@@ -203,8 +195,9 @@ export const ANDROID_DRIVER_CONSTRAINTS = {
     isString: true,
     inclusionCaseInsensitive: ['locksettings', 'uiautomator'],
   },
-  otherApps: {} as StringOrArrayConstraint,
-  uninstallOtherPackages: {} as StringOrArrayConstraint,
+  // Both are a string or an array of strings. Constraints cannot express that, see `validateAppLists`.
+  otherApps: {},
+  uninstallOtherPackages: {},
   allowTestPackages: {
     isBoolean: true,
   },

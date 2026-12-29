@@ -3,7 +3,7 @@ import type {UninstallOptions, InstallOptions, StartAppOptions, ListInstalledPac
 import {waitForCondition, longSleep} from 'asyncbox';
 
 import type {AndroidDriverConstraints} from '../constraints.js';
-import type {AndroidDriver, AndroidDriverOpts} from '../driver.js';
+import type {AndroidDriver} from '../driver.js';
 import type {AppInfoMap, AppState, IsAppInstalledOptions, TerminateAppOpts} from './types.js';
 
 declare module '../driver.js' {
@@ -476,7 +476,7 @@ export async function mobileBackgroundApp(this: AndroidDriver, seconds: number =
  * @param opts Optional driver options. If not provided, uses the current session options.
  * @throws {Error} If `appPackage` is not specified or if the app cannot be reset.
  */
-export async function resetAUT(this: AndroidDriver, opts: AndroidDriverOpts | null = null): Promise<void> {
+export async function resetAUT(this: AndroidDriver, opts: AndroidDriver['opts'] | null = null): Promise<void> {
   const {
     app,
     appPackage,
@@ -545,7 +545,7 @@ export async function resetAUT(this: AndroidDriver, opts: AndroidDriverOpts | nu
  * @param opts Optional driver options. If not provided, uses the current session options.
  * @throws {Error} If `app` or `appPackage` options are not specified.
  */
-export async function installAUT(this: AndroidDriver, opts: AndroidDriverOpts | null = null): Promise<void> {
+export async function installAUT(this: AndroidDriver, opts: AndroidDriver['opts'] | null = null): Promise<void> {
   const {
     app,
     appPackage,
@@ -594,7 +594,7 @@ export async function installAUT(this: AndroidDriver, opts: AndroidDriverOpts | 
 export async function installOtherApks(
   this: AndroidDriver,
   otherApps: string[],
-  opts: AndroidDriverOpts | null = null,
+  opts: AndroidDriver['opts'] | null = null,
 ): Promise<void> {
   const {
     androidInstallTimeout = PACKAGE_INSTALL_TIMEOUT_MS,

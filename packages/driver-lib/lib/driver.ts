@@ -1,4 +1,5 @@
 import type {
+  CapsToNSCaps,
   DriverCaps,
   DriverOpts,
   ExternalDriver,
@@ -239,9 +240,24 @@ import './commands/system-bars.js';
 import './commands/time.js';
 // oxlint-enable import/no-duplicates
 
-export type AndroidDriverCaps = DriverCaps<AndroidDriverConstraints>;
-export type W3CAndroidDriverCaps = W3CDriverCaps<AndroidDriverConstraints>;
-export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints>;
+/** The capabilities that {@linkcode AndroidDriverConstraints} can only type as `unknown` */
+type AppListCaps = {
+  otherApps?: string | string[];
+  uninstallOtherPackages?: string | string[];
+};
+type W3CAppListCaps = {
+  alwaysMatch?: CapsToNSCaps<AppListCaps>;
+  firstMatch?: CapsToNSCaps<AppListCaps>[];
+};
+/** Session capabilities without vendor prefixes */
+export type AndroidDriverCaps = DriverCaps<AndroidDriverConstraints> & AppListCaps;
+/** Capabilities of a W3C session request */
+export type W3CAndroidDriverCaps = W3CDriverCaps<AndroidDriverConstraints> & W3CAppListCaps;
+/**
+ * Driver options. {@linkcode AndroidDriver.opts} has the type derived from the constraints of the driver,
+ * so cast it to this type to read `otherApps` or `uninstallOtherPackages`.
+ */
+export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints> & AppListCaps;
 
 const EMULATOR_PATTERN = /\bemulator\b/i;
 

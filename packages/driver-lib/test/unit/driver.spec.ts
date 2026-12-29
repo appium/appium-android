@@ -7,7 +7,12 @@ import sinon from 'sinon';
 
 import {MediaStream} from '../../lib/commands/media-stream/stream.js';
 import {ANDROID_DRIVER_CONSTRAINTS} from '../../lib/constraints.js';
-import {AndroidDriver, type AndroidDriverOpts, type W3CAndroidDriverCaps} from '../../lib/driver.js';
+import {
+  AndroidDriver,
+  type AndroidDriverCaps,
+  type AndroidDriverOpts,
+  type W3CAndroidDriverCaps,
+} from '../../lib/driver.js';
 
 describe('ADB server host capabilities', function () {
   class DirectBaseDriver extends AndroidDriver {
@@ -198,31 +203,70 @@ describe('App list capabilities', function () {
     });
   }
 
+  // The build fails if one of the types below changes
   it('should type both capabilities as a string or an array of strings', function () {
-    // The build fails here if one of the types changes
-    const defaultDriver = new AndroidDriver();
-    // @ts-expect-error A number is not allowed
-    defaultDriver.opts.otherApps = 123;
-    // @ts-expect-error A number is not allowed
-    defaultDriver.opts.uninstallOtherPackages = 123;
-    const defaultOpts: AndroidDriverOpts = defaultDriver.opts;
-    assert.equal(defaultOpts.otherApps, 123);
+    const opts = new AndroidDriver().opts as AndroidDriverOpts;
+    const caps = {} as AndroidDriverCaps;
+    const w3cCaps: NonNullable<W3CAndroidDriverCaps['alwaysMatch']> = {};
+    const candidate: NonNullable<W3CAndroidDriverCaps['firstMatch']>[number] = {};
 
+    opts.otherApps = caps.otherApps = w3cCaps['appium:otherApps'] = candidate['appium:otherApps'] = ['one'];
+    opts.uninstallOtherPackages = caps.uninstallOtherPackages = 'two';
+    w3cCaps['appium:uninstallOtherPackages'] = candidate['appium:uninstallOtherPackages'] = 'two';
+    const lists: (string | string[] | undefined)[] = [
+      opts.otherApps,
+      caps.otherApps,
+      w3cCaps['appium:otherApps'],
+      candidate['appium:otherApps'],
+    ];
+    assert.deepEqual(lists, [['one'], ['one'], ['one'], ['one']]);
+
+    // @ts-expect-error A number is not allowed
+    opts.otherApps = 5;
+    // @ts-expect-error A number is not allowed
+    opts.uninstallOtherPackages = 5;
+    // @ts-expect-error A number is not allowed
+    caps.otherApps = 5;
+    // @ts-expect-error A number is not allowed
+    caps.uninstallOtherPackages = 5;
+    // @ts-expect-error A number is not allowed
+    w3cCaps['appium:otherApps'] = 5;
+    // @ts-expect-error A number is not allowed
+    w3cCaps['appium:uninstallOtherPackages'] = 5;
+    // @ts-expect-error A number is not allowed
+    candidate['appium:otherApps'] = 5;
+    // @ts-expect-error A number is not allowed
+    candidate['appium:uninstallOtherPackages'] = 5;
+  });
+
+  it('should not declare constraint flags that do not exist', function () {
+    // @ts-expect-error The constraint is empty
+    assert.equal(ANDROID_DRIVER_CONSTRAINTS.otherApps.isArray, undefined);
+    // @ts-expect-error The constraint is empty
+    assert.equal(ANDROID_DRIVER_CONSTRAINTS.uninstallOtherPackages.isArray, undefined);
+  });
+
+  it('should allow descendants to narrow both constraints to a string', function () {
+    const constraints = {
+      ...ANDROID_DRIVER_CONSTRAINTS,
+      otherApps: {isString: true},
+      uninstallOtherPackages: {isString: true},
+    } as const;
+    class StringListDriver extends AndroidDriver<typeof constraints> {}
+    const driver = new StringListDriver();
+    driver.opts.otherApps = 'one';
+    const otherApps: string | undefined = driver.opts.otherApps;
+    assert.equal(otherApps, 'one');
+  });
+
+  it('should allow descendants to pass their options to the inherited commands', async function () {
     const constraints = {...ANDROID_DRIVER_CONSTRAINTS, customCap: {isString: true}} as const;
-    const driver = new AndroidDriver<typeof constraints>();
-    driver.opts.otherApps = ['one'];
-    driver.opts.uninstallOtherPackages = 'two';
-    const opts: AndroidDriverOpts = driver.opts;
-    assert.deepEqual(opts.otherApps, ['one']);
-
-    const caps: W3CAndroidDriverCaps['alwaysMatch'] = {
-      'appium:otherApps': ['one'],
-      'appium:uninstallOtherPackages': 'two',
-    };
-    // @ts-expect-error A number is not allowed
-    caps['appium:otherApps'] = 5;
-    // @ts-expect-error A number is not allowed
-    caps['appium:uninstallOtherPackages'] = 5;
+    class CustomDriver extends AndroidDriver<typeof constraints> {
+      async reinstall() {
+        await this.installAUT(this.opts);
+      }
+    }
+    await assert.rejects(new CustomDriver().reinstall(), /'app' and 'appPackage' options are required/);
   });
 });
 
