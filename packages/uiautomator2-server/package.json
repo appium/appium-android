@@ -1,6 +1,6 @@
 {
   "name": "appium-uiautomator2-server",
-  "version": "11.10.4",
+  "version": "11.10.5",
   "description": "A netty server with uiautomator2 handlers",
   "keywords": [
     "android",
