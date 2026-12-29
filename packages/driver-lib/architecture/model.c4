@@ -14,6 +14,10 @@ model {
       description 'The BiDi events the driver can emit, declared for the Appium server.'
       metadata { paths 'lib/bidi-event-map.ts' }
     }
+    capability-validators = component 'capability-validators.ts' {
+      description 'Checks of capability values that the constraints cannot express. Knows nothing about the driver class.'
+      metadata { paths 'lib/capability-validators.ts' }
+    }
     constraints = component 'constraints.ts' {
       description 'Capability constraints of the driver and the types derived from them.'
       metadata { paths 'lib/constraints.ts' }
@@ -40,10 +44,13 @@ model {
     }
   }
 
+  appium-android-driver.capability-validators -> appium-android-driver.constraints
+  appium-android-driver.capability-validators -> appium-android-driver.utils
   appium-android-driver.commands -> appium-android-driver.constraints
   appium-android-driver.commands -> appium-android-driver.driver
   appium-android-driver.commands -> appium-android-driver.utils
   appium-android-driver.driver -> appium-android-driver.bidi-event-map
+  appium-android-driver.driver -> appium-android-driver.capability-validators
   appium-android-driver.driver -> appium-android-driver.commands
   appium-android-driver.driver -> appium-android-driver.constraints
   appium-android-driver.driver -> appium-android-driver.execute-method-map

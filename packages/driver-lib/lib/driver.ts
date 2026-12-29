@@ -9,11 +9,12 @@ import type {
 } from '@appium/types';
 import type {ADB, LogcatListener} from 'appium-adb';
 import type {Chromedriver as AppiumChromedriver} from 'appium-chromedriver';
-import {BaseDriver, errors} from 'appium/driver.js';
+import {BaseDriver} from 'appium/driver.js';
 import {SettingsApp} from 'io.appium.settings';
 import {LRUCache} from 'lru-cache';
 
 import {bidiEventMap} from './bidi-event-map.js';
+import {validateAppLists} from './capability-validators.js';
 // oxlint-disable import/no-duplicates -- see the bare imports below
 import {
   getThirdPartyPackages,
@@ -198,7 +199,7 @@ import {ANDROID_DRIVER_CONSTRAINTS} from './constraints.js';
 import type {AndroidDriverConstraints} from './constraints.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
-import {parseArray, runCleanup} from './utils.js';
+import {runCleanup} from './utils.js';
 // Bare imports make sure `declare module` augmentations in the command modules
 // reach the emitted `driver.d.ts` import graph of downstream drivers.
 import './commands/app-management.js';
@@ -243,7 +244,6 @@ export type W3CAndroidDriverCaps = W3CDriverCaps<AndroidDriverConstraints>;
 export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints>;
 
 const EMULATOR_PATTERN = /\bemulator\b/i;
-const APP_LIST_CAPS = ['otherApps', 'uninstallOtherPackages'] as const;
 
 /**
  * Removes all session web socket handlers
@@ -257,28 +257,6 @@ async function removeAllSessionWebSocketHandlers(this: AndroidDriver): Promise<v
   const activeHandlers = await server.getWebSocketHandlers(this.sessionId);
   for (const pathname of Object.keys(activeHandlers)) {
     await runCleanup(this.log, `remove WebSocket handler ${pathname}`, () => server.removeWebSocketHandler(pathname));
-  }
-}
-
-/**
- * Checks both app lists in the selected capabilities and in every `firstMatch` candidate.
- * BaseDriver checks the candidates against the constraints only, and these do not describe the lists.
- */
-function validateAppLists(this: AndroidDriver, caps: AndroidDriverCaps): void {
-  const candidates: StringRecord[] = this.shouldValidateCaps ? (this.originalCaps?.firstMatch ?? []) : [];
-  for (const capName of APP_LIST_CAPS) {
-    for (const value of [caps[capName], ...candidates.map((candidate) => candidate[`appium:${capName}`])]) {
-      if (value == null) {
-        continue;
-      }
-      try {
-        parseArray(value);
-      } catch (e) {
-        throw this.log.errorWithException(
-          new errors.InvalidArgumentError(`Could not parse "${capName}" capability: ${(e as Error).message}`),
-        );
-      }
-    }
   }
 }
 
@@ -365,7 +343,7 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
     }
 
     const androidCaps = caps as AndroidDriverCaps;
-    validateAppLists.bind(this)(androidCaps);
+    validateAppLists(androidCaps, this.log, this.shouldValidateCaps ? this.originalCaps?.firstMatch : undefined);
 
     if (androidCaps.remoteAdbHost) {
       this.log.warn("The 'remoteAdbHost' capability is deprecated. Use 'adbHost' instead.");
