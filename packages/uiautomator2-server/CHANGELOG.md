@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.5](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.4...appium-uiautomator2-server@11.10.5) (2026-12-29)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve W3C touch state and tick order across requests ([#291](https://github.com/appium/appium-android/issues/291)) ([e9600a9](https://github.com/appium/appium-android/commit/e9600a932d7b37ff7f64250b1f51b31c99f99088)), references [#295](https://github.com/appium/appium-android/issues/295)
+
+
 ## [11.10.4](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.3...appium-uiautomator2-server@11.10.4) (2026-12-29)
 
 **Note:** Version bump only for package appium-uiautomator2-server
