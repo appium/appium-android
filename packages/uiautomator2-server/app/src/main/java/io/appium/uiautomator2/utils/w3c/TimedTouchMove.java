@@ -42,8 +42,13 @@ final class TimedTouchMove extends InputEventParams {
     @Nullable
     MotionInputEventParams sample(long slotMs, long elapsedMs) {
         MotionEvent.PointerCoords to = target.coordinates;
-        if (slotMs == 0 || finished || (from.x == to.x && from.y == to.y)) {
+        if (slotMs == 0 || finished) {
             return null;
+        }
+        if (from.x == to.x && from.y == to.y) {
+            // A stationary finger can still change pressure or contact size.
+            finished = true;
+            return from.pressure == to.pressure && from.size == to.size ? null : target;
         }
         // Use the nearest sampling interval at the end, capped at 5% of the
         // path. Skipping the penultimate MOVE can leave a gap that kills a fling.

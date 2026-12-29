@@ -511,6 +511,17 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void stationaryTimedMovesSendOnlyChangesInContactProperties() {
+        String pressure = move(10, 100).replace("}", ",\"pressure\":0.5}");
+        String size = pressure.replace("}", ",\"size\":0.25}");
+        assertTrue(perform(finger("a", move(10), DOWN, pressure, size, size, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@10",
+                "ACTION_MOVE 0@10", "ACTION_UP 0@10"), events);
+        assertEquals(Arrays.asList(1f, 0.5f, 0.5f, 0.5f), pressures);
+        assertEquals(Arrays.asList(1f, 1f, 0.25f, 0.25f), sizes);
+    }
+
+    @Test
     public void consecutiveTimedMovesReachEachCornerBeforeRelease() {
         assertTrue(perform(finger("a", move(10), DOWN, move(90, 83), move(20, 60), UP)));
         assertEquals("ACTION_DOWN 0@10", events.get(0));
