@@ -613,7 +613,7 @@ public class ActionsExecutor {
                 for (InputEventParams event : tick) {
                     if (event instanceof PointerPreparation) {
                         long before = System.nanoTime();
-                        ((PointerPreparation) event).resolve();
+                        ((PointerPreparation) event).resolve(touches.hasPressedPointers() || heldButton != null);
                         nextEventTimestampNs += System.nanoTime() - before;
                     }
                 }
