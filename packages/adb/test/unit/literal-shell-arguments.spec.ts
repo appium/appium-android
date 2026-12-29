@@ -144,10 +144,10 @@ describe('literal shell arguments', {skip: process.platform === 'win32'}, () => 
 
     it(`launcher activities lookup preserves package data: ${JSON.stringify(value)}`, async () => {
       sandbox.stub(adb, 'getApiLevel').resolves(30);
-      const shell = sandbox.stub(adb, 'adbExec').resolves('com.example/.Main');
+      const shell = sandbox.stub(adb, 'adbExec').resolves('com.example/.Main\ncom.example/.Other');
       shell.onFirstCall().resolves({stdout: 'android/com.android.internal.app.ResolverActivity', stderr: ''} as any);
       await adb.resolveLaunchableActivity(value);
-      assert.deepEqual(await parse(shell.secondCall.args[0]), [
+      const query = [
         'cmd',
         'package',
         'query-activities',
@@ -156,11 +156,9 @@ describe('literal shell arguments', {skip: process.platform === 'win32'}, () => 
         '-a',
         'android.intent.action.MAIN',
         '-c',
-        'android.intent.category.LAUNCHER',
-        '-c',
-        'android.intent.category.INFO',
-        value,
-      ]);
+      ];
+      assert.deepEqual(await parse(shell.secondCall.args[0]), [...query, 'android.intent.category.LAUNCHER', value]);
+      assert.deepEqual(await parse(shell.thirdCall.args[0]), [...query, 'android.intent.category.INFO', value]);
     });
   }
 });
