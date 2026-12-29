@@ -23,11 +23,15 @@ import androidx.annotation.Nullable;
 import androidx.test.uiautomator.UiObject;
 import androidx.test.uiautomator.UiObject2;
 
+import java.util.Objects;
+
 import io.appium.uiautomator2.common.exceptions.StaleElementReferenceException;
+import io.appium.uiautomator2.model.NotificationListener;
 
 import static io.appium.uiautomator2.utils.ReflectionUtils.getField;
 import static io.appium.uiautomator2.utils.ReflectionUtils.getMethod;
 import static io.appium.uiautomator2.utils.ReflectionUtils.invoke;
+import static io.appium.uiautomator2.utils.StringHelpers.charSequenceToNullableString;
 
 public abstract class AxNodeInfoExtractor {
 
@@ -58,6 +62,23 @@ public abstract class AxNodeInfoExtractor {
         return result;
     }
 
+    /**
+     * Same as {@link #toAxNodeInfo(Object)}, but also resolves toast elements. A toast node is
+     * built from a notification text and is not a part of the accessibility tree, so it is
+     * only good for reading its attributes while its message is still reported.
+     */
+    @NonNull
+    public static AccessibilityNodeInfo toReadableAxNodeInfo(Object object) {
+        if (object instanceof UiObject2) {
+            AccessibilityNodeInfo cachedNode = (AccessibilityNodeInfo) getField(
+                    UiObject2.class, "mCachedNode", object);
+            if (AxNodeInfoHelper.isToast(cachedNode)) {
+                return requireShownToast(cachedNode);
+            }
+        }
+        return toAxNodeInfo(object);
+    }
+
     @Nullable
     private static AccessibilityNodeInfo extractAxNodeInfo(Object object) {
         if (object instanceof AccessibilityNodeInfo) {
@@ -69,5 +90,16 @@ public abstract class AxNodeInfoExtractor {
         }
         throw new IllegalArgumentException(String.format("Unknown object type '%s'",
                 object == null ? null : object.getClass().getName()));
+    }
+
+    @NonNull
+    private static AccessibilityNodeInfo requireShownToast(AccessibilityNodeInfo toastNode) {
+        String text = charSequenceToNullableString(toastNode.getText());
+        for (CharSequence message : NotificationListener.getInstance().getToastMessage()) {
+            if (Objects.equals(text, charSequenceToNullableString(message))) {
+                return toastNode;
+            }
+        }
+        throw new StaleElementReferenceException();
     }
 }
