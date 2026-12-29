@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.0.22](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.21...appium-android-driver@17.0.22) (2026-12-29)
+
+### Bug Fixes
+
+* **driver-lib:** keep the screen recording until it is delivered ([#309](https://github.com/appium/appium-android/issues/309)) ([c087174](https://github.com/appium/appium-android/commit/c08717456562f11decb2eedfc3112c70fb1bbcb4))
+
+
 ## [17.0.21](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.20...appium-android-driver@17.0.21) (2026-12-29)
 
 ### Bug Fixes

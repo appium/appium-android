@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.8](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.7...appium-uiautomator2-server@11.10.8) (2026-12-29)
+
+### Bug Fixes
+
+* **uiautomator2-server:** resolve element positions at the correct W3C action tick ([#297](https://github.com/appium/appium-android/issues/297)) ([82c9ecd](https://github.com/appium/appium-android/commit/82c9ecd56e2310ff760d771bc577f8c2dcaed12d))
+
+
 ## [11.10.7](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.6...appium-uiautomator2-server@11.10.7) (2026-12-29)
 
 ### Bug Fixes

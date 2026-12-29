@@ -187,7 +187,7 @@ import {
 import {mobileNfc} from './commands/nfc.js';
 import {getPerformanceData, getPerformanceDataTypes, mobileGetPerformanceData} from './commands/performance.js';
 import {mobileChangePermissions, mobileGetPermissions} from './commands/permissions.js';
-import {startRecordingScreen, stopRecordingScreen} from './commands/recordscreen.js';
+import {discardScreenRecording, startRecordingScreen, stopRecordingScreen} from './commands/recordscreen.js';
 import {getStrings, ensureDeviceLocale} from './commands/resources.js';
 import {mobileShell} from './commands/shell.js';
 import {mobileStartScreenStreaming, mobileStopScreenStreaming} from './commands/streamscreen.js';
@@ -410,6 +410,8 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
     const steps = [
       ['remove session WebSocket handlers', () => removeAllSessionWebSocketHandlers.call(this)],
       ['stop media streams', () => stopAllMediaStreams.call(this)],
+      // The recording has not been delivered, and there is no way to request it after the session ends
+      ['discard the screen recording', () => discardScreenRecording.call(this)],
       ['remove logcat listeners', () => this.adb?.logcat?.removeAllListeners()],
       ['stop the logcat process', () => this.adb?.stopLogcat()],
       [
