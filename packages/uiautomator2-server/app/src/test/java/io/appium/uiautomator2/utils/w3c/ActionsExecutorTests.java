@@ -154,6 +154,32 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void keyTimesFollowActualPressAfterLagAndOverlappingKeys() {
+        List<KeyEvent> keys = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            keys.add(call.getArgument(0));
+            // Advance the Robolectric clock without waiting on the host.
+            SystemClock.sleep(100);
+            return true;
+        }).when(device).injectInputEvent(any(KeyEvent.class));
+
+        String enter = "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}";
+        String tab = "{\"type\":\"keyDown\",\"value\":\"\\uE004\"}";
+        String actions = String.join(",", enter, PAUSE, tab,
+                enter.replace("Down", "Up"), tab.replace("Down", "Up"));
+        assertTrue(perform("{\"type\":\"key\",\"id\":\"keys\",\"actions\":[" + actions + "]}"));
+        assertEquals(4, keys.size());
+        for (int i = 0; i < 2; i++) {
+            KeyEvent down = keys.get(i);
+            KeyEvent up = keys.get(i + 2);
+            assertEquals(down.getKeyCode(), up.getKeyCode());
+            assertEquals(down.getEventTime(), down.getDownTime());
+            assertEquals(down.getDownTime(), up.getDownTime());
+        }
+    }
+
+    @Test
     public void stylusUsesActualDownTimeForEachStrokeAfterInjectionLag() {
         List<Long> downTimes = new ArrayList<>();
         CustomUiDevice device = CustomUiDevice.getInstance();

@@ -300,15 +300,31 @@ public class ActionsExecutor {
         return index < 0 ? length : Math.min(index, length);
     }
 
-    private boolean sendKey(KeyEvent key) {
-        if (key.getAction() == KeyEvent.ACTION_DOWN) {
-            heldKeys.removeIf(down -> down.getKeyCode() == key.getKeyCode());
+    private boolean sendKey(int action, int keyCode, int metaState) {
+        syncImeIfNeeded();
+        long now = SystemClock.uptimeMillis();
+        // A pause or slow injection can put us behind schedule. Pair UP with its own DOWN.
+        long downTime = now;
+        if (action == KeyEvent.ACTION_UP) {
+            for (KeyEvent held : heldKeys) {
+                if (held.getKeyCode() == keyCode) {
+                    downTime = held.getDownTime();
+                    break;
+                }
+            }
+        }
+        KeyEvent key = new KeyEvent(downTime, now, action, keyCode, 0, metaState,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
+        if (action == KeyEvent.ACTION_DOWN) {
+            heldKeys.removeIf(down -> down.getKeyCode() == keyCode);
             heldKeys.add(key);
         }
         boolean sent = CustomUiDevice.getInstance().injectInputEvent(key);
-        if (sent && key.getAction() == KeyEvent.ACTION_UP) {
-            heldKeys.removeIf(down -> down.getKeyCode() == key.getKeyCode());
+        if (sent && action == KeyEvent.ACTION_UP) {
+            heldKeys.removeIf(down -> down.getKeyCode() == keyCode);
         }
+        MotionEventInjector.logEvent(key, now, sent);
+        hasUnsettledKeyEvents = true;
         return sent;
     }
 
@@ -356,7 +372,7 @@ public class ActionsExecutor {
         }
     }
 
-    private boolean injectKeyEvent(KeyInputEventParams eventParam, long startTimestamp,
+    private boolean injectKeyEvent(KeyInputEventParams eventParam,
                                    Set<Integer> depressedMetaKeys) {
         final int keyCode = eventParam.keyCode;
         if (keyCode <= 0) {
@@ -364,7 +380,6 @@ public class ActionsExecutor {
         }
         final int keyAction = eventParam.keyAction;
 
-        boolean result = true;
         final W3CKeyCode w3CKeyCode = W3CKeyCode.fromCodePoint(keyCode);
         if (w3CKeyCode == null) {
             if (!Character.isValidCodePoint(keyCode)) {
@@ -377,17 +392,11 @@ public class ActionsExecutor {
                 // characters is preserved when a client presses all the keys before releasing them
                 return keyAction != KeyEvent.ACTION_DOWN || insertCharacter(keyCode, depressedMetaKeys);
             }
+            boolean result = true;
             for (KeyEvent event : events) {
                 if (event.getAction() == keyAction) {
-                    syncImeIfNeeded();
-                    final long eventTime = SystemClock.uptimeMillis();
-                    final KeyEvent keyEvent = new KeyEvent(startTimestamp + eventParam.startDelta,
-                            eventTime, keyAction, event.getKeyCode(), 0,
-                            event.getMetaState() | metaKeysToState(depressedMetaKeys),
-                            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
-                    result &= sendKey(keyEvent);
-                    MotionEventInjector.logEvent(keyEvent, eventTime, result);
-                    hasUnsettledKeyEvents = true;
+                    result &= sendKey(keyAction, event.getKeyCode(),
+                            event.getMetaState() | metaKeysToState(depressedMetaKeys));
                 }
             }
             return result;
@@ -403,21 +412,13 @@ public class ActionsExecutor {
             return true;
         }
 
-        syncImeIfNeeded();
-        final long eventTime = SystemClock.uptimeMillis();
-        final KeyEvent keyEvent = new KeyEvent(startTimestamp + eventParam.startDelta,
-                eventTime, keyAction, w3CKeyCode.getAndroidCodePoint(), 0,
-                metaKeysToState(depressedMetaKeys), KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
-        result = sendKey(keyEvent);
-        MotionEventInjector.logEvent(keyEvent, eventTime, result);
-        hasUnsettledKeyEvents = true;
-        return result;
+        return sendKey(keyAction, w3CKeyCode.getAndroidCodePoint(), metaKeysToState(depressedMetaKeys));
     }
 
-    private boolean executeKeyEvents(List<KeyInputEventParams> events, long startTimestamp,
+    private boolean executeKeyEvents(List<KeyInputEventParams> events,
                                      Set<Integer> depressedMetaKeys) {
         return events.stream()
-                .allMatch(event -> injectKeyEvent(event, startTimestamp, depressedMetaKeys));
+                .allMatch(event -> injectKeyEvent(event, depressedMetaKeys));
     }
 
     private boolean executeMotionEvents(List<MotionInputEventParams> events,
@@ -648,7 +649,7 @@ public class ActionsExecutor {
                 wheelEvents.add((WheelInputEventParams) eventParam);
             }
         }
-        return (keyEvents.isEmpty() || executeKeyEvents(keyEvents, startTimestampMs, depressedMetaKeys))
+        return (keyEvents.isEmpty() || executeKeyEvents(keyEvents, depressedMetaKeys))
                 && (motionEvents.isEmpty() || executeMotionEvents(motionEvents, depressedMetaKeys))
                 && (wheelEvents.isEmpty() || executeWheelEvents(wheelEvents, startTimestampMs, depressedMetaKeys));
     }
