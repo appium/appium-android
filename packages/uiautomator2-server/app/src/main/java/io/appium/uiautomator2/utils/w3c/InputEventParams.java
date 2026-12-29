@@ -17,6 +17,7 @@
 package io.appium.uiautomator2.utils.w3c;
 
 public abstract class InputEventParams {
+    int tick;
     public long startDelta = 0;
 
     @Override

@@ -20,8 +20,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import io.appium.uiautomator2.model.api.actions.W3CGestureModel;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
@@ -43,36 +41,28 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPES;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.WHEEL_ITEM_TYPES;
 
 public class ActionsPreprocessor {
-    private static List<W3CGestureModel> preprocessGestures(final String actionId,
-                                                            final String actionType,
-                                                            final List<W3CGestureModel> gestures) {
-        final List<W3CGestureModel> processedItems = new ArrayList<>();
-        boolean shouldSkipNextItem = false;
-        for (int i = gestures.size() - 1; i >= 0; i--) {
-            final W3CGestureModel gesture = gestures.get(i);
+    private static List<String> allowedGestures(String actionType) {
+        switch (actionType) {
+            case ACTION_TYPE_POINTER:
+                return POINTER_ITEM_TYPES;
+            case ACTION_TYPE_KEY:
+                return KEY_ITEM_TYPES;
+            case ACTION_TYPE_NONE:
+                return NONE_ITEM_TYPES;
+            case ACTION_TYPE_WHEEL:
+                return WHEEL_ITEM_TYPES;
+            default:
+                throw new ActionsParseException("Unknown action type: " + actionType);
+        }
+    }
+
+    private static void validateGestures(String actionId, String actionType, List<W3CGestureModel> gestures) {
+        List<String> allowedItemTypes = allowedGestures(actionType);
+        for (W3CGestureModel gesture : gestures) {
             if (gesture.type == null) {
                 throw new ActionsParseException(
                         String.format("All items of '%s' action must have the %s key set",
                                 actionId, ACTION_ITEM_TYPE_KEY));
-            }
-            List<String> allowedItemTypes;
-            switch (actionType) {
-                case ACTION_TYPE_POINTER:
-                    allowedItemTypes = POINTER_ITEM_TYPES;
-                    break;
-                case ACTION_TYPE_KEY:
-                    allowedItemTypes = KEY_ITEM_TYPES;
-                    break;
-                case ACTION_TYPE_NONE:
-                    allowedItemTypes = NONE_ITEM_TYPES;
-                    break;
-                case ACTION_TYPE_WHEEL:
-                    allowedItemTypes = WHEEL_ITEM_TYPES;
-                    break;
-                default:
-                    throw new ActionsParseException(
-                            String.format("Unknown action type '%s' is set for '%s' action",
-                                    actionType, actionId));
             }
             if (!allowedItemTypes.contains(gesture.type)) {
                 throw new ActionsParseException(String.format(
@@ -80,26 +70,29 @@ public class ActionsPreprocessor {
                                 "'%s' is passed instead for action '%s'",
                         allowedItemTypes, actionType, gesture.type, actionId));
             }
-
-            if (gesture.type.equals(ACTION_ITEM_TYPE_POINTER_CANCEL)) {
-                shouldSkipNextItem = true;
-                continue;
-            }
-            if (shouldSkipNextItem) {
-                shouldSkipNextItem = false;
-                continue;
-            }
-
-            processedItems.add(gesture);
         }
+    }
 
-        return IntStream.range(0, processedItems.size())
-                .mapToObj(i -> processedItems.get(processedItems.size() - 1 - i))
-                .collect(Collectors.toList());
+    // Only the stateless stylus path still drops a cancel and the preceding action.
+    private static List<W3CGestureModel> preprocessPen(List<W3CGestureModel> gestures) {
+        // Preserve the tick slots of suppressed actions so parallel sources stay aligned.
+        List<W3CGestureModel> result = new ArrayList<>(gestures);
+        boolean skipPrevious = false;
+        for (int i = gestures.size() - 1; i >= 0; i--) {
+            boolean cancel = ACTION_ITEM_TYPE_POINTER_CANCEL.equals(gestures.get(i).type);
+            if (cancel || skipPrevious) {
+                W3CGestureModel pause = new W3CGestureModel();
+                pause.type = ActionsConstants.ACTION_ITEM_TYPE_PAUSE;
+                pause.duration = 0L;
+                result.set(i, pause);
+            }
+            skipPrevious = cancel;
+        }
+        return result;
     }
 
     public List<W3CItemModel> preprocess(List<W3CItemModel> items) {
-        final List<String> actionIds = new ArrayList<>();
+        final Set<String> actionIds = new HashSet<>();
         final Set<String> pointerTypes = new HashSet<>();
         for (final W3CItemModel actionItem : items) {
             if (actionItem.id == null) {
@@ -107,13 +100,12 @@ public class ActionsPreprocessor {
                         String.format("All actions must have the %s key set", ACTION_KEY_ID));
             }
             final String actionId = actionItem.id;
-            if (actionIds.contains(actionId)) {
+            if (!actionIds.add(actionId)) {
                 throw new ActionsParseException(
-                        String.format("The action %s '%s' has one one or more duplicates",
+                        String.format("The action %s '%s' has one or more duplicates",
                                 ACTION_KEY_ID, actionId));
             }
 
-            actionIds.add(actionId);
             if (actionItem.type == null) {
                 throw new ActionsParseException(
                         String.format("'%s' action must have the %s key set",
@@ -141,13 +133,20 @@ public class ActionsPreprocessor {
                             "%s parameter is only supported for action type '%s' in '%s' action",
                             PARAMETERS_KEY_POINTER_TYPE, ACTION_TYPE_POINTER, actionId));
                 }
+            } else if (ACTION_TYPE_POINTER.equals(actionType)) {
+                // Match the tokenizer's default before validating the whole pointer group.
+                pointerTypes.add(ActionsConstants.POINTER_TYPE_TOUCH);
             }
 
             if (actionItem.actions == null) {
                 throw new ActionsParseException(String.format(
                         "'%s' action should contain at least one item", actionId));
             }
-            actionItem.actions = preprocessGestures(actionId, actionType, actionItem.actions);
+            validateGestures(actionId, actionType, actionItem.actions);
+            if (actionItem.parameters != null
+                    && ActionsConstants.POINTER_TYPE_PEN.equals(actionItem.parameters.pointerType)) {
+                actionItem.actions = preprocessPen(actionItem.actions);
+            }
         }
         if (pointerTypes.size() > 1) {
             throw new ActionsParseException(String.format(

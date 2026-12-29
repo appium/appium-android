@@ -18,6 +18,7 @@ package io.appium.uiautomator2.model.api;
 
 public class StatusModel extends BaseModel {
     public Boolean ready;
+    public boolean supportsTouchRelease = true;
     public String message;
     public BuildConfigModel build;
 

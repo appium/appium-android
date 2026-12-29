@@ -50,6 +50,8 @@ public class ServerInstrumentation {
 
     private static ServerInstrumentation instance;
 
+    private final InputInterruptionListener inputInterruptions = new InputInterruptionListener();
+
     private final PowerManager powerManager;
     private final int httpServerPort;
     private final int mjpegServerPort;
@@ -124,6 +126,7 @@ public class ServerInstrumentation {
 
             try {
                 Logger.info("Stopping ServerInstrumentation");
+                inputInterruptions.stop(getApplicationContext());
                 stopMjpegServer();
                 releaseWakeLock();
                 stopHttpServer();
@@ -147,6 +150,7 @@ public class ServerInstrumentation {
             Logger.info(String.format("buildConfig: %s", new Gson().toJson(BuildUtils.getBuildConfig())));
             shutdownLatch = new CountDownLatch(1);
             acquireWakeLock(MAX_TEST_DURATION);
+            inputInterruptions.start(getApplicationContext());
             startHttpServer();
             startMjpegServer();
             //client to wait for io.appium.uiautomator2.server to up

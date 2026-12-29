@@ -3,6 +3,50 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.7](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.6...appium-uiautomator2-server@11.10.7) (2026-12-29)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve W3C mouse drags and cancellation across requests ([#296](https://github.com/appium/appium-android/issues/296)) ([bb00a08](https://github.com/appium/appium-android/commit/bb00a08b387cbbc5fdf83c6be4f64e2db1008110))
+
+
+## [11.10.6](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.5...appium-uiautomator2-server@11.10.6) (2026-12-29)
+
+### Bug Fixes
+
+* **uiautomator2-server:** handle alerts if unimportant views are ignored ([#303](https://github.com/appium/appium-android/issues/303)) ([5be8225](https://github.com/appium/appium-android/commit/5be82252e8bfb31f33700787e75cc2568fc1e621))
+
+
+## [11.10.5](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.4...appium-uiautomator2-server@11.10.5) (2026-12-29)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve W3C touch state and tick order across requests ([#291](https://github.com/appium/appium-android/issues/291)) ([e9600a9](https://github.com/appium/appium-android/commit/e9600a932d7b37ff7f64250b1f51b31c99f99088)), references [#295](https://github.com/appium/appium-android/issues/295)
+
+
+## [11.10.4](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.3...appium-uiautomator2-server@11.10.4) (2026-12-29)
+
+**Note:** Version bump only for package appium-uiautomator2-server
+
+
+
+
+
+## [11.10.3](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.2...appium-uiautomator2-server@11.10.3) (2026-12-28)
+
+**Note:** Version bump only for package appium-uiautomator2-server
+
+
+
+
+
+## [11.10.2](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.1...appium-uiautomator2-server@11.10.2) (2026-12-28)
+
+### Bug Fixes
+
+* **uiautomator2-server:** detect alerts without a title ([#287](https://github.com/appium/appium-android/issues/287)) ([f77985c](https://github.com/appium/appium-android/commit/f77985cb450cc979843296d6a51478b88e458c7f))
+
+
 ## [11.10.1](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.0...appium-uiautomator2-server@11.10.1) (2026-12-26)
 
 **Note:** Version bump only for package appium-uiautomator2-server

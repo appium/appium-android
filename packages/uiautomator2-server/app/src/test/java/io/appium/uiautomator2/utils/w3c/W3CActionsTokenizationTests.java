@@ -165,11 +165,11 @@ public class W3CActionsTokenizationTests {
         assertThat(eventsChain.size(), equalTo(3));
 
         final List<InputEventParams> paramSet1 = eventsChain.eventsAtIndex(0);
-        assertThat(eventsChain.timeDeltaAt(0), equalTo(0L));
-        assertThat(paramSet1.size(), equalTo(1));
+        assertThat(eventsChain.timeDeltaAt(0), equalTo(20L));
+        assertThat(paramSet1.size(), equalTo(2));
 
-        final MotionInputEventParams downParams = (MotionInputEventParams) paramSet1.get(0);
-        assertThat(downParams.startDelta, equalTo(0L));
+        final MotionInputEventParams downParams = (MotionInputEventParams) paramSet1.get(1);
+        assertThat(downParams.startDelta, equalTo(20L));
         assertThat(downParams.actionCode, equalTo(MotionEvent.ACTION_DOWN));
         assertThat(downParams.button, equalTo(0));
         assertEquals(downParams.coordinates.x, 100.0, Math.ulp(1.0));
@@ -177,17 +177,17 @@ public class W3CActionsTokenizationTests {
         assertThat(downParams.properties.id, is(equalTo(0)));
         assertThat(downParams.properties.toolType, equalTo(MotionEvent.TOOL_TYPE_FINGER));
 
-        final List<InputEventParams> paramSet2 = eventsChain.eventsAtIndex(1);
-        assertThat(eventsChain.timeDeltaAt(1), equalTo(20L));
-        assertThat(paramSet2.size(), equalTo(2));
-
-        final KeyInputEventParams keyDownParams = (KeyInputEventParams) paramSet2.get(0);
+        final KeyInputEventParams keyDownParams = (KeyInputEventParams) paramSet1.get(0);
         assertThat(keyDownParams.startDelta, equalTo(20L));
         assertThat(keyDownParams.keyAction, equalTo(KeyEvent.ACTION_DOWN));
         assertThat(keyDownParams.keyCode, equalTo(0x2000));
 
+        final List<InputEventParams> paramSet2 = eventsChain.eventsAtIndex(1);
+        assertThat(eventsChain.timeDeltaAt(1), equalTo(40L));
+        assertThat(paramSet2.size(), equalTo(2));
+
         final MotionInputEventParams move1Params = (MotionInputEventParams) paramSet2.get(1);
-        assertThat(move1Params.startDelta, equalTo(0L));
+        assertThat(move1Params.startDelta, equalTo(20L));
         assertThat(move1Params.actionCode, equalTo(MotionEvent.ACTION_MOVE));
         assertThat(move1Params.button, equalTo(0));
         assertEquals(move1Params.coordinates.x, 50.0, Math.ulp(1.0));
@@ -195,17 +195,15 @@ public class W3CActionsTokenizationTests {
         assertThat(move1Params.properties.id, is(equalTo(0)));
         assertThat(move1Params.properties.toolType, equalTo(MotionEvent.TOOL_TYPE_FINGER));
 
-        final List<InputEventParams> paramSet3 = eventsChain.eventsAtIndex(2);
-        assertThat(eventsChain.timeDeltaAt(2), equalTo(40L));
-        assertThat(paramSet3.size(), equalTo(2));
-
-        final KeyInputEventParams keyUpParams = (KeyInputEventParams) paramSet3.get(0);
+        final KeyInputEventParams keyUpParams = (KeyInputEventParams) paramSet2.get(0);
         assertThat(keyUpParams.startDelta, equalTo(20L));
         assertThat(keyUpParams.keyAction, equalTo(KeyEvent.ACTION_UP));
         assertThat(keyUpParams.keyCode, equalTo(0x2000));
 
-        final MotionInputEventParams upParams = (MotionInputEventParams) paramSet3.get(1);
-        assertThat(upParams.startDelta, equalTo(0L));
+        assertThat(eventsChain.timeDeltaAt(2), equalTo(60L));
+        assertThat(eventsChain.eventsAtIndex(2).size(), equalTo(1));
+        final MotionInputEventParams upParams = (MotionInputEventParams) eventsChain.eventsAtIndex(2).get(0);
+        assertThat(upParams.startDelta, equalTo(20L));
         assertThat(upParams.actionCode, equalTo(MotionEvent.ACTION_UP));
         assertThat(upParams.button, equalTo(0));
         assertEquals(upParams.coordinates.x, 50.0, Math.ulp(1.0));
@@ -734,13 +732,13 @@ public class W3CActionsTokenizationTests {
     }
 
     @Test(expected = ActionsParseException.class)
-    public void verifyChainCompilationFailsIfTwoOrMoreDownActionsExistAtTheSameTime() {
+    public void rejectSimultaneousDifferentButtonsOnOneFinger() {
         final String actionJson = "[ {" +
                 "\"type\": \"pointer\"," +
                 "\"id\": \"mouse1\"," +
                 "\"actions\": [" +
-                "{\"type\": \"pointerMove\", \"duration\": 0, \"y\": 100}," +
-                "{\"type\": \"pointerDown\", \"button\": 1}," +
+                "{\"type\": \"pointerMove\", \"duration\": 0, \"x\": 100, \"y\": 100}," +
+                "{\"type\": \"pointerDown\", \"button\": 0}," +
                 "{\"type\": \"pointerDown\", \"button\": 1}," +
                 "{\"type\": \"pointerUp\", \"button\": 1}]" +
                 "} ]";

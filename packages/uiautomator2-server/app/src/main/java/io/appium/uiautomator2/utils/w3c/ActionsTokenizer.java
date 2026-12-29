@@ -26,7 +26,6 @@ import com.google.gson.JsonSyntaxException;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 import io.appium.uiautomator2.model.AndroidElement;
@@ -66,13 +65,20 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_TOU
 public class ActionsTokenizer {
     // Each 20ms of a scroll is tokenized separately, so keep the number of steps reasonable
     private static final long MAX_WHEEL_SCROLL_DURATION_MS = 60_000;
+    private final TouchState touches;
     private ActionTokens tokenizedActions;
-    // Tick start times, only calculated if the chain contains a wheel source
-    @Nullable
     private long[] tickStarts;
 
+    public ActionsTokenizer() {
+        this(new TouchState());
+    }
+
+    ActionsTokenizer(TouchState touches) {
+        this.touches = touches;
+    }
+
     private long alignToTick(long timeDelta, int tickIdx) {
-        return tickStarts == null ? timeDelta : Math.max(timeDelta, tickStarts[tickIdx]);
+        return Math.max(timeDelta, tickStarts[tickIdx]);
     }
 
     private static long alignDuration(long ms) {
@@ -94,26 +100,21 @@ public class ActionsTokenizer {
     }
 
     private static int extractButton(final W3CGestureModel gesture, final int toolType) {
-        if (toolType == MotionEvent.TOOL_TYPE_FINGER) {
-            // Ignore button code conversion for the unsupported tool type
-            return gesture.button == null ? 0 : gesture.button;
+        if (gesture.button != null && gesture.button < 0) {
+            throw new ActionsParseException("Pointer button cannot be negative");
         }
-
+        // Compare W3C button numbers across requests. Only convert mouse buttons at injection.
         int button = gesture.button == null ? MOUSE_BUTTON_LEFT : gesture.button;
-        // W3C button codes are different from Android constants. Converting...
+        if (toolType != MotionEvent.TOOL_TYPE_STYLUS) {
+            return button;
+        }
         switch (button) {
             case MOUSE_BUTTON_LEFT:
-                if (toolType == MotionEvent.TOOL_TYPE_STYLUS) {
-                    return MotionEvent.BUTTON_STYLUS_PRIMARY;
-                }
-                return MotionEvent.BUTTON_PRIMARY;
+                return MotionEvent.BUTTON_STYLUS_PRIMARY;
             case MOUSE_BUTTON_MIDDLE:
                 return MotionEvent.BUTTON_TERTIARY;
             case MOUSE_BUTTON_RIGHT:
-                if (toolType == MotionEvent.TOOL_TYPE_STYLUS) {
-                    return MotionEvent.BUTTON_STYLUS_SECONDARY;
-                }
-                return MotionEvent.BUTTON_SECONDARY;
+                return MotionEvent.BUTTON_STYLUS_SECONDARY;
             default:
                 return button;
         }
@@ -191,10 +192,6 @@ public class ActionsTokenizer {
         return MotionEvent.TOOL_TYPE_FINGER;
     }
 
-    private static String gestureToString(W3CGestureModel gesture, int index) {
-        return String.format("'%s' #%s", gesture.type, index + 1);
-    }
-
     private static String extractElementId(
             final String actionId, final W3CGestureModel gesture, final Object originValue) {
         String elementId = null;
@@ -253,82 +250,12 @@ public class ActionsTokenizer {
         return result;
     }
 
-    private static MotionEvent.PointerCoords extractElementCoordinates(
-            final String actionId, final W3CGestureModel gesture, final Object originValue) {
-        final String elementId = extractElementId(actionId, gesture, originValue);
-        final MotionEvent.PointerCoords result = calculateElementCenter(actionId, gesture.type, elementId);
-        if (gesture.x != null) {
-            result.x += gesture.x.floatValue();
-            // TODO: Shall we throw an exception if result.x is outside of bounds rect?
+    private static MotionEvent.PointerCoords requirePosition(
+            String actionId, @Nullable MotionEvent.PointerCoords position) {
+        if (position == null) {
+            throw new ActionsParseException("Missing absolute coordinates for action '" + actionId + "'");
         }
-        if (gesture.y != null) {
-            result.y += gesture.y.floatValue();
-            // TODO: Shall we throw an exception if result.y is outside of bounds rect?
-        }
-        return result;
-    }
-
-    private static MotionEvent.PointerCoords extractCoordinates(final String actionId,
-                                                                final List<W3CGestureModel> gestures,
-                                                                final int itemIdx) {
-        if (itemIdx < 0) {
-            throw new ActionsParseException(
-                String.format(
-                    "The first item of the action '%s' must only use absolute coordinates", actionId
-                )
-            );
-        }
-        final W3CGestureModel gesture = gestures.get(itemIdx);
-        if (!ACTION_ITEM_TYPE_POINTER_MOVE.equals(gesture.type)) {
-            if (itemIdx > 0) {
-                return extractCoordinates(actionId, gestures, itemIdx - 1);
-            }
-            throw new ActionsParseException(
-                String.format(
-                    "Action item %s of the action '%s' should be preceded with at least one item " +
-                    "having absolute coordinates", gestureToString(gesture, itemIdx), actionId
-                )
-            );
-        }
-        Object origin = gesture.origin == null ? ACTION_ITEM_ORIGIN_VIEWPORT : gesture.origin;
-        final MotionEvent.PointerCoords result = new MotionEvent.PointerCoords();
-        result.size = gesture.size == null ? 1 : gesture.size.floatValue();
-        result.pressure = gesture.pressure == null ? 1 : gesture.pressure.floatValue();
-        if (origin instanceof String) {
-            if (origin.equals(ACTION_ITEM_ORIGIN_VIEWPORT)) {
-                if (gesture.x == null || gesture.y == null) {
-                    throw new ActionsParseException(
-                        String.format(
-                            "Both coordinates must be be set for action item %s of action '%s'",
-                            gestureToString(gesture, itemIdx), actionId
-                        )
-                    );
-                }
-                result.x = gesture.x.floatValue();
-                result.y = gesture.y.floatValue();
-                return result;
-            } else if (origin.equals(ACTION_ITEM_ORIGIN_POINTER)) {
-                if (itemIdx > 0) {
-                    final MotionEvent.PointerCoords recentCoords = extractCoordinates(actionId, gestures, itemIdx - 1);
-                    result.x = recentCoords.x;
-                    result.y = recentCoords.y;
-                    if (gesture.x != null) {
-                        result.x += gesture.x.floatValue();
-                    }
-                    if (gesture.y != null) {
-                        result.y += gesture.y.floatValue();
-                    }
-                    return result;
-                }
-                throw new ActionsParseException(
-                    String.format(
-                        "Action item %s of action '%s' should be preceded with at least one item " +
-                        "containing absolute coordinates", gestureToString(gesture, itemIdx), actionId
-                    )
-                );
-            }
-        }
-        return extractElementCoordinates(actionId, gesture, origin);
+        return position;
     }
 
     private void recordEventParams(long timeDeltaMs, @Nullable final InputEventParams newParam) {
@@ -352,7 +279,9 @@ public class ActionsTokenizer {
     private void applyEmptyActionToEventsMapping(final W3CItemModel item) {
         final List<W3CGestureModel> gestures = item.actions;
         long timeDelta = 0;
-        for (final W3CGestureModel gesture : gestures) {
+        for (int tick = 0; tick < gestures.size(); tick++) {
+            W3CGestureModel gesture = gestures.get(tick);
+            timeDelta = alignToTick(timeDelta, tick);
             if (!ACTION_ITEM_TYPE_PAUSE.equals(gesture.type)) {
                 throw new ActionsParseException(
                     String.format(
@@ -404,6 +333,7 @@ public class ActionsTokenizer {
                                     : KeyEvent.ACTION_UP,
                             gesture.value.codePointAt(0)
                     );
+                    evtParams.tick = tickIdx;
                     recordEventParams(timeDelta, evtParams);
                     chainEntryPointDelta = timeDelta;
                     break;
@@ -507,7 +437,6 @@ public class ActionsTokenizer {
      * The items without duration last as long as the tick does.
      */
     private void applyWheelActionToEventsMapping(final W3CItemModel item) {
-        final long[] tickStarts = Objects.requireNonNull(this.tickStarts);
         for (int tickIdx = 0; tickIdx < item.actions.size(); tickIdx++) {
             final W3CGestureModel gesture = item.actions.get(tickIdx);
             final long tickStart = tickStarts[tickIdx];
@@ -552,8 +481,9 @@ public class ActionsTokenizer {
                             continue;
                         }
                         final long stepDelta = tickStart + step * EVENT_INJECTION_DELAY_MS;
-                        recordEventParams(stepDelta, new WheelInputEventParams(
-                                stepDelta, target, stepDeltaX, stepDeltaY));
+                        WheelInputEventParams event = new WheelInputEventParams(stepDelta, target, stepDeltaX, stepDeltaY);
+                        event.tick = tickIdx;
+                        recordEventParams(stepDelta, event);
                     }
                     recordEventParams(tickStart + tickDuration, null);
                 }
@@ -588,138 +518,260 @@ public class ActionsTokenizer {
         }
     }
 
-    private void applyPointerActionToEventsMapping(final W3CItemModel item, final int pointerIndex) {
-        final String actionId = item.id;
-        final MotionEvent.PointerProperties props = new MotionEvent.PointerProperties();
-        props.id = pointerIndex;
-        props.toolType = actionToToolType(item);
-        assertPointersCount(props.toolType, pointerIndex);
+    private static boolean isViewportOrigin(W3CGestureModel gesture) {
+        return gesture.origin == null || ACTION_ITEM_ORIGIN_VIEWPORT.equals(gesture.origin);
+    }
 
-        final boolean isToolTypeMouse = props.toolType == MotionEvent.TOOL_TYPE_MOUSE;
-        long timeDelta = 0;
-        long chainEntryPointDelta = 0;
-        long recentUpDelta = -1;
-        long recentDownDelta = -1;
-        boolean isPointerDown = false;
-        boolean isHovering = false;
-        int recentButton = 0;
-        final List<W3CGestureModel> gestures = item.actions;
-        boolean isFirstPointerMoveAction = true;
-        for (int actionItemIdx = 0; actionItemIdx < gestures.size(); actionItemIdx++) {
-            final W3CGestureModel gesture = gestures.get(actionItemIdx);
-            timeDelta = alignToTick(timeDelta, actionItemIdx);
-            switch (gesture.type) {
-                case ACTION_ITEM_TYPE_PAUSE: {
-                    timeDelta += alignDuration(extractDuration(item, gesture));
-                    recordEventParams(timeDelta, null);
-                }
-                break;
-                case ACTION_ITEM_TYPE_POINTER_DOWN: {
-                    if (isPointerDown || recentDownDelta == timeDelta) {
-                        throw new ActionsParseException(
-                            String.format(
-                                "You cannot perform two or more '%s' actions without a pause between them at " +
-                                        "%sms in '%s' chain", gesture.type, timeDelta, actionId
-                            )
-                        );
-                    }
+    private static MotionEvent.PointerCoords prepareMoveTarget(
+            String actionId, W3CGestureModel gesture, @Nullable MotionEvent.PointerCoords previous) {
+        MotionEvent.PointerCoords target = new MotionEvent.PointerCoords();
+        target.size = gesture.size == null ? 1 : gesture.size.floatValue();
+        target.pressure = gesture.pressure == null ? 1 : gesture.pressure.floatValue();
 
-                    chainEntryPointDelta = timeDelta;
-                    recentButton = extractButton(gesture, props.toolType);
-                    recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_DOWN,
-                            extractCoordinates(actionId, gestures, actionItemIdx), recentButton, props));
-                    isPointerDown = true;
-                    recentDownDelta = timeDelta;
-                }
-                break;
-                case ACTION_ITEM_TYPE_POINTER_UP: {
-                    // Due to issue #470, removed restriction to demand PointerDown before PointerUp
-
-                    if (recentUpDelta == timeDelta) {
-                        throw new ActionsParseException(
-                            String.format(
-                                "You cannot perform two or more '%s' actions without a pause between them at " +
-                                        "%sms in '%s' chain", gesture.type, timeDelta, actionId
-                            )
-                        );
-                    }
-
-                    recentButton = extractButton(gesture, props.toolType);
-                    recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_UP,
-                            extractCoordinates(actionId, gestures, actionItemIdx), recentButton, props));
-                    isPointerDown = false;
-                    recentButton = 0;
-                    chainEntryPointDelta = timeDelta;
-                    recentUpDelta = timeDelta;
-                }
-                break;
-                case ACTION_ITEM_TYPE_POINTER_MOVE:
-                try {
-                    long duration = alignDuration(extractDuration(item, gesture));
-                    if (duration < EVENT_INJECTION_DELAY_MS) {
-                        break;
-                    }
-                    if (isFirstPointerMoveAction && !ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin)) {
-                        // Assume we want to set action start coordinates here,
-                        // because we don't know what the actual screen cursor position is
-                        // before the action starts
-                        timeDelta += duration;
-                        recordEventParams(timeDelta, null);
-                        break;
-                    }
-                    int actionCode = !isPointerDown && isToolTypeMouse
-                            ? MotionEvent.ACTION_HOVER_MOVE
-                            : MotionEvent.ACTION_MOVE;
-                    final MotionEvent.PointerCoords startCoordinates = extractCoordinates(actionId, gestures, actionItemIdx - 1);
-                    final MotionEvent.PointerCoords endCoordinates = extractCoordinates(actionId, gestures, actionItemIdx);
-
-                    final long startDelta = timeDelta;
-                    final long firstActionDelta = recentDownDelta == startDelta || recentUpDelta == startDelta
-                            ? startDelta + EVENT_INJECTION_DELAY_MS : startDelta;
-                    long stepsCount = (startDelta + duration - firstActionDelta) / EVENT_INJECTION_DELAY_MS;
-                    if (actionCode == MotionEvent.ACTION_HOVER_MOVE && !isHovering) {
-                        recordEventParams(firstActionDelta, new MotionInputEventParams(
-                                firstActionDelta, MotionEvent.ACTION_HOVER_ENTER, startCoordinates, 0, props));
-                        isHovering = true;
-                        if (stepsCount < 3) {
-                            // Hover gesture should also include enter and exit
-                            // events, so we must book enough time for these
-                            stepsCount = 3;
-                            duration = EVENT_INJECTION_DELAY_MS * 3;
-                        }
-                    } else {
-                        recordEventParams(firstActionDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_MOVE,
-                                stepsCount <= 1 ? endCoordinates : startCoordinates, recentButton, props));
-                    }
-                    timeDelta = firstActionDelta + EVENT_INJECTION_DELAY_MS;
-
-                    for (long step = 2; step <= stepsCount; step++) {
-                        final MotionEvent.PointerCoords currentCoordinates = new MotionEvent.PointerCoords();
-                        currentCoordinates.x = startCoordinates.x + (endCoordinates.x - startCoordinates.x) / stepsCount * step;
-                        currentCoordinates.y = startCoordinates.y + (endCoordinates.y - startCoordinates.y) / stepsCount * step;
-                        if (step == stepsCount && isHovering) {
-                            recordEventParams(timeDelta, new MotionInputEventParams(
-                                    firstActionDelta, MotionEvent.ACTION_HOVER_EXIT, endCoordinates, 0, props));
-                            isHovering = false;
-                        } else {
-                            recordEventParams(timeDelta, new MotionInputEventParams(
-                                    chainEntryPointDelta, actionCode, currentCoordinates, recentButton, props));
-                        }
-                        timeDelta += EVENT_INJECTION_DELAY_MS;
-                    }
-                    timeDelta = startDelta + duration;
-                } finally {
-                    isFirstPointerMoveAction = false;
-                }
-                break;
-                default:
-                    throw new ActionsParseException(
-                        String.format(
-                            "Unexpected action item %s '%s' in action with id '%s'",
-                            ACTION_ITEM_TYPE_KEY, gesture.type, actionId
-                        )
-                    );
+        if (isViewportOrigin(gesture)) {
+            if (gesture.x == null || gesture.y == null) {
+                throw new ActionsParseException("Missing viewport coordinates for '" + actionId + "'");
             }
+            target.x = gesture.x.floatValue();
+            target.y = gesture.y.floatValue();
+            return target;
+        }
+
+        float dx = gesture.x == null ? 0 : gesture.x.floatValue();
+        float dy = gesture.y == null ? 0 : gesture.y.floatValue();
+        if (ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin)) {
+            MotionEvent.PointerCoords start = requirePosition(actionId, previous);
+            target.x = start.x + dx;
+            target.y = start.y + dy;
+        } else {
+            String elementId = extractElementId(actionId, gesture, gesture.origin);
+            MotionEvent.PointerCoords center = calculateElementCenter(actionId, gesture.type, elementId);
+            target.x = center.x + dx;
+            target.y = center.y + dy;
+        }
+        return target;
+    }
+
+    private final class PointerChain {
+        private final W3CItemModel item;
+        private final MotionEvent.PointerProperties props = new MotionEvent.PointerProperties();
+        private final String actionId;
+        private final boolean touch;
+        private final boolean mouse;
+        private final boolean tracksPress;
+        private final boolean continuingTouch;
+        private final boolean otherMouseHeld;
+        private long timeDelta;
+        private long chainEntryPointDelta;
+        private long recentUpDelta;
+        private long recentDownDelta;
+        private boolean isPointerDown;
+        private boolean isHovering;
+        private int recentButton;
+        private MotionEvent.PointerCoords position;
+
+        PointerChain(W3CItemModel item, int pointerIndex) {
+            this.item = item;
+            actionId = item.id;
+            props.id = pointerIndex;
+            props.toolType = actionToToolType(item);
+            assertPointersCount(props.toolType, pointerIndex);
+            tokenizedActions.getPointerSources().add(actionId);
+            touch = props.toolType == MotionEvent.TOOL_TYPE_FINGER;
+            mouse = props.toolType == MotionEvent.TOOL_TYPE_MOUSE;
+            tracksPress = touch || mouse;
+            final MotionInputEventParams heldMouse = mouse ? touches.mouse.pressedBy(actionId) : null;
+            continuingTouch = touch && touches.isPressed(actionId);
+            otherMouseHeld = mouse && heldMouse == null && touches.mouse.isPressed();
+            recentUpDelta = -1;
+            recentDownDelta = -1;
+            isPointerDown = heldMouse != null;
+            recentButton = heldMouse == null ? 0 : heldMouse.button;
+            position = tracksPress ? touches.coordinates(actionId) : null;
+            if (heldMouse != null) {
+                position = heldMouse.coordinates;
+            }
+        }
+
+        void tokenize() {
+            for (int tick = 0; tick < item.actions.size(); tick++) {
+                W3CGestureModel gesture = item.actions.get(tick);
+                timeDelta = alignToTick(timeDelta, tick);
+                switch (gesture.type) {
+                    case ACTION_ITEM_TYPE_PAUSE:
+                        handlePause(gesture, tick);
+                        break;
+                    case ActionsConstants.ACTION_ITEM_TYPE_POINTER_CANCEL:
+                        handlePointerCancel(tick);
+                        break;
+                    case ACTION_ITEM_TYPE_POINTER_DOWN:
+                        handlePointerDown(gesture, tick);
+                        break;
+                    case ACTION_ITEM_TYPE_POINTER_UP:
+                        handlePointerUp(gesture, tick);
+                        break;
+                    case ACTION_ITEM_TYPE_POINTER_MOVE:
+                        handlePointerMove(gesture, tick);
+                        break;
+                    default:
+                        throw new ActionsParseException("Unexpected pointer action '" + gesture.type
+                                + "' in '" + actionId + "'");
+                }
+            }
+        }
+
+        private void handlePause(W3CGestureModel gesture, int tick) {
+            timeDelta += alignDuration(extractDuration(item, gesture));
+            recordEventParams(timeDelta, null);
+        }
+
+        private void handlePointerCancel(int tick) {
+            if (!(isPointerDown || continuingTouch)) {
+                return;
+            }
+            recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta,
+                    MotionEvent.ACTION_CANCEL, requirePosition(actionId, position), 0, props, tick));
+            isPointerDown = false;
+            recentDownDelta = -1;
+            return;
+        }
+
+        private void handlePointerDown(W3CGestureModel gesture, int tick) {
+            if (otherMouseHeld) {
+                throw new ActionsParseException("Another mouse is already pressed");
+            }
+            int button = extractButton(gesture, props.toolType);
+            if (tracksPress && isPointerDown && button == recentButton) {
+                return;
+            }
+            if (mouse && isPointerDown) {
+                throw new ActionsParseException("Cannot press mouse button " + button
+                        + " while button " + recentButton + " is already held by '" + actionId + "'");
+            }
+            if (isPointerDown || recentDownDelta == timeDelta) {
+                throw new ActionsParseException(
+                    String.format(
+                        "You cannot perform two or more '%s' actions without a pause between them at " +
+                                "%sms in '%s' chain", gesture.type, timeDelta, actionId
+                    )
+                );
+            }
+
+            chainEntryPointDelta = timeDelta;
+            recentButton = button;
+            recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_DOWN,
+                    requirePosition(actionId, position), recentButton, props, tick));
+            if (tracksPress) {
+                recentUpDelta = -1;
+            }
+            isPointerDown = true;
+            recentDownDelta = timeDelta;
+        }
+
+        private void handlePointerUp(W3CGestureModel gesture, int tick) {
+            int button = extractButton(gesture, props.toolType);
+            if (tracksPress) {
+                // For a touch held across requests, dispatch checks the active finger's button.
+                if (!(isPointerDown || continuingTouch)) {
+                    return;
+                }
+                if (isPointerDown && button != recentButton) {
+                    return;
+                }
+            } else if (recentUpDelta == timeDelta) {
+                throw new ActionsParseException("Duplicate stylus release in '" + actionId + "'");
+            }
+            recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_UP,
+                    requirePosition(actionId, position), button, props, tick));
+            isPointerDown = false;
+            recentButton = 0;
+            chainEntryPointDelta = timeDelta;
+            recentUpDelta = timeDelta;
+            if (tracksPress) {
+                recentDownDelta = -1;
+            }
+        }
+
+        private void handlePointerMove(W3CGestureModel gesture, int tick) {
+            long duration = alignDuration(extractDuration(item, gesture));
+            final MotionEvent.PointerCoords previous = position;
+            final MotionEvent.PointerCoords endCoordinates = prepareMoveTarget(actionId, gesture, previous);
+            position = endCoordinates;
+            if (tracksPress) {
+                tokenizedActions.getPositions().put(actionId, position);
+            }
+            // Android has one mouse stream. Hovering must not cancel another source's drag.
+            if (otherMouseHeld) {
+                timeDelta += duration;
+                recordEventParams(timeDelta, null);
+                return;
+            }
+            if (duration < EVENT_INJECTION_DELAY_MS) {
+                if (tracksPress && (isPointerDown || continuingTouch)) {
+                    recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta,
+                            MotionEvent.ACTION_MOVE, endCoordinates,
+                            recentButton, props, tick));
+                }
+                return;
+            }
+            // The start position may come from a move-only request.
+            if (previous == null) {
+                timeDelta += duration;
+                recordEventParams(timeDelta, null);
+                return;
+            }
+            interpolateMove(tick, duration, previous, endCoordinates);
+        }
+
+        private void interpolateMove(int tick, long duration, MotionEvent.PointerCoords previous,
+                                     MotionEvent.PointerCoords endCoordinates) {
+            int actionCode = !isPointerDown && mouse
+                    ? MotionEvent.ACTION_HOVER_MOVE
+                    : MotionEvent.ACTION_MOVE;
+            final MotionEvent.PointerCoords startCoordinates = new MotionEvent.PointerCoords(previous);
+            // The target action supplies the contact properties for every sample.
+            // Never mutate the previous request's stored position before injection succeeds.
+            if (touch) {
+                startCoordinates.pressure = endCoordinates.pressure;
+                startCoordinates.size = endCoordinates.size;
+            }
+            final long startDelta = timeDelta;
+            final long firstActionDelta = recentDownDelta == startDelta || recentUpDelta == startDelta
+                    ? startDelta + EVENT_INJECTION_DELAY_MS : startDelta;
+            long stepsCount = (startDelta + duration - firstActionDelta) / EVENT_INJECTION_DELAY_MS;
+            if (actionCode == MotionEvent.ACTION_HOVER_MOVE && !isHovering) {
+                recordEventParams(firstActionDelta, new MotionInputEventParams(
+                        firstActionDelta, MotionEvent.ACTION_HOVER_ENTER, startCoordinates, 0, props, tick));
+                isHovering = true;
+                if (stepsCount < 3) {
+                    // Hover gesture should also include enter and exit
+                    // events, so we must book enough time for these
+                    stepsCount = 3;
+                    duration = EVENT_INJECTION_DELAY_MS * 3;
+                }
+            } else {
+                recordEventParams(firstActionDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_MOVE,
+                        stepsCount <= 1 ? endCoordinates : startCoordinates, recentButton, props, tick));
+            }
+            timeDelta = firstActionDelta + EVENT_INJECTION_DELAY_MS;
+
+            for (long step = 2; step <= stepsCount; step++) {
+                final MotionEvent.PointerCoords currentCoordinates = touch
+                        ? new MotionEvent.PointerCoords(endCoordinates) : new MotionEvent.PointerCoords();
+                final float fraction = (float) step / stepsCount;
+                currentCoordinates.x = startCoordinates.x + (endCoordinates.x - startCoordinates.x) * fraction;
+                currentCoordinates.y = startCoordinates.y + (endCoordinates.y - startCoordinates.y) * fraction;
+                if (step == stepsCount && isHovering) {
+                    recordEventParams(timeDelta, new MotionInputEventParams(
+                            firstActionDelta, MotionEvent.ACTION_HOVER_EXIT, endCoordinates, 0, props, tick));
+                    isHovering = false;
+                } else {
+                    recordEventParams(timeDelta, new MotionInputEventParams(
+                            chainEntryPointDelta, actionCode, currentCoordinates, recentButton, props, tick));
+                }
+                timeDelta += EVENT_INJECTION_DELAY_MS;
+            }
+            timeDelta = startDelta + duration;
         }
     }
 
@@ -737,9 +789,8 @@ public class ActionsTokenizer {
     public ActionTokens tokenize(List<W3CItemModel> preprocessedItems) {
         tokenizedActions = new ActionTokens();
         final List<W3CItemModel> wheelActions = filterActionsByType(preprocessedItems, ACTION_TYPE_WHEEL);
-        tickStarts = wheelActions.isEmpty()
-                ? null
-                : calculateTickStarts(calculateTickDurations(preprocessedItems));
+        final List<W3CItemModel> pointerActions = filterActionsByType(preprocessedItems, ACTION_TYPE_POINTER);
+        tickStarts = calculateTickStarts(calculateTickDurations(preprocessedItems));
 
         final List<W3CItemModel> emptyActions = filterActionsByType(preprocessedItems, ACTION_TYPE_NONE);
         for (final W3CItemModel emptyAction : emptyActions) {
@@ -751,9 +802,8 @@ public class ActionsTokenizer {
             applyKeyActionToEventsMapping(keyAction);
         }
 
-        final List<W3CItemModel> pointerActions = filterActionsByType(preprocessedItems, ACTION_TYPE_POINTER);
         for (int pointerIdx = 0; pointerIdx < pointerActions.size(); pointerIdx++) {
-            applyPointerActionToEventsMapping(pointerActions.get(pointerIdx), pointerIdx);
+            new PointerChain(pointerActions.get(pointerIdx), pointerIdx).tokenize();
         }
 
         for (final W3CItemModel wheelAction : wheelActions) {

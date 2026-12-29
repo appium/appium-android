@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.2.36](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.35...io.appium.settings@9.2.36) (2026-12-29)
+
+### Bug Fixes
+
+* **settings:** do not quote the media scan path twice ([#311](https://github.com/appium/appium-android/issues/311)) ([2ceeabf](https://github.com/appium/appium-android/commit/2ceeabfa8e840a59e07de718377ae8b63ec3616d))
+
+
+## [9.2.35](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.34...io.appium.settings@9.2.35) (2026-12-29)
+
+**Note:** Version bump only for package io.appium.settings
+
+
+
+
+
+## [9.2.34](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.33...io.appium.settings@9.2.34) (2026-12-28)
+
+**Note:** Version bump only for package io.appium.settings
+
+
+
+
+
 ## [9.2.33](https://github.com/appium/appium-android/compare/io.appium.settings@9.2.32...io.appium.settings@9.2.33) (2026-12-26)
 
 **Note:** Version bump only for package io.appium.settings

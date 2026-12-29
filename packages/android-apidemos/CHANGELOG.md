@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.2.0](https://github.com/appium/appium-android/compare/android-apidemos@6.1.9...android-apidemos@6.2.0) (2026-12-28)
+
+### Features
+
+* **android-apidemos:** record touch events and widget callbacks ([#299](https://github.com/appium/appium-android/issues/299)) ([3711a88](https://github.com/appium/appium-android/commit/3711a8867efbcd43690ee13041cacc37ee7008c2))
+
+
 ## [6.1.9](https://github.com/appium/appium-android/compare/android-apidemos@6.1.8...android-apidemos@6.1.9) (2026-12-14)
 
 ### Miscellaneous Chores

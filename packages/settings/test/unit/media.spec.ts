@@ -18,24 +18,32 @@ describe('scanMedia', function () {
     sandbox.restore();
   });
 
-  it('quotes the complete path in the broadcast extra', async function () {
+  it('passes the path to the broadcast as is', async function () {
     const broadcast = sandbox.stub(client, 'checkBroadcast').resolves('');
     await client.scanMedia("/sdcard/O'Brien!.png");
     sinon.assert.calledOnceWithExactly(
       broadcast,
-      ['-n', MEDIA_SCAN_RECEIVER, '-a', MEDIA_SCAN_ACTION, '--es', 'path', `'/sdcard/O'"'"'Brien!.png'`],
+      ['-n', MEDIA_SCAN_RECEIVER, '-a', MEDIA_SCAN_ACTION, '--es', 'path', "/sdcard/O'Brien!.png"],
       'scan media',
     );
   });
 
-  it('preserves special characters through the device shell', {skip: process.platform === 'win32'}, async function () {
-    const values = ['', '/sdcard/two words.png', '/sdcard/O\'Brien! "$HOME" `printf unexpected`;\n[*].png'];
-    const broadcast = sandbox.stub(client, 'checkBroadcast').resolves('');
-    for (const destination of values) {
+  it('delivers the exact path through the device shell', {skip: process.platform === 'win32'}, async function () {
+    sandbox.stub(client, 'requireRunning').resolves();
+    // Stub below the quoting of ADB.shell, so the test sees the command line that the device gets
+    const adbExec = sandbox.stub(client.adb, 'adbExec').resolves('Broadcast completed: result=-1');
+    for (const destination of [
+      '/sdcard/DCIM/Camera/photo.png',
+      '/sdcard/two words.png',
+      '/sdcard/O\'Brien! "$HOME" `printf unexpected`;\n[*].png',
+    ]) {
       await client.scanMedia(destination);
-      const args = broadcast.lastCall.args[0];
-      const output = execFileSync('/bin/sh', ['-c', `printf '%s\\0' ${args.join(' ')}`]);
+      const [shell, ...command] = adbExec.lastCall.args[0] as string[];
+      assert.equal(shell, 'shell');
+      const output = execFileSync('/bin/sh', ['-c', `printf '%s\\0' ${command.join(' ')}`]);
       assert.deepStrictEqual(output.toString().split('\0').slice(0, -1), [
+        'am',
+        'broadcast',
         '-n',
         MEDIA_SCAN_RECEIVER,
         '-a',

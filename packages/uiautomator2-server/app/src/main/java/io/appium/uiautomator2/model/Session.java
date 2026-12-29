@@ -25,6 +25,7 @@ import java.util.Map;
 import io.appium.uiautomator2.model.settings.ISetting;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.utils.actions_scheduler.ScheduledActionsManager;
+import io.appium.uiautomator2.utils.w3c.TouchState;
 
 public class Session {
     public static final String NO_ID = "None";
@@ -33,6 +34,7 @@ public class Session {
     private final Map<String, Object> capabilities = new HashMap<>();
     private final String sessionId;
     private final ElementsCache elementsCache = new ElementsCache(MAX_CACHE_SIZE);
+    private final TouchState touches = new TouchState();
     private AccessibilityScrollData lastScrollData;
 
     Session(String sessionId, Map<String, Object> capabilities) {
@@ -52,6 +54,10 @@ public class Session {
                 setCapability(capability.getKey(), capability.getValue());
             }
         }
+    }
+
+    public TouchState getTouchState() {
+        return touches;
     }
 
     private void setCapability(String name, Object value) {

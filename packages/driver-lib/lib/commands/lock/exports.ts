@@ -1,3 +1,4 @@
+import {errors} from 'appium/driver.js';
 import {sleep} from 'asyncbox';
 
 import type {AndroidDriverConstraints} from '../../constraints.js';
@@ -16,6 +17,8 @@ import {
   PATTERN_UNLOCK,
   patternUnlock,
   fingerprintUnlock,
+  LOCKSETTINGS_STRATEGY,
+  UNLOCK_STRATEGIES,
   toCredentialType,
   verifyUnlock,
 } from './helpers.js';
@@ -66,14 +69,16 @@ export async function unlock(this: AndroidDriver): Promise<void> {
 
 /**
  * Unlocks the device with the specified options.
+ * An option that is not provided or is empty is taken from the corresponding session capability.
+ * The key is only taken from there if the unlock type is the same as in the capabilities.
  *
  * @param key - The unlock key. The value of this key depends on the actual unlock type and
  *              could be a pin/password/pattern value or a biometric finger id.
- *              If not provided then the corresponding value from session capabilities is used.
- * @param type - The unlock type. If not provided then the corresponding value from session capabilities is used.
+ * @param type - The unlock type.
  * @param strategy - Setting it to 'uiautomator' will enforce the driver to avoid using special
- *                  ADB shortcuts in order to speed up the unlock procedure. 'uiautomator' by default.
+ *                  ADB shortcuts in order to speed up the unlock procedure. 'locksettings' by default.
  * @param timeoutMs - The maximum time in milliseconds to wait until the screen gets unlocked. 2000ms by default.
+ * @throws {errors.InvalidArgumentError} If the strategy is not known.
  */
 export async function mobileUnlock(
   this: AndroidDriver,
@@ -82,16 +87,20 @@ export async function mobileUnlock(
   strategy?: string,
   timeoutMs?: number,
 ): Promise<void> {
-  if (!key && !type) {
-    await this.unlock();
-  } else {
-    await unlockWithOptions.bind(this)({
-      unlockKey: key,
-      unlockType: type,
-      unlockStrategy: strategy,
-      unlockSuccessTimeout: timeoutMs,
-    } as AndroidDriverCaps);
+  if (strategy && !UNLOCK_STRATEGIES.includes(String(strategy).toLowerCase())) {
+    throw new errors.InvalidArgumentError(
+      `Unknown unlock strategy '${strategy}'. Supported values: ${UNLOCK_STRATEGIES.join(', ')}`,
+    );
   }
+  // A key of another type may still pass the validation, and then `locksettings` would change the lock type of the device
+  const defaultKey = !type || type === this.opts.unlockType ? this.opts.unlockKey : undefined;
+  await unlockWithOptions.bind(this)({
+    ...this.opts,
+    unlockKey: key || defaultKey,
+    unlockType: type || this.opts.unlockType,
+    unlockStrategy: strategy || this.opts.unlockStrategy,
+    unlockSuccessTimeout: timeoutMs ?? this.opts.unlockSuccessTimeout,
+  } as AndroidDriverCaps);
 }
 
 // #region Internal Helpers
@@ -134,7 +143,7 @@ export async function unlockWithOptions(this: AndroidDriver, caps: AndroidDriver
   if (
     unlockKey &&
     unlockType !== FINGERPRINT_UNLOCK &&
-    (unlockStrategy == null || String(unlockStrategy)?.toLowerCase() === 'locksettings') &&
+    (unlockStrategy == null || String(unlockStrategy)?.toLowerCase() === LOCKSETTINGS_STRATEGY) &&
     (await this.adb.isLockManagementSupported())
   ) {
     await fastUnlock.bind(this)({

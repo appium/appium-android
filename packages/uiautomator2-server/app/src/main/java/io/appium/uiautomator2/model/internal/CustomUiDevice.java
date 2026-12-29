@@ -123,6 +123,10 @@ public class CustomUiDevice {
         return uiAutomation;
     }
 
+    public boolean injectInputEventAsync(InputEvent event) {
+        return getUiAutomation().injectInputEvent(event, false);
+    }
+
     public boolean injectInputEvent(InputEvent event) {
         return getUiAutomation().injectInputEvent(event, true);
     }

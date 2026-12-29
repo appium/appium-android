@@ -26,6 +26,10 @@ The `android-apidemos@X.Y.Z` entries on [GitHub Releases](https://github.com/app
 https://github.com/appium/appium-android/releases/download/android-apidemos%40X.Y.Z/ApiDemos-debug.apk
 ```
 
+## Guides
+
+- [Inspect input events](docs/input-events.md)
+
 ## Releases
 
 Versioned by `@appium/releaser` together with the other monorepo packages (Conventional Commits). The version bump syncs `package.json` and `app/build.gradle` (`versionName` / `versionCode`), and the release workflow attaches the APKs to the GitHub release. The package is private and not published to npm.

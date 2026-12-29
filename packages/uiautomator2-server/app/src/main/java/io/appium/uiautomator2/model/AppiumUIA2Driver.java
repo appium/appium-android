@@ -26,7 +26,7 @@ import io.appium.uiautomator2.common.exceptions.NoSuchDriverException;
 
 public class AppiumUIA2Driver {
     private static AppiumUIA2Driver instance;
-    private Session session;
+    private volatile Session session;
 
     private AppiumUIA2Driver() {
     }
@@ -38,8 +38,12 @@ public class AppiumUIA2Driver {
         return instance;
     }
 
-    public String initializeSession(Map<String, Object> capabilities) {
-        this.session = new Session(UUID.randomUUID().toString(), capabilities);
+    public synchronized String initializeSession(Map<String, Object> capabilities) {
+        Session replacement = new Session(UUID.randomUUID().toString(), capabilities);
+        if (session != null) {
+            session.getTouchState().close();
+        }
+        this.session = replacement;
         return this.session.getSessionId();
     }
 

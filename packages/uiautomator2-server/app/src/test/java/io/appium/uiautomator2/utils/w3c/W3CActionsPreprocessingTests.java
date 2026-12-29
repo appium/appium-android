@@ -209,7 +209,7 @@ public class W3CActionsPreprocessingTests {
     }
 
     @Test
-    public void verifyValidActionChainPreprocessingWithCancelChange() {
+    public void preserveTouchCancelAndItsPrecedingAction() {
         final String actionJson = "[ {" +
                 "\"type\": \"pointer\"," +
                 "\"id\": \"finger1\"," +
@@ -221,7 +221,7 @@ public class W3CActionsPreprocessingTests {
                 "{\"type\": \"pointerMove\", \"duration\": 1000, \"origin\": \"pointer\", \"x\": -50, \"y\": 0}," +
                 "{\"type\": \"pointerUp\", \"button\": 0}]" +
                 "} ]";
-        assertThat(actionsPreprocessor.preprocess(toActionItems(actionJson)).get(0).actions.size(), is(equalTo(3)));
+        assertThat(actionsPreprocessor.preprocess(toActionItems(actionJson)).get(0).actions.size(), is(equalTo(5)));
     }
 
     @Test(expected = ActionsParseException.class)

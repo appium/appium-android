@@ -3,6 +3,44 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.0.21](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.20...appium-android-driver@17.0.21) (2026-12-29)
+
+### Bug Fixes
+
+* **driver-lib:** finalize sessions even when Android cleanup fails ([#252](https://github.com/appium/appium-android/issues/252)) ([033b5ef](https://github.com/appium/appium-android/commit/033b5ef1ba52731edf9e455954a15826346a0550))
+
+
+## [17.0.20](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.19...appium-android-driver@17.0.20) (2026-12-29)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [17.0.19](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.18...appium-android-driver@17.0.19) (2026-12-28)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [17.0.18](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.17...appium-android-driver@17.0.18) (2026-12-28)
+
+### Bug Fixes
+
+* **driver-lib:** apply unlock capabilities as defaults of mobile: unlock ([#288](https://github.com/appium/appium-android/issues/288)) ([5b39542](https://github.com/appium/appium-android/commit/5b39542c1d61eb5aa20298070cba36efd15729a5))
+
+
+## [17.0.17](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.16...appium-android-driver@17.0.17) (2026-12-28)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
 ## [17.0.16](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.15...appium-android-driver@17.0.16) (2026-12-27)
 
 ### Bug Fixes

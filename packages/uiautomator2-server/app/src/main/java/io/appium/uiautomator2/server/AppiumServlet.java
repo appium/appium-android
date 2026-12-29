@@ -67,6 +67,7 @@ import io.appium.uiautomator2.handler.NewSession;
 import io.appium.uiautomator2.handler.OpenNotification;
 import io.appium.uiautomator2.handler.PressBack;
 import io.appium.uiautomator2.handler.PressKeyCode;
+import io.appium.uiautomator2.handler.ReleaseActions;
 import io.appium.uiautomator2.handler.ResetAxCache;
 import io.appium.uiautomator2.handler.ScheduleAction;
 import io.appium.uiautomator2.handler.W3CActions;
@@ -112,6 +113,7 @@ public class AppiumServlet implements IHttpServlet {
     }
 
     private void registerDeleteHandler() {
+        register(deleteHandler, new ReleaseActions("/session/:sessionId/actions"));
         register(deleteHandler, new DeleteSession("/session/:sessionId"));
     }
 
