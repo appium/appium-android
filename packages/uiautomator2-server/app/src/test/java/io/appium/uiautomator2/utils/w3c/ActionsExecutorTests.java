@@ -511,6 +511,68 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
     }
 
+    private AccessibilityWindowInfo startTransitionWithOldWindowVisible(long time) {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        when(window.isActive()).thenReturn(true);
+        when(window.getId()).thenReturn(7);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Collections.singletonList(window));
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        touches.onActivityChanged(8, time);
+        assertFalse(touches.hasActivityChanged());
+        return window;
+    }
+
+    @Test
+    public void delayedWindowLossDoesNotSwallowTheFirstTapAfterReturn() {
+        long time = android.os.SystemClock.uptimeMillis() + 1000;
+        AccessibilityWindowInfo window = startTransitionWithOldWindowVisible(time);
+        touches.onWindowsChanged(null, time + 1);
+        when(window.getId()).thenReturn(8);
+        touches.onWindowsChanged(null, time + 2);
+        when(window.getId()).thenReturn(7);
+        touches.onActivityChanged(7, time + 3);
+        assertTrue(perform(finger("a", DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
+    public void removalNotificationSurvivesAWindowListThatAlreadyShowsTheTargetAgain() {
+        long time = android.os.SystemClock.uptimeMillis() + 1000;
+        startTransitionWithOldWindowVisible(time);
+        touches.onWindowsChanged(7, time + 1);
+        touches.onActivityChanged(7, time + 2);
+        assertTrue(touches.isInterrupted());
+        assertTrue(perform(finger("a", DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
+    public void staleAndUnrelatedWindowEventsDoNotCancelAVisiblePane() {
+        long time = android.os.SystemClock.uptimeMillis() + 1000;
+        startTransitionWithOldWindowVisible(time);
+        touches.onWindowsChanged(7, time - 1);
+        touches.onWindowsChanged(9, time + 1);
+        touches.onActivityChanged(7, time + 2);
+        touches.onWindowsChanged(7, time + 3);
+        assertFalse(touches.hasActivityChanged());
+        assertTrue(perform(finger("a", move(20), UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@20", "ACTION_UP 0@20"), events);
+    }
+
+    @Test
+    public void delayedWindowLossStillAllowsTheFinalUpUnderATranslucentActivity() {
+        long time = android.os.SystemClock.uptimeMillis() + 1000;
+        AccessibilityWindowInfo window = startTransitionWithOldWindowVisible(time);
+        when(window.getId()).thenReturn(8);
+        touches.onWindowsChanged(null, time + 1);
+        assertTrue(touches.hasActivityChanged());
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
     @Test
     public void switchingAwayAndBackResetsOnlyTheOldGesture() {
         AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);

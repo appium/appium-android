@@ -31,11 +31,35 @@ import java.util.Set;
 public class ActionTokens {
     final Set<Long> pauseStarts = new HashSet<>();
     boolean hasElementMoves;
-    boolean cancelPreviousGesture;
-    boolean endsPreviousGesture;
-    final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
-    final List<String> pointerSources = new ArrayList<>();
+    private boolean cancelPreviousGesture;
+    private boolean endsPreviousGesture;
+    private final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
+    private final List<String> pointerSources = new ArrayList<>();
     private final LongSparseArray<List<InputEventParams>> tokenizedActions = new LongSparseArray<>();
+
+    boolean shouldCancelPreviousGesture() {
+        return cancelPreviousGesture;
+    }
+
+    void setCancelPreviousGesture(boolean cancel) {
+        cancelPreviousGesture = cancel;
+    }
+
+    boolean endsPreviousGesture() {
+        return endsPreviousGesture;
+    }
+
+    void setEndsPreviousGesture(boolean ending) {
+        endsPreviousGesture = ending;
+    }
+
+    Map<String, MotionEvent.PointerCoords> getPositions() {
+        return positions;
+    }
+
+    List<String> getPointerSources() {
+        return pointerSources;
+    }
 
     public void addEventAt(long timeDelta, @Nullable InputEventParams event) {
         List<InputEventParams> allParams = tokenizedActions.get(timeDelta);

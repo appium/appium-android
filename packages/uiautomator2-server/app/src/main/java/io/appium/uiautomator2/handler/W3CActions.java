@@ -69,9 +69,10 @@ public class W3CActions extends SafeRequestHandler {
      */
     @Override
     protected AppiumResponse safeHandle(IHttpRequest request) {
-        SessionActions actions = new SessionActions(
+        W3CActionsModel payload = toModel(request, W3CActionsModel.class);
+        SessionActions sessionActions = new SessionActions(
                 AppiumUIA2Driver.getInstance().getSessionOrThrow().getTouchState());
-        if (actions.perform(toModel(request, W3CActionsModel.class).actions)) {
+        if (sessionActions.perform(payload.actions)) {
             return new AppiumResponse(getSessionId(request));
         }
         throw new InvalidElementStateException(

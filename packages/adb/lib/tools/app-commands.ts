@@ -70,7 +70,7 @@ export function isValidClass(this: ADB, classString: string): boolean {
  * given package. It is expected the package is already installed on
  * the device under test.
  * If the package has several launcher activities and Android cannot choose between them
- * then the one having the INFO category is preferred over the first one in the list.
+ * then the first INFO result that is also a launcher is preferred over the first launcher.
  *
  * @param pkg - The target package identifier
  * @param opts - Options for resolving the activity
@@ -116,7 +116,7 @@ export async function resolveLaunchableActivity(
     outputFormat: this.EXEC_OUTPUT_FORMAT.FULL,
     quoteArgs: true,
   });
-  const activityName = findComponentName(stdout);
+  const [activityName] = parseComponentNames(stdout);
   if (!activityName) {
     throw new Error(`Unable to resolve the launchable activity of '${pkg}'. Original error: ${stderr || stdout}`);
   }
@@ -1130,30 +1130,36 @@ export async function isAppRunning(this: ADB, pkg: string): Promise<boolean> {
  * @returns Fully qualified activity name or _undefined_ if there are no launcher activities
  */
 async function findLauncherActivity(adb: ADB, pkg: string): Promise<string | undefined> {
-  for (const categories of [[LAUNCHER_CATEGORY, INFO_CATEGORY], [LAUNCHER_CATEGORY]]) {
-    const categoryArgs = categories.flatMap((category) => ['-c', category]);
+  async function queryActivities(category: string): Promise<string[]> {
     const stdout = await adb.shell(
-      ['cmd', 'package', 'query-activities', '--brief', '--components', '-a', MAIN_ACTION, ...categoryArgs, pkg],
+      ['cmd', 'package', 'query-activities', '--brief', '--components', '-a', MAIN_ACTION, '-c', category, pkg],
       {quoteArgs: true},
     );
-    const activityName = findComponentName(stdout);
-    if (activityName) {
-      return activityName;
-    }
+    return parseComponentNames(stdout);
   }
+
+  const launchers = await queryActivities(LAUNCHER_CATEGORY);
+  if (launchers.length < 2) {
+    return launchers[0];
+  }
+
+  // A single query would require both categories in the same intent filter.
+  const launcherNames = new Set(launchers);
+  const infoActivities = await queryActivities(INFO_CATEGORY);
+  return infoActivities.find((name) => launcherNames.has(name)) ?? launchers[0];
 }
 
 /**
- * Finds the first line of the given output which is a valid component name.
+ * Parses component names in the order returned by the package manager.
  *
  * @param stdout - The output of the `cmd package` tool
- * @returns The component name or _undefined_ if there is none
+ * @returns The matching component names
  */
-function findComponentName(stdout: string): string | undefined {
+function parseComponentNames(stdout: string): string[] {
   return (stdout || '')
     .split('\n')
     .map((line) => line.trim())
-    .find((line) => matchComponentName(line));
+    .filter((line) => matchComponentName(line));
 }
 
 /**
