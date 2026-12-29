@@ -420,7 +420,7 @@ public class ActionsExecutor {
                 .allMatch(event -> injectKeyEvent(event, startTimestamp, depressedMetaKeys));
     }
 
-    private boolean executeMotionEvents(List<MotionInputEventParams> events, long startTimestamp,
+    private boolean executeMotionEvents(List<MotionInputEventParams> events,
                                         Set<Integer> depressedMetaKeys) {
         int metaState = metaKeysToState(depressedMetaKeys);
         if (events.get(0).properties.toolType == MotionEvent.TOOL_TYPE_FINGER) {
@@ -441,7 +441,9 @@ public class ActionsExecutor {
                 }
             } else {
                 long now = SystemClock.uptimeMillis();
-                MotionEvent motion = MotionEvent.obtain(startTimestamp + event.startDelta, now, event.actionCode, 1,
+                long downTime = event.actionCode == MotionEvent.ACTION_DOWN || heldButton == null
+                        ? now : heldButton.getDownTime();
+                MotionEvent motion = MotionEvent.obtain(downTime, now, event.actionCode, 1,
                         new MotionEvent.PointerProperties[]{event.properties},
                         new MotionEvent.PointerCoords[]{event.coordinates},
                         metaState, event.button, 1, 1, 0, 0, InputDevice.SOURCE_STYLUS, 0);
@@ -548,7 +550,7 @@ public class ActionsExecutor {
         if (actionTokens.shouldCancelPreviousGesture()) {
             touches.cancelGesture();
         }
-        if (actionTokens.hasElementMoves && !touches.hasPressedPointers()) {
+        if (actionTokens.hasElementMoves() && !touches.hasPressedPointers()) {
             Device.waitForIdle();
         }
         boolean success = false;
@@ -624,7 +626,7 @@ public class ActionsExecutor {
 
             // Start a standalone pause after the previous tick finishes injecting events.
             // A pause concurrent with a move must not extend the move.
-            if (actionTokens.pauseStarts.contains(currentDeltaMs)) {
+            if (actionTokens.startsPauseAt(currentDeltaMs)) {
                 nextEventTimestampNs = System.nanoTime() + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
             }
             sleepTillNextEvent(nextEventTimestampNs);
@@ -647,7 +649,7 @@ public class ActionsExecutor {
             }
         }
         return (keyEvents.isEmpty() || executeKeyEvents(keyEvents, startTimestampMs, depressedMetaKeys))
-                && (motionEvents.isEmpty() || executeMotionEvents(motionEvents, startTimestampMs, depressedMetaKeys))
+                && (motionEvents.isEmpty() || executeMotionEvents(motionEvents, depressedMetaKeys))
                 && (wheelEvents.isEmpty() || executeWheelEvents(wheelEvents, startTimestampMs, depressedMetaKeys));
     }
 }

@@ -194,8 +194,18 @@ public class ElementsCache {
         }
     }
 
+    /** Validate an action origin without querying the UI or trying to restore a stale element. */
+    public void requireCached(String id) {
+        lookup(id, false);
+    }
+
     @NonNull
     public AndroidElement get(String id) {
+        return lookup(id, true);
+    }
+
+    @NonNull
+    private AndroidElement lookup(String id, boolean checkLiveness) {
         if (id == null) {
             throw new IllegalArgumentException(
                     "A valid cached element identifier must be provided. Got null instead");
@@ -204,7 +214,7 @@ public class ElementsCache {
         AndroidElement resultElement;
         synchronized (cache) {
             resultElement = cache.get(id);
-            if (resultElement != null) {
+            if (checkLiveness && resultElement != null) {
                 // It might be that cached UI object has been invalidated
                 // after AX cache reset has been performed. So we try to recreate
                 // the cached object automatically

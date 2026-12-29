@@ -44,12 +44,15 @@ final class PointerPreparation extends InputEventParams {
         }
         // Waiting for idle during a gesture consumes the hold or drag duration.
         Configurator config = Configurator.getInstance();
-        long timeout = config.getWaitForIdleTimeout();
+        long idleTimeout = config.getWaitForIdleTimeout();
+        long selectorTimeout = config.getWaitForSelectorTimeout();
         try {
             config.setWaitForIdleTimeout(0);
+            config.setWaitForSelectorTimeout(0);
             steps.forEach(Runnable::run);
         } finally {
-            config.setWaitForIdleTimeout(timeout);
+            config.setWaitForSelectorTimeout(selectorTimeout);
+            config.setWaitForIdleTimeout(idleTimeout);
         }
     }
 }

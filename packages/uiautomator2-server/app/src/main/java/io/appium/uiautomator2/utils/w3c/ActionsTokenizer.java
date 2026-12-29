@@ -553,6 +553,8 @@ public class ActionsTokenizer {
             });
         } else {
             String elementId = extractElementId(actionId, gesture, gesture.origin);
+            // Reject unknown ids before injecting any input. Bounds can change until this tick.
+            AppiumUIA2Driver.getInstance().getSessionOrThrow().getElementsCache().requireCached(elementId);
             preparation.add(() -> {
                 MotionEvent.PointerCoords center = calculateElementCenter(actionId, gesture.type, elementId);
                 target.x = center.x + dx;
@@ -708,7 +710,7 @@ public class ActionsTokenizer {
             final MotionEvent.PointerCoords previous = position;
             // Moves after an element origin can depend on coordinates resolved at dispatch.
             if (!isViewportOrigin(gesture) && !ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin)) {
-                tokenizedActions.hasElementMoves = true;
+                tokenizedActions.markElementMove();
                 deferred = true;
             }
             PointerPreparation preparation = new PointerPreparation(tick, deferred);
@@ -719,7 +721,8 @@ public class ActionsTokenizer {
             }
             position = endCoordinates;
             if (tracksPress) {
-                tokenizedActions.getPositions().put(actionId, position);
+                // A dropped release may finish early. Only publish targets once resolved.
+                preparation.add(() -> tokenizedActions.setPosition(actionId, endCoordinates));
             }
             // Android has one mouse stream. Hovering must not cancel another source's drag.
             if (otherMouseHeld) {
@@ -823,7 +826,7 @@ public class ActionsTokenizer {
         tickStarts = calculateTickStarts(calculateTickDurations(preprocessedItems));
         for (int tick = 0; tick + 1 < tickStarts.length; tick++) {
             if (tickStarts[tick + 1] > tickStarts[tick] && isPauseOnlyTick(preprocessedItems, tick)) {
-                tokenizedActions.pauseStarts.add(tickStarts[tick]);
+                tokenizedActions.addPauseStart(tickStarts[tick]);
             }
         }
 
