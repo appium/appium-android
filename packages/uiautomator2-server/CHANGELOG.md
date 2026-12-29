@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.6](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.5...appium-uiautomator2-server@11.10.6) (2026-12-29)
+
+### Bug Fixes
+
+* **uiautomator2-server:** handle alerts if unimportant views are ignored ([#303](https://github.com/appium/appium-android/issues/303)) ([5be8225](https://github.com/appium/appium-android/commit/5be82252e8bfb31f33700787e75cc2568fc1e621))
+
+
 ## [11.10.5](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.4...appium-uiautomator2-server@11.10.5) (2026-12-29)
 
 ### Bug Fixes

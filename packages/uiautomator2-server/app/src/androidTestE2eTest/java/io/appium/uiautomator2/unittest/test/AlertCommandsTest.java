@@ -26,6 +26,8 @@ import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 
+import com.google.gson.JsonObject;
+
 import org.junit.Test;
 
 import io.appium.uiautomator2.model.By;
@@ -40,12 +42,16 @@ import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceComma
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.dismissAlert;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.findElement;
 import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getAlertText;
+import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.getSettings;
+import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.source;
+import static io.appium.uiautomator2.unittest.test.internal.commands.DeviceCommands.updateSettings;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.click;
 import static io.appium.uiautomator2.unittest.test.internal.commands.ElementCommands.getText;
 import static io.appium.uiautomator2.utils.Device.getUiDevice;
 import static org.hamcrest.CoreMatchers.startsWith;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class AlertCommandsTest extends BaseTest {
@@ -109,6 +115,45 @@ public class AlertCommandsTest extends BaseTest {
         assertTrue(acceptAlert(null).isSuccessful());
         waitForElement(By.accessibilityId("Show secure dialog"));
         assertEquals(HttpResponseStatus.NOT_FOUND.code(), getAlertText().code());
+    }
+
+    @Test
+    public void verifyHandlingAnAlertIfUnimportantViewsAreIgnored() {
+        startActivity(".app.SecureDialogActivity");
+        click(waitForElement(By.accessibilityId("Show secure dialog")).getElementId());
+        waitForElement(By.id("android:id/button1"));
+
+        JsonObject settings = new JsonObject();
+        settings.addProperty("ignoreUnimportantViews", true);
+        settings.addProperty("enableMultiWindows", true);
+        settings.addProperty("waitForIdleTimeout", 0);
+        settings.addProperty("deferAccessibilityCacheReset", true);
+        JsonObject defaultSettings = getSettings().getValue(JsonObject.class);
+        defaultSettings.keySet().retainAll(settings.keySet());
+        Response restoreResponse;
+        try {
+            assertTrue(updateSettings(settings).isSuccessful());
+            // With these settings the second page source does not reset the accessibility cache
+            for (int i = 0; i < 2; i++) {
+                assertEquals("I am a secure dialog!", getAlertText().getValue(String.class));
+                String source = source().getValue(String.class);
+                assertTrue(source.contains("I am a secure dialog!"));
+                assertFalse(source.contains("android:id/parentPanel"));
+            }
+            assertEquals(HttpResponseStatus.NOT_FOUND.code(),
+                    findElement(By.id("android:id/parentPanel")).code());
+            assertTrue(acceptAlert(null).isSuccessful());
+            waitForElement(By.accessibilityId("Show secure dialog"));
+
+            // A missing alert must also restore compression before the next page source.
+            assertEquals(HttpResponseStatus.NOT_FOUND.code(), getAlertText().code());
+            String activitySource = source().getValue(String.class);
+            assertTrue(activitySource.contains("Show secure dialog"));
+            assertFalse(activitySource.contains("resource-id=\"android:id/content\""));
+        } finally {
+            restoreResponse = updateSettings(defaultSettings);
+        }
+        assertTrue(restoreResponse.isSuccessful());
     }
 
     @Test
