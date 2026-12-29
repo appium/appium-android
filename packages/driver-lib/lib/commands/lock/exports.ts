@@ -116,7 +116,7 @@ export async function unlockWithOptions(this: AndroidDriver, caps: AndroidDriver
     return;
   }
 
-  const capabilities = caps ?? (this.opts as AndroidDriverCaps);
+  const capabilities = caps ?? this.opts;
   this.log.debug('Screen is locked, trying to unlock');
   if (!capabilities.unlockType && !capabilities.unlockKey) {
     this.log.info(

@@ -238,16 +238,12 @@ import './commands/system-bars.js';
 import './commands/time.js';
 // oxlint-enable import/no-duplicates
 
-/** Capabilities whose constraints cannot express "a string or an array of strings" */
-interface AppListCaps {
-  otherApps?: string | string[];
-  uninstallOtherPackages?: string | string[];
-}
-export type AndroidDriverCaps = DriverCaps<AndroidDriverConstraints> & AppListCaps;
+export type AndroidDriverCaps = DriverCaps<AndroidDriverConstraints>;
 export type W3CAndroidDriverCaps = W3CDriverCaps<AndroidDriverConstraints>;
-export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints> & AppListCaps;
+export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints>;
 
 const EMULATOR_PATTERN = /\bemulator\b/i;
+const APP_LIST_CAPS = ['otherApps', 'uninstallOtherPackages'] as const;
 
 /**
  * Removes all session web socket handlers
@@ -261,6 +257,28 @@ async function removeAllSessionWebSocketHandlers(this: AndroidDriver): Promise<v
   const activeHandlers = await server.getWebSocketHandlers(this.sessionId);
   for (const pathname of Object.keys(activeHandlers)) {
     await runCleanup(this.log, `remove WebSocket handler ${pathname}`, () => server.removeWebSocketHandler(pathname));
+  }
+}
+
+/**
+ * Checks both app lists in the selected capabilities and in every `firstMatch` candidate.
+ * BaseDriver checks the candidates against the constraints only, and these do not describe the lists.
+ */
+function validateAppLists(this: AndroidDriver, caps: AndroidDriverCaps): void {
+  const candidates: StringRecord[] = this.shouldValidateCaps ? (this.originalCaps?.firstMatch ?? []) : [];
+  for (const capName of APP_LIST_CAPS) {
+    for (const value of [caps[capName], ...candidates.map((candidate) => candidate[`appium:${capName}`])]) {
+      if (value == null) {
+        continue;
+      }
+      try {
+        parseArray(value);
+      } catch (e) {
+        throw this.log.errorWithException(
+          new errors.InvalidArgumentError(`Could not parse "${capName}" capability: ${(e as Error).message}`),
+        );
+      }
+    }
   }
 }
 
@@ -347,6 +365,8 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
     }
 
     const androidCaps = caps as AndroidDriverCaps;
+    validateAppLists.bind(this)(androidCaps);
+
     if (androidCaps.remoteAdbHost) {
       this.log.warn("The 'remoteAdbHost' capability is deprecated. Use 'adbHost' instead.");
     }
@@ -358,20 +378,6 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
       }
       if (androidCaps.appPackage) {
         throw this.log.errorWithException(`The desired should not include both of an 'appPackage' and a 'browserName'`);
-      }
-    }
-
-    for (const capName of ['otherApps', 'uninstallOtherPackages'] as const) {
-      const value = androidCaps[capName];
-      if (value == null) {
-        continue;
-      }
-      try {
-        parseArray(value);
-      } catch (e) {
-        throw this.log.errorWithException(
-          new errors.InvalidArgumentError(`Could not parse "${capName}" capability: ${(e as Error).message}`),
-        );
       }
     }
 
