@@ -48,13 +48,6 @@ export const DEFAULT_OPTS = {
   listenAllNetwork: false,
 } as const;
 
-interface DeviceFeaturesCache {
-  apiLevel?: number;
-  supportsLockManagement?: boolean;
-  supportsPsA?: boolean;
-  supportsExtendedLs?: boolean;
-}
-
 export class ADB implements ADBOptions {
   adbHost?: string;
   adbPort?: number;
@@ -412,4 +405,11 @@ export class ADB implements ADBOptions {
 
     return new ADB(cloneOptions);
   }
+}
+
+interface DeviceFeaturesCache {
+  apiLevel?: number;
+  supportsLockManagement?: boolean;
+  supportsPsA?: boolean;
+  supportsExtendedLs?: boolean;
 }
