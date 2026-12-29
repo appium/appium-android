@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [18.0.10](https://github.com/appium/appium-android/compare/appium-adb@18.0.9...appium-adb@18.0.10) (2026-12-29)
+
+### Bug Fixes
+
+* **adb:** recognize launcher activities with separate INFO filters ([#307](https://github.com/appium/appium-android/issues/307)) ([0cae762](https://github.com/appium/appium-android/commit/0cae7623e31b0ed39659fdb73aaaee76740e6640))
+
+
 ## [18.0.9](https://github.com/appium/appium-android/compare/appium-adb@18.0.8...appium-adb@18.0.9) (2026-12-28)
 
 ### Bug Fixes
