@@ -583,7 +583,7 @@ public class ActionsTokenizer {
             props.id = pointerIndex;
             props.toolType = actionToToolType(item);
             assertPointersCount(props.toolType, pointerIndex);
-            tokenizedActions.pointerSources.add(actionId);
+            tokenizedActions.getPointerSources().add(actionId);
             touch = props.toolType == MotionEvent.TOOL_TYPE_FINGER;
             mouse = props.toolType == MotionEvent.TOOL_TYPE_MOUSE;
             tracksPress = touch || mouse;
@@ -711,7 +711,7 @@ public class ActionsTokenizer {
             }
             position = endCoordinates;
             if (tracksPress && !otherMouseHeld) {
-                tokenizedActions.positions.put(actionId, position);
+                tokenizedActions.getPositions().put(actionId, position);
             }
             // Android has one mouse stream. Hovering must not cancel another source's drag.
             if (otherMouseHeld) {
