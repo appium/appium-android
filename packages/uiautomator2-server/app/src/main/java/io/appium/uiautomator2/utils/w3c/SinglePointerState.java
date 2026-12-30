@@ -22,11 +22,18 @@ import android.view.MotionEvent;
 
 import androidx.annotation.Nullable;
 
-/** Android has a single mouse stream. A held mouse must move without entering hover. */
-final class MouseState {
+import io.appium.uiautomator2.utils.Logger;
+
+/** One mouse or stylus stream, including the press that may outlive a request. */
+final class SinglePointerState {
+    private final int inputSource;
     private String source;
     private MotionInputEventParams last;
     private long downTime;
+
+    SinglePointerState(int inputSource) {
+        this.inputSource = inputSource;
+    }
 
     boolean isPressed() {
         return last != null;
@@ -71,9 +78,11 @@ final class MouseState {
 
     void cancel() {
         try {
-            if (isPressed()) {
-                inject(MotionEvent.ACTION_CANCEL, last, 0, false);
+            if (isPressed() && !inject(MotionEvent.ACTION_CANCEL, last, 0, false)) {
+                Logger.warn("Could not cancel pointer source " + inputSource);
             }
+        } catch (RuntimeException e) {
+            Logger.warn("Could not cancel pointer source " + inputSource + ": " + e.getMessage());
         } finally {
             clear();
         }
@@ -85,18 +94,20 @@ final class MouseState {
         downTime = 0;
     }
 
-    private static int buttonState(int button) {
+    private int buttonState(int button) {
         switch (button) {
             case ActionsConstants.MOUSE_BUTTON_LEFT:
-                return MotionEvent.BUTTON_PRIMARY;
+                return inputSource == InputDevice.SOURCE_STYLUS
+                        ? MotionEvent.BUTTON_STYLUS_PRIMARY : MotionEvent.BUTTON_PRIMARY;
             case ActionsConstants.MOUSE_BUTTON_MIDDLE:
                 return MotionEvent.BUTTON_TERTIARY;
             case ActionsConstants.MOUSE_BUTTON_RIGHT:
-                return MotionEvent.BUTTON_SECONDARY;
+                return inputSource == InputDevice.SOURCE_STYLUS
+                        ? MotionEvent.BUTTON_STYLUS_SECONDARY : MotionEvent.BUTTON_SECONDARY;
             case 3:
-                return MotionEvent.BUTTON_BACK;
+                return inputSource == InputDevice.SOURCE_MOUSE ? MotionEvent.BUTTON_BACK : 0;
             case 4:
-                return MotionEvent.BUTTON_FORWARD;
+                return inputSource == InputDevice.SOURCE_MOUSE ? MotionEvent.BUTTON_FORWARD : 0;
             default:
                 return 0;
         }
@@ -109,7 +120,7 @@ final class MouseState {
         MotionEvent motion = MotionEvent.obtain(downTime == 0 ? now : downTime, now, action, 1,
                 new MotionEvent.PointerProperties[]{event.properties},
                 new MotionEvent.PointerCoords[]{event.coordinates},
-                metaState, buttons, 1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+                metaState, buttons, 1, 1, 0, 0, inputSource, 0);
         return MotionEventInjector.inject(motion, now, sync);
     }
 }

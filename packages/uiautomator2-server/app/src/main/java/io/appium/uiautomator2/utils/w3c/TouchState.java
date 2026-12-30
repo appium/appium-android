@@ -53,7 +53,8 @@ public class TouchState {
         }
     }
 
-    final MouseState mouse = new MouseState();
+    private final SinglePointerState mouse = new SinglePointerState(InputDevice.SOURCE_MOUSE);
+    private final SinglePointerState pen = new SinglePointerState(InputDevice.SOURCE_STYLUS);
     private List<Finger> pressed = new ArrayList<>();
     private long downTime;
     private long windowLookupTimeNs;
@@ -129,11 +130,11 @@ public class TouchState {
                 return true;
             }
             while (!pressed.isEmpty()) {
-                if (!lift(pressed.size() - 1, 0)) {
+                if (!lift(pressed.size() - 1, 0, null)) {
                     return windowDisappeared();
                 }
             }
-            return mouse.release() || windowDisappeared();
+            return (mouse.release() && pen.release()) || windowDisappeared();
         } finally {
             cancelQuietly();
         }
@@ -159,8 +160,16 @@ public class TouchState {
         return initial;
     }
 
+    SinglePointerState singlePointer(int toolType) {
+        return toolType == MotionEvent.TOOL_TYPE_STYLUS ? pen : mouse;
+    }
+
+    boolean hasPressedSinglePointer() {
+        return mouse.isPressed() || pen.isPressed();
+    }
+
     boolean hasPressedPointers() {
-        return !pressed.isEmpty() || mouse.isPressed();
+        return !pressed.isEmpty() || hasPressedSinglePointer();
     }
 
     boolean windowDisappeared() {
@@ -237,11 +246,8 @@ public class TouchState {
         } finally {
             pressed.clear();
         }
-        try {
-            mouse.cancel();
-        } catch (RuntimeException e) {
-            Logger.warn("Could not cancel mouse: " + e.getMessage());
-        }
+        mouse.cancel();
+        pen.cancel();
     }
 
     @Nullable
@@ -282,7 +288,8 @@ public class TouchState {
                     }
                     break;
                 case MotionEvent.ACTION_UP:
-                    if (index >= 0 && pressed.get(index).button == event.button && !lift(index, metaState)) {
+                    if (index >= 0 && pressed.get(index).button == event.button
+                            && !lift(index, metaState, event.coordinates)) {
                         return false;
                     }
                     break;
@@ -354,10 +361,17 @@ public class TouchState {
         return true;
     }
 
-    private boolean lift(int index, int metaState) {
+    private boolean lift(int index, int metaState, @Nullable MotionEvent.PointerCoords coords) {
+        List<Finger> fingers = pressed;
+        Finger finger = pressed.get(index);
+        if (coords != null && coords != finger.coords) {
+            // An explicit UP pressure applies only to this event, even if injection fails.
+            fingers = new ArrayList<>(pressed);
+            fingers.set(index, finger.at(coords));
+        }
         int action = pressed.size() == 1 ? MotionEvent.ACTION_UP
                 : MotionEvent.ACTION_POINTER_UP | (index << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
-        if (!inject(action, pressed, metaState)) {
+        if (!inject(action, fingers, metaState)) {
             return false;
         }
         pressed.remove(index);

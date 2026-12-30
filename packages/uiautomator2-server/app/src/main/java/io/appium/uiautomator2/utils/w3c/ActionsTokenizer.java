@@ -55,8 +55,6 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_TYPE_NONE
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_TYPE_POINTER;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.EVENT_INJECTION_DELAY_MS;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.MOUSE_BUTTON_LEFT;
-import static io.appium.uiautomator2.utils.w3c.ActionsConstants.MOUSE_BUTTON_MIDDLE;
-import static io.appium.uiautomator2.utils.w3c.ActionsConstants.MOUSE_BUTTON_RIGHT;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.PARAMETERS_KEY_POINTER_TYPE;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_MOUSE;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_PEN;
@@ -100,25 +98,12 @@ public class ActionsTokenizer {
                 .collect(Collectors.toList());
     }
 
-    private static int extractButton(final W3CGestureModel gesture, final int toolType) {
+    private static int extractButton(W3CGestureModel gesture) {
         if (gesture.button != null && gesture.button < 0) {
             throw new ActionsParseException("Pointer button cannot be negative");
         }
-        // Compare W3C button numbers across requests. Only convert mouse buttons at injection.
-        int button = gesture.button == null ? MOUSE_BUTTON_LEFT : gesture.button;
-        if (toolType != MotionEvent.TOOL_TYPE_STYLUS) {
-            return button;
-        }
-        switch (button) {
-            case MOUSE_BUTTON_LEFT:
-                return MotionEvent.BUTTON_STYLUS_PRIMARY;
-            case MOUSE_BUTTON_MIDDLE:
-                return MotionEvent.BUTTON_TERTIARY;
-            case MOUSE_BUTTON_RIGHT:
-                return MotionEvent.BUTTON_STYLUS_SECONDARY;
-            default:
-                return button;
-        }
+        // Keep the W3C button number until injection so it can be matched across requests.
+        return gesture.button == null ? MOUSE_BUTTON_LEFT : gesture.button;
     }
 
 
@@ -558,10 +543,8 @@ public class ActionsTokenizer {
         private final MotionEvent.PointerProperties props = new MotionEvent.PointerProperties();
         private final String actionId;
         private final boolean touch;
-        private final boolean mouse;
-        private final boolean tracksPress;
         private final boolean continuingTouch;
-        private final boolean otherMouseHeld;
+        private final boolean otherPointerHeld;
         private long timeDelta;
         private long chainEntryPointDelta;
         private long recentUpDelta;
@@ -570,7 +553,7 @@ public class ActionsTokenizer {
         private boolean isHovering;
         private int recentButton;
         private MotionEvent.PointerCoords position;
-        private boolean deferred;
+        private PointerPreparation deferredMove;
 
         PointerChain(W3CItemModel item, int pointerIndex) {
             this.item = item;
@@ -580,19 +563,15 @@ public class ActionsTokenizer {
             assertPointersCount(props.toolType, pointerIndex);
             tokenizedActions.getPointerSources().add(actionId);
             touch = props.toolType == MotionEvent.TOOL_TYPE_FINGER;
-            mouse = props.toolType == MotionEvent.TOOL_TYPE_MOUSE;
-            tracksPress = touch || mouse;
-            final MotionInputEventParams heldMouse = mouse ? touches.mouse.pressedBy(actionId) : null;
+            SinglePointerState stream = touch ? null : touches.singlePointer(props.toolType);
+            MotionInputEventParams held = stream == null ? null : stream.pressedBy(actionId);
             continuingTouch = touch && touches.isPressed(actionId);
-            otherMouseHeld = mouse && heldMouse == null && touches.mouse.isPressed();
+            otherPointerHeld = stream != null && held == null && stream.isPressed();
             recentUpDelta = -1;
             recentDownDelta = -1;
-            isPointerDown = heldMouse != null;
-            recentButton = heldMouse == null ? 0 : heldMouse.button;
-            position = tracksPress ? touches.coordinates(actionId) : null;
-            if (heldMouse != null) {
-                position = heldMouse.coordinates;
-            }
+            isPointerDown = held != null;
+            recentButton = held == null ? 0 : held.button;
+            position = held == null ? touches.coordinates(actionId) : held.coordinates;
         }
 
         void tokenize() {
@@ -635,19 +614,18 @@ public class ActionsTokenizer {
                     MotionEvent.ACTION_CANCEL, requirePosition(actionId, position), 0, props, tick));
             isPointerDown = false;
             recentDownDelta = -1;
-            return;
         }
 
         private void handlePointerDown(W3CGestureModel gesture, int tick) {
-            if (otherMouseHeld) {
-                throw new ActionsParseException("Another mouse is already pressed");
+            if (otherPointerHeld) {
+                throw new ActionsParseException("Another pointer of this type is already pressed");
             }
-            int button = extractButton(gesture, props.toolType);
-            if (tracksPress && isPointerDown && button == recentButton) {
+            int button = extractButton(gesture);
+            if (isPointerDown && button == recentButton) {
                 return;
             }
-            if (mouse && isPointerDown) {
-                throw new ActionsParseException("Cannot press mouse button " + button
+            if (!touch && isPointerDown) {
+                throw new ActionsParseException("Cannot press pointer button " + button
                         + " while button " + recentButton + " is already held by '" + actionId + "'");
             }
             if (isPointerDown || recentDownDelta == timeDelta) {
@@ -661,66 +639,77 @@ public class ActionsTokenizer {
 
             chainEntryPointDelta = timeDelta;
             recentButton = button;
+            position = buttonCoordinates(gesture);
             recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_DOWN,
-                    requirePosition(actionId, position), recentButton, props, tick));
-            if (tracksPress) {
-                recentUpDelta = -1;
-            }
+                    position, recentButton, props, tick));
+            recentUpDelta = -1;
             isPointerDown = true;
             recentDownDelta = timeDelta;
         }
 
         private void handlePointerUp(W3CGestureModel gesture, int tick) {
-            int button = extractButton(gesture, props.toolType);
-            if (tracksPress) {
-                // For a touch held across requests, dispatch checks the active finger's button.
-                if (!(isPointerDown || continuingTouch)) {
-                    return;
-                }
-                if (isPointerDown && button != recentButton) {
-                    return;
-                }
-            } else if (recentUpDelta == timeDelta) {
-                throw new ActionsParseException("Duplicate stylus release in '" + actionId + "'");
+            int button = extractButton(gesture);
+            // For a touch held across requests, dispatch checks the active finger's button.
+            if (!(isPointerDown || continuingTouch) || (isPointerDown && button != recentButton)) {
+                return;
             }
             recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_UP,
-                    requirePosition(actionId, position), button, props, tick));
+                    buttonCoordinates(gesture), button, props, tick));
             isPointerDown = false;
             recentButton = 0;
             chainEntryPointDelta = timeDelta;
             recentUpDelta = timeDelta;
-            if (tracksPress) {
-                recentDownDelta = -1;
+            recentDownDelta = -1;
+        }
+
+        private MotionEvent.PointerCoords buttonCoordinates(W3CGestureModel gesture) {
+            MotionEvent.PointerCoords current = requirePosition(actionId, position);
+            if (gesture.pressure == null) {
+                return current;
             }
+            MotionEvent.PointerCoords result = copyPosition(current);
+            result.pressure = gesture.pressure.floatValue();
+            return result;
+        }
+
+        // Keep contact properties local to this action. Element coordinates resolve at the move tick.
+        private MotionEvent.PointerCoords copyPosition(MotionEvent.PointerCoords current) {
+            MotionEvent.PointerCoords result = new MotionEvent.PointerCoords(current);
+            if (deferredMove != null) {
+                deferredMove.add(() -> {
+                    result.x = current.x;
+                    result.y = current.y;
+                });
+            }
+            return result;
         }
 
         private void handlePointerMove(W3CGestureModel gesture, int tick) {
             long duration = durationForTick(item, gesture, tick);
             final MotionEvent.PointerCoords previous = position;
-            // Moves after an element origin can depend on coordinates resolved at dispatch.
-            if (!isViewportOrigin(gesture) && !ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin)) {
+            boolean elementOrigin = !isViewportOrigin(gesture) && !ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin);
+            if (elementOrigin) {
                 tokenizedActions.markElementMove();
-                deferred = true;
             }
+            // A later relative move can depend on coordinates resolved at dispatch.
+            boolean deferred = elementOrigin || deferredMove != null;
             PointerPreparation preparation = new PointerPreparation(tick, deferred);
             final MotionEvent.PointerCoords endCoordinates =
                     prepareMoveTarget(actionId, gesture, previous, preparation);
             if (deferred) {
+                deferredMove = preparation;
                 recordEventParams(timeDelta, preparation);
             }
             position = endCoordinates;
-            if (tracksPress) {
-                // A dropped release may finish early. Only publish targets once resolved.
-                preparation.add(() -> tokenizedActions.setPosition(actionId, endCoordinates));
-            }
-            // Android has one mouse stream. Hovering must not cancel another source's drag.
-            if (otherMouseHeld) {
+            // Only publish targets once resolved, even if another source owns the stream.
+            preparation.add(() -> tokenizedActions.setPosition(actionId, endCoordinates));
+            if (otherPointerHeld) {
                 timeDelta += duration;
                 recordEventParams(timeDelta, null);
                 return;
             }
             if (duration < EVENT_INJECTION_DELAY_MS) {
-                if (tracksPress && (isPointerDown || continuingTouch)) {
+                if (isPointerDown || continuingTouch) {
                     recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta,
                             MotionEvent.ACTION_MOVE, endCoordinates,
                             recentButton, props, tick));
@@ -750,23 +739,14 @@ public class ActionsTokenizer {
 
         private void interpolateMove(int tick, long duration, MotionEvent.PointerCoords previous,
                                      MotionEvent.PointerCoords endCoordinates, PointerPreparation preparation) {
-            int actionCode = !isPointerDown && mouse
+            int actionCode = !isPointerDown && !touch
                     ? MotionEvent.ACTION_HOVER_MOVE
                     : MotionEvent.ACTION_MOVE;
-            final MotionEvent.PointerCoords startCoordinates = new MotionEvent.PointerCoords(previous);
-            if (deferred) {
-                preparation.add(() -> {
-                    startCoordinates.x = previous.x;
-                    startCoordinates.y = previous.y;
-                });
-            }
-
+            final MotionEvent.PointerCoords startCoordinates = copyPosition(previous);
             // The target action supplies the contact properties for every sample.
             // Never mutate the previous request's stored position before injection succeeds.
-            if (touch) {
-                startCoordinates.pressure = endCoordinates.pressure;
-                startCoordinates.size = endCoordinates.size;
-            }
+            startCoordinates.pressure = endCoordinates.pressure;
+            startCoordinates.size = endCoordinates.size;
             final long startDelta = timeDelta;
             final long firstActionDelta = recentDownDelta == startDelta || recentUpDelta == startDelta
                     ? startDelta + EVENT_INJECTION_DELAY_MS : startDelta;
@@ -788,8 +768,7 @@ public class ActionsTokenizer {
             timeDelta = firstActionDelta + EVENT_INJECTION_DELAY_MS;
 
             for (long step = 2; step <= stepsCount; step++) {
-                final MotionEvent.PointerCoords currentCoordinates = touch
-                        ? new MotionEvent.PointerCoords(endCoordinates) : new MotionEvent.PointerCoords();
+                final MotionEvent.PointerCoords currentCoordinates = new MotionEvent.PointerCoords(endCoordinates);
                 final float fraction = (float) step / stepsCount;
                 preparation.add(() -> {
                     currentCoordinates.x = startCoordinates.x + (endCoordinates.x - startCoordinates.x) * fraction;
