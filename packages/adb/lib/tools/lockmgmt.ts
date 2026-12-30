@@ -11,18 +11,10 @@ const KEYCODE_POWER = 26;
 const KEYCODE_WAKEUP = 224;
 
 /**
- * Check whether the device supports lock settings management with `locksettings`
- * command line tool. This tool has been added to Android toolset since  API 27 Oreo
- *
- * @return True if supported. The result is cached until the selected device changes.
+ * Check whether the device supports the `locksettings` command.
  */
 export async function isLockManagementSupported(this: ADB): Promise<boolean> {
-  const features = this._deviceFeatures;
-  if (features.supportsLockManagement === undefined) {
-    features.supportsLockManagement = (await this.getApiLevel()) >= 27;
-    log.debug(`Extended lock settings management is ${features.supportsLockManagement ? '' : 'not '}supported`);
-  }
-  return features.supportsLockManagement;
+  return (await this.getApiLevel()) >= 27;
 }
 
 /**

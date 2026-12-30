@@ -748,8 +748,7 @@ export function setEmulatorPort(this: ADB, emPort: number): void {
 export function setDeviceId(this: ADB, deviceId: string): void {
   log.debug(`Setting device id to ${deviceId}`);
   if (deviceId !== this.curDeviceId) {
-    // In-flight probes keep writing to the previous device's cache.
-    this._deviceFeatures = {};
+    this._apiLevel = undefined;
   }
   this.curDeviceId = deviceId;
   const argsHasDevice = this.executable.defaultArgs.indexOf('-s');

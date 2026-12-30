@@ -7,6 +7,8 @@ appium-adb
 A wrapper over [Android Debugger Bridge](https://developer.android.com/tools/adb), implemented using ES6
 and along with `async/await`. This package is mainly used by Appium to perform all adb operations on Android devices.
 
+Devices must run Android 8.0 (API level 26) or later.
+
 ## Installing
 
 ```bash
@@ -29,10 +31,8 @@ npm run test
 
 ### functional tests
 
-By default the functional tests use an avd named `NEXUS_S_18_X86`, with API Level
-18. To change this, you can use the environment variables `PLATFORM_VERSION`,
-`API_LEVEL`, and `ANDROID_AVD`. If `PLATFORM_VERSION` is set then it is not
-necessary to set `API_LEVEL` as it will be inferred.
+Start an emulator and set `ANDROID_AVD` to its virtual device name.
+The default name is `Android Emulator`.
 
 ```bash
 npm run test:e2e

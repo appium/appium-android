@@ -12,28 +12,10 @@ const PS_TITLE_PATTERN: RegExp = new RegExp(
 );
 
 /**
- * At some point of time Google has changed the default `ps` behaviour, so it only
- * lists processes that belong to the current shell user rather to all
- * users. It is necessary to execute ps with -A command line argument
- * to mimic the previous behaviour.
- *
- * @returns the output of `ps` command where all processes are included
+ * List processes for all users on the device.
  */
 export async function listProcessStatus(this: ADB): Promise<string> {
-  const features = this._deviceFeatures;
-  if (features.supportsPsA === undefined) {
-    try {
-      features.supportsPsA = /^-A\b/m.test(await this.shell(['ps', '--help']));
-    } catch (e: unknown) {
-      const error: Error = e as Error;
-      log.debug(error.stack);
-      features.supportsPsA = false;
-    }
-    if (features !== this._deviceFeatures) {
-      return await this.listProcessStatus();
-    }
-  }
-  return await this.shell(features.supportsPsA ? ['ps', '-A'] : ['ps']);
+  return await this.shell(['ps', '-A']);
 }
 
 /**

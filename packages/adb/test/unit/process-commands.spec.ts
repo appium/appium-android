@@ -42,22 +42,6 @@ describe('process commands', function () {
     sandbox.restore();
   });
 
-  it('should probe ps again if the previous device disconnects during the probe', async function () {
-    const device = new ADB({udid: 'first'});
-    const shell = sandbox.stub(device, 'shell').resolves('');
-    const probe = shell.withArgs(['ps', '--help']);
-    probe.onFirstCall().rejects(new Error('device offline'));
-    probe.onSecondCall().resolves('-A list all processes');
-
-    const pending = device.listProcessStatus();
-    device.setDeviceId('second');
-    await pending;
-    await device.listProcessStatus();
-
-    sinon.assert.calledTwice(probe);
-    sinon.assert.calledTwice(shell.withArgs(['ps', '-A']));
-  });
-
   describe('processExists', function () {
     it('should call shell with correct args and should find process', async function () {
       mocks.adb.expects('getProcessIdsByName').once().withExactArgs(apiDemosPackage).returns([123]);

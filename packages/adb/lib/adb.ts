@@ -51,7 +51,7 @@ export const DEFAULT_OPTS = {
 export class ADB implements ADBOptions {
   adbHost?: string;
   adbPort?: number;
-  _deviceFeatures: DeviceFeaturesCache = {};
+  _apiLevel: number | undefined;
   _logcatStartupParams: LogcatOpts | undefined;
   _memoizedFeatures: (() => Promise<string>) | undefined;
   remoteAppsCache: LRUCache<string, string> | undefined;
@@ -405,11 +405,4 @@ export class ADB implements ADBOptions {
 
     return new ADB(cloneOptions);
   }
-}
-
-interface DeviceFeaturesCache {
-  apiLevel?: number;
-  supportsLockManagement?: boolean;
-  supportsPsA?: boolean;
-  supportsExtendedLs?: boolean;
 }
