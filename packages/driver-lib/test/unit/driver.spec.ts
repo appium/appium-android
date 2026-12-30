@@ -221,6 +221,16 @@ describe('App list capabilities', function () {
     ];
     assert.deepEqual(lists, [['one'], ['one'], ['one'], ['one']]);
 
+    const {firstMatch = []}: W3CAndroidDriverCaps = {firstMatch: [candidate]};
+    const values: (string | string[] | undefined)[] = firstMatch.map((c) => c['appium:otherApps']);
+    firstMatch.forEach((c) => values.push(c['appium:uninstallOtherPackages']));
+    assert.deepEqual(values, [['one'], 'two']);
+    assert.ok(firstMatch.some((c) => c['appium:otherApps']));
+    assert.equal(
+      firstMatch.find((c) => c['appium:uninstallOtherPackages']),
+      candidate,
+    );
+
     // @ts-expect-error A number is not allowed
     opts.otherApps = 5;
     // @ts-expect-error A number is not allowed
