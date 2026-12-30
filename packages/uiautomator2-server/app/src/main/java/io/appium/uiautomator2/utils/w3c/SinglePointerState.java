@@ -26,6 +26,8 @@ import io.appium.uiautomator2.utils.Logger;
 
 /** One mouse or stylus stream, including the press that may outlive a request. */
 final class SinglePointerState {
+    private static final int PEN_BARREL_BUTTON = 2;
+
     private final int inputSource;
     private String source;
     private MotionInputEventParams last;
@@ -95,19 +97,21 @@ final class SinglePointerState {
     }
 
     private int buttonState(int button) {
+        if (inputSource == InputDevice.SOURCE_STYLUS) {
+            // Android reports tip contact through the action, not a button bit.
+            return button == PEN_BARREL_BUTTON ? MotionEvent.BUTTON_STYLUS_PRIMARY : 0;
+        }
         switch (button) {
             case ActionsConstants.MOUSE_BUTTON_LEFT:
-                return inputSource == InputDevice.SOURCE_STYLUS
-                        ? MotionEvent.BUTTON_STYLUS_PRIMARY : MotionEvent.BUTTON_PRIMARY;
+                return MotionEvent.BUTTON_PRIMARY;
             case ActionsConstants.MOUSE_BUTTON_MIDDLE:
                 return MotionEvent.BUTTON_TERTIARY;
             case ActionsConstants.MOUSE_BUTTON_RIGHT:
-                return inputSource == InputDevice.SOURCE_STYLUS
-                        ? MotionEvent.BUTTON_STYLUS_SECONDARY : MotionEvent.BUTTON_SECONDARY;
+                return MotionEvent.BUTTON_SECONDARY;
             case 3:
-                return inputSource == InputDevice.SOURCE_MOUSE ? MotionEvent.BUTTON_BACK : 0;
+                return MotionEvent.BUTTON_BACK;
             case 4:
-                return inputSource == InputDevice.SOURCE_MOUSE ? MotionEvent.BUTTON_FORWARD : 0;
+                return MotionEvent.BUTTON_FORWARD;
             default:
                 return 0;
         }

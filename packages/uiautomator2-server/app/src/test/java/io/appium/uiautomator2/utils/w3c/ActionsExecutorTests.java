@@ -199,14 +199,24 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
         long downTime = motionDownTimes.get(0);
         assertEquals(Arrays.asList(downTime, downTime, downTime), motionDownTimes);
+        assertEquals(Arrays.asList(0, 0, 0), buttonStates);
+    }
+
+    @Test
+    public void penBarrelButtonStaysPressedAcrossCommandsUntilUp() {
+        assertTrue(perform(pen(move(10), "{\"type\":\"pointerDown\",\"button\":2}")));
+        assertTrue(perform(pen(move(30), "{\"type\":\"pointerUp\",\"button\":2}")));
         assertEquals(Arrays.asList(MotionEvent.BUTTON_STYLUS_PRIMARY,
                 MotionEvent.BUTTON_STYLUS_PRIMARY, 0), buttonStates);
     }
 
     @Test
-    public void penUpClearsTheButtonWithinOneCommand() {
-        assertTrue(perform(pen(move(10), DOWN, UP)));
-        assertEquals(Arrays.asList(MotionEvent.BUTTON_STYLUS_PRIMARY, 0), buttonStates);
+    public void mouseOnlyButtonsDoNotSetStylusBits() {
+        for (int button : new int[]{1, 3, 4}) {
+            assertTrue(perform(pen(move(10), "{\"type\":\"pointerDown\",\"button\":" + button + "}",
+                    "{\"type\":\"pointerUp\",\"button\":" + button + "}")));
+        }
+        assertEquals(Arrays.asList(0, 0, 0, 0, 0, 0), buttonStates);
     }
 
     @Test
@@ -276,8 +286,8 @@ public class ActionsExecutorTests {
 
     @Test
     public void penCancelAfterAnUnrelatedReleaseClearsTheButtonAndPreventsAnUp() {
-        assertTrue(perform(pen(move(10), DOWN)));
-        assertTrue(perform(pen("{\"type\":\"pointerUp\",\"button\":2}")));
+        assertTrue(perform(pen(move(10), "{\"type\":\"pointerDown\",\"button\":2}")));
+        assertTrue(perform(pen(UP)));
         assertTrue(perform(pen("{\"type\":\"pointerCancel\"}")));
         assertTrue(touches.release());
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
