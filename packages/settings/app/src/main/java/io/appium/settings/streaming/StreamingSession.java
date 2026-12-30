@@ -268,6 +268,7 @@ public abstract class StreamingSession implements Runnable {
                 Log.w(TAG, "No client connected within timeout, closing streaming session");
                 stopped = true;
                 unblockAccept();
+                closeQuietly(serverSocket);
             });
 
             if (stopped || clientSocket == null) {
