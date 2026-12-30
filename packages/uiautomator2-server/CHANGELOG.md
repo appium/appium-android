@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.10](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.9...appium-uiautomator2-server@11.10.10) (2026-12-30)
+
+### Bug Fixes
+
+* **uiautomator2-server:** handle optional W3C durations and test native input events ([#300](https://github.com/appium/appium-android/issues/300)) ([045d289](https://github.com/appium/appium-android/commit/045d28946109267220a31498c8cea1ec8c2a398f))
+
+
 ## [11.10.9](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.8...appium-uiautomator2-server@11.10.9) (2026-12-30)
 
 **Note:** Version bump only for package appium-uiautomator2-server
