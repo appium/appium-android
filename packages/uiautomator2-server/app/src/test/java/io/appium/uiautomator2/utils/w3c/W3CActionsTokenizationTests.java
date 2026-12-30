@@ -1022,6 +1022,11 @@ public class W3CActionsTokenizationTests {
     }
 
     @Test(expected = ActionsParseException.class)
+    public void verifyWheelPauseFailsWithNegativeDuration() {
+        tokenizeWheelItems("{\"type\": \"pause\", \"duration\": -1}");
+    }
+
+    @Test(expected = ActionsParseException.class)
     public void verifyWheelScrollFailsWithNegativeDuration() {
         tokenizeWheelItems(
                 "{\"type\": \"scroll\", \"x\": 1, \"y\": 1, \"deltaX\": 0, \"deltaY\": 10, \"duration\": -1}");

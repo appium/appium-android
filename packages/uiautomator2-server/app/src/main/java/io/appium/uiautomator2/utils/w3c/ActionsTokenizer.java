@@ -441,18 +441,11 @@ public class ActionsTokenizer {
         for (int tickIdx = 0; tickIdx < item.actions.size(); tickIdx++) {
             final W3CGestureModel gesture = item.actions.get(tickIdx);
             final long tickStart = tickStarts[tickIdx];
-            final long tickDuration = tickStarts[tickIdx + 1] - tickStart;
-            if (gesture.duration != null && gesture.duration < 0) {
-                throw new ActionsParseException(
-                    String.format(
-                        "%s key cannot be negative for action item '%s' of action with id '%s'",
-                        ACTION_ITEM_DURATION_KEY, gesture.type, item.id
-                    )
-                );
-            }
+            final long tickEnd = tickStarts[tickIdx + 1];
+            final long duration = durationForTick(item, gesture, tickIdx);
             switch (gesture.type) {
                 case ACTION_ITEM_TYPE_PAUSE:
-                    recordEventParams(tickStart + tickDuration, null);
+                    recordEventParams(tickEnd, null);
                     break;
                 case ACTION_ITEM_TYPE_SCROLL: {
                     final int deltaX = extractWheelDelta(item.id, gesture, gesture.deltaX,
@@ -461,7 +454,7 @@ public class ActionsTokenizer {
                             ACTION_ITEM_DELTA_Y_KEY);
                     final WheelTarget target = extractWheelTarget(item.id, gesture);
                     // The effective duration may be inherited from the tick
-                    final long rawDuration = gesture.duration == null ? tickDuration : gesture.duration;
+                    final long rawDuration = gesture.duration == null ? duration : gesture.duration;
                     if (rawDuration > MAX_WHEEL_SCROLL_DURATION_MS) {
                         throw new ActionsParseException(
                             String.format(
@@ -470,7 +463,6 @@ public class ActionsTokenizer {
                             )
                         );
                     }
-                    final long duration = gesture.duration == null ? tickDuration : alignDuration(gesture.duration);
                     // The scroll is spread over the duration, so it looks like a real wheel rotation
                     final long stepsCount = Math.max(1, duration / EVENT_INJECTION_DELAY_MS);
                     for (long step = 0; step < stepsCount; step++) {
@@ -486,7 +478,7 @@ public class ActionsTokenizer {
                         event.tick = tickIdx;
                         recordEventParams(stepDelta, event);
                     }
-                    recordEventParams(tickStart + tickDuration, null);
+                    recordEventParams(tickEnd, null);
                 }
                 break;
                 default:

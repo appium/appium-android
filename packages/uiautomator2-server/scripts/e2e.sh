@@ -22,7 +22,7 @@ run_class() {
   local status=0
   ./gradlew connectedE2eTestDebugAndroidTest "${args[@]}" || status=$?
   # Gradle only reports "There were failing tests", so list the per-test results
-  node ./scripts/print-test-results.mjs || true
+  node ./scripts/print-test-results.mjs || status=1
   return $status
 }
 
@@ -35,6 +35,11 @@ for i in "${!whole_classes[@]}"; do
     did_fail=1
   fi
 done
+# The last CI shard has the shortest workload. Keep the recorder tests
+# together there instead of adding them to the slower element tests.
+if (( shard_index == shard_count - 1 )) && ! run_class InputEventsTest whole; then
+  did_fail=1
+fi
 if ! run_class DeviceCommandsTest split; then
   did_fail=1
 fi

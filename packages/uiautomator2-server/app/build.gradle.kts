@@ -29,8 +29,6 @@ java {
     }
 }
 
-val inputEventsApk = System.getenv("APPIUM_INPUT_EVENTS_APK")?.let { file(it) }
-
 project.base.archivesName = "appium-uiautomator2"
 val buildTime = BuildConfigField(
     "String", "\"${System.currentTimeMillis()}\"", "build timestamp"
@@ -53,8 +51,7 @@ android {
             testInstrumentationRunnerArguments += mapOf(
                 "notAnnotation" to "androidx.test.filters.FlakyTest",
                 // Lets the tests adapt to the CI environment, where the emulators are slow
-                "isCi" to (System.getenv("CI") != null).toString(),
-                "inputEvents" to (inputEventsApk != null).toString()
+                "isCi" to (System.getenv("CI") != null).toString()
             )
         }
         buildFeatures {
@@ -155,26 +152,22 @@ dependencies {
     androidTestImplementation(libs.junit)
 }
 
-val apiDemosApkFile = project.file("${project.layout.buildDirectory.get()}/downloads/ApiDemos-debug.apk")
+val apiDemosVersion = "6.2.0"
+val apiDemosApkFile = project.file("${project.layout.buildDirectory.get()}/downloads/ApiDemos-$apiDemosVersion-debug.apk")
 
 val downloadApiDemosApk by tasks.register("downloadApiDemosApk") {
     group = "install"
     description = "Download ApiDemos APK from GitHub releases."
-    val apkUrl = "https://github.com/appium/android-apidemos/releases/download/v6.0.2/ApiDemos-debug.apk"
+    val apkUrl = "https://github.com/appium/appium-android/releases/download/android-apidemos@$apiDemosVersion/ApiDemos-debug.apk"
     outputs.file(apiDemosApkFile)
 
-    doFirst {
+    doLast {
         apiDemosApkFile.parentFile.mkdirs()
-        if (!apiDemosApkFile.exists()) {
-            logger.quiet("Downloading ApiDemos APK from: $apkUrl")
-            URI(apkUrl).toURL().openStream().use { input ->
-                apiDemosApkFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
+        logger.quiet("Downloading ApiDemos APK from: $apkUrl")
+        URI(apkUrl).toURL().openStream().use { input ->
+            apiDemosApkFile.outputStream().use { output ->
+                input.copyTo(output)
             }
-            logger.quiet("Downloaded ApiDemos APK to: ${apiDemosApkFile.absolutePath}")
-        } else {
-            logger.quiet("ApiDemos APK already exists at: ${apiDemosApkFile.absolutePath}")
         }
     }
 }
@@ -182,23 +175,20 @@ val downloadApiDemosApk by tasks.register("downloadApiDemosApk") {
 val installAUT by tasks.register("installAUT", Exec::class) {
     group = "install"
     description = "Install app under test (ApiDemos) using AGP's ADB."
-    val apk = inputEventsApk ?: apiDemosApkFile
-    if (inputEventsApk == null) {
-        dependsOn(downloadApiDemosApk)
-    }
+    dependsOn(downloadApiDemosApk)
     val extension = project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java)
     // To avoid issues caused by incorrect configuration of the ANDROID_HOME environment variable
     // or version inconsistencies from multiple adb installations.
     val adbFileProvider: Provider<RegularFile> = extension.sdkComponents.adb
     val targetSerial = System.getenv("ANDROID_SERIAL")
-    inputs.file(apk)
+    inputs.file(apiDemosApkFile)
         .withPathSensitivity(PathSensitivity.ABSOLUTE)
         .withPropertyName("autApkInput")
         .skipWhenEmpty(false)
 
     doFirst {
-        if (!apk.exists()) {
-            throw GradleException("Required AUT APK not found at: ${apk.absolutePath}")
+        if (!apiDemosApkFile.exists()) {
+            throw GradleException("Required AUT APK not found at: ${apiDemosApkFile.absolutePath}")
         }
         executable = adbFileProvider.get().asFile.absolutePath
         val commandArgs = mutableListOf<String>()
@@ -212,7 +202,7 @@ val installAUT by tasks.register("installAUT", Exec::class) {
         commandArgs.add("install")
         commandArgs.add("-g")
         commandArgs.add("-r")
-        commandArgs.add(apk.absolutePath)
+        commandArgs.add(apiDemosApkFile.absolutePath)
         setArgs(commandArgs)
         isIgnoreExitValue = false
         errorOutput = ByteArrayOutputStream()

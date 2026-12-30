@@ -29,7 +29,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import org.junit.After;
-import org.junit.Assume;
 import org.junit.Test;
 
 import java.io.IOException;
@@ -54,9 +53,6 @@ public class InputEventsTest extends BaseTest {
 
     @Override
     public void launchAUT() {
-        String mode = InstrumentationRegistry.getArguments().getString("inputEvents", "false");
-        Assume.assumeTrue("Requires ApiDemos with InputEvents",
-                "true".equals(mode) || "all".equals(mode));
         dismissSystemAlert();
         restartRecorder();
     }
