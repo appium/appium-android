@@ -34,7 +34,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.stubbing.Answer;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.shadows.ShadowSystemClock;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -71,6 +73,7 @@ public class ActionsExecutorTests {
     public final StaticMocks staticMocks = new StaticMocks();
 
     private final List<String> events = new ArrayList<>();
+    private final List<Long> motionDownTimes = new ArrayList<>();
     private final List<Integer> buttonStates = new ArrayList<>();
     private final List<Float> pressures = new ArrayList<>();
     private final List<Float> sizes = new ArrayList<>();
@@ -89,6 +92,7 @@ public class ActionsExecutorTests {
             for (int i = 0; i < event.getPointerCount(); i++) {
                 description.append(" ").append(event.getPointerId(i)).append("@").append((int) event.getX(i));
             }
+            motionDownTimes.add(event.getDownTime());
             buttonStates.add(event.getButtonState());
             pressures.add(event.getPressure());
             sizes.add(event.getSize());
@@ -189,9 +193,12 @@ public class ActionsExecutorTests {
         assertTrue(perform(pen(move(10))));
         assertTrue(perform(pen(DOWN)));
         assertTrue(perform(finger("other", UP).replace("touch", "pen")));
+        ShadowSystemClock.advanceBy(Duration.ofMillis(50));
         assertTrue(perform(pen(DOWN, move(30))));
         assertTrue(perform(pen(UP, UP)));
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
+        long downTime = motionDownTimes.get(0);
+        assertEquals(Arrays.asList(downTime, downTime, downTime), motionDownTimes);
         assertEquals(Arrays.asList(MotionEvent.BUTTON_STYLUS_PRIMARY,
                 MotionEvent.BUTTON_STYLUS_PRIMARY, 0), buttonStates);
     }
