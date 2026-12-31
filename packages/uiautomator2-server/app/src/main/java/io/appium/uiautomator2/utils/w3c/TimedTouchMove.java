@@ -22,7 +22,10 @@ import androidx.annotation.Nullable;
 
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.EVENT_INJECTION_DELAY_MS;
 
-/** A touch path shared by the sampling slots of one pointer action. */
+/**
+ * A touch path shared by the sampling slots of one pointer action.
+ * Stationary paths also need samples so Android's velocity tracker sees the stop before UP.
+ */
 final class TimedTouchMove extends InputEventParams {
     private final MotionEvent.PointerCoords from;
     private final MotionInputEventParams target;
@@ -44,11 +47,6 @@ final class TimedTouchMove extends InputEventParams {
         MotionEvent.PointerCoords to = target.coordinates;
         if (slotMs == 0 || finished) {
             return null;
-        }
-        if (from.x == to.x && from.y == to.y) {
-            // A stationary finger can still change pressure or contact size.
-            finished = true;
-            return from.pressure == to.pressure && from.size == to.size ? null : target;
         }
         // Use the nearest sampling interval at the end, capped at 5% of the
         // path. Skipping the penultimate MOVE can leave a gap that kills a fling.

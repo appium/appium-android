@@ -541,9 +541,14 @@ public class ActionsExecutor {
         return pixels == 0 ? 0 : (pixels + Math.copySign(0.01f, pixels)) / scrollFactor;
     }
 
-    private static void sleepTillNextEvent(long nextEventTimestampNs) {
+    // Tests advance this clock and the wait below together to simulate slow injection.
+    long nanoTime() {
+        return System.nanoTime();
+    }
+
+    void sleepTillNextEvent(long nextEventTimestampNs) {
         // LockSupport.parkNanos is precise, unlike Thread.sleep
-        LockSupport.parkNanos(nextEventTimestampNs - System.nanoTime());
+        LockSupport.parkNanos(nextEventTimestampNs - nanoTime());
     }
 
     public boolean execute() {
@@ -582,8 +587,8 @@ public class ActionsExecutor {
     private boolean dispatch() {
         final Set<Integer> depressedMetaKeys = new HashSet<>();
         final long startTimestampMs = SystemClock.uptimeMillis();
-        long nextEventTimestampNs = System.nanoTime();
-        long moveStartNs = 0;
+        long nextEventTimestampNs = nanoTime();
+        long moveStartNs = nextEventTimestampNs;
         final long maxDeltaMs = actionTokens.maxTimeDelta();
         Logger.debug(String.format("Max actions chain time delta: %sms", maxDeltaMs));
         for (long currentDeltaMs = 0; currentDeltaMs <= maxDeltaMs; currentDeltaMs += EVENT_INJECTION_DELAY_MS) {
@@ -610,36 +615,36 @@ public class ActionsExecutor {
                     end++;
                 }
                 List<InputEventParams> tick = events.subList(first, end);
+                boolean startsMove = false;
                 // Time spent resolving a moving element must not shorten the next hold or drag.
                 for (InputEventParams event : tick) {
                     if (event instanceof PointerPreparation) {
-                        long before = System.nanoTime();
+                        long before = nanoTime();
                         ((PointerPreparation) event).resolve(touches.hasPressedPointers() || heldButton != null);
-                        nextEventTimestampNs += System.nanoTime() - before;
+                        nextEventTimestampNs += nanoTime() - before;
+                    } else if (event instanceof TimedTouchMove && event.startDelta == currentDeltaMs) {
+                        startsMove = true;
                     }
                 }
-                // A move tick starts after the preceding tick and element resolution.
-                long now = System.nanoTime();
-                for (InputEventParams event : tick) {
-                    if (event instanceof TimedTouchMove && event.startDelta == currentDeltaMs) {
-                        moveStartNs = now;
-                        nextEventTimestampNs = now + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
-                        break;
-                    }
-                }
-                long elapsedMs = (now - moveStartNs) / NANOSECONDS_IN_MILLISECOND;
+                long elapsedMs = startsMove ? 0 : (nanoTime() - moveStartNs) / NANOSECONDS_IN_MILLISECOND;
                 long lookupBefore = touches.windowLookupTimeNs();
                 if (!dispatchTick(tick, startTimestampMs, depressedMetaKeys, currentDeltaMs, elapsedMs)) {
                     return false;
                 }
-                // Do not shorten a hold or swipe to catch up after finding its target window.
-                nextEventTimestampNs += touches.windowLookupTimeNs() - lookupBefore;
+                if (startsMove) {
+                    // A synchronous key or pointer DOWN at slot zero can outlast the whole move.
+                    // Start both interpolation and pacing after those events have returned.
+                    moveStartNs = nanoTime();
+                    nextEventTimestampNs = moveStartNs + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
+                } else {
+                    nextEventTimestampNs += touches.windowLookupTimeNs() - lookupBefore;
+                }
             }
 
             // Start a standalone pause after the previous tick finishes injecting events.
             // A pause concurrent with a move must not extend the move.
             if (actionTokens.startsPauseAt(currentDeltaMs)) {
-                nextEventTimestampNs = System.nanoTime() + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
+                nextEventTimestampNs = nanoTime() + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
             }
             sleepTillNextEvent(nextEventTimestampNs);
         }
