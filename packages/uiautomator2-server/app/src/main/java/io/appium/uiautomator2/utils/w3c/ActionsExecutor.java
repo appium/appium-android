@@ -637,6 +637,8 @@ public class ActionsExecutor {
                     moveStartNs = nanoTime();
                     nextEventTimestampNs = moveStartNs + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
                 } else {
+                    // Do not shorten a hold or swipe to catch up after finding its target window.
+                    // A new move already sets its deadline after the lookup.
                     nextEventTimestampNs += touches.windowLookupTimeNs() - lookupBefore;
                 }
             }
