@@ -7,6 +7,7 @@ import {log} from '../logger.js';
 const PID_COLUMN_TITLE: string = 'PID';
 const PROCESS_NAME_COLUMN_TITLE: string = 'NAME';
 const STATE_COLUMN_TITLE: string = 'S';
+const PS_STATE_TOKEN_PATTERN: RegExp = /^[A-Za-z]$/;
 const PS_TITLE_PATTERN: RegExp = new RegExp(
   `^(.*\\b${PID_COLUMN_TITLE}\\b.*\\b${PROCESS_NAME_COLUMN_TITLE}\\b.*)$`,
   'm',
@@ -80,7 +81,7 @@ export async function getProcessIdsByName(this: ADB, name: string): Promise<numb
 
   for (const line of lines) {
     const items: string[] = line.trim().split(/\s+/);
-    if (items.length <= Math.max(pidIndex, nameIndex) || !items[pidIndex]) {
+    if (pidIndex < 0 || pidIndex >= items.length || !items[pidIndex]) {
       continue;
     }
     const processName = extractProcessName(items, allTitles, nameIndex);
@@ -177,15 +178,25 @@ export async function processExists(this: ADB, processName: string): Promise<boo
  * toolbox `ps`), index from the end to tolerate the unlabeled state column.
  */
 function extractProcessName(items: string[], allTitles: string[], nameIndex: number): string | undefined {
-  if (nameIndex < 0 || nameIndex >= items.length) {
+  if (nameIndex < 0) {
     return undefined;
   }
   const nameOffset = nameIndex - allTitles.length;
   if (nameOffset !== -1) {
-    return items[nameIndex];
+    return nameIndex < items.length ? items[nameIndex] : undefined;
   }
-  if (allTitles.includes(STATE_COLUMN_TITLE)) {
-    return items.slice(nameIndex).join(' ');
+  const stateIndex = allTitles.indexOf(STATE_COLUMN_TITLE);
+  if (stateIndex >= 0) {
+    // toybox `ps` prints an empty WCHAN cell as padding only, shifting `S` and `NAME` left by one column.
+    if (stateIndex === nameIndex - 1) {
+      if (stateIndex + 1 < items.length && PS_STATE_TOKEN_PATTERN.test(items[stateIndex])) {
+        return items.slice(stateIndex + 1).join(' ');
+      }
+      if (stateIndex - 1 >= 0 && stateIndex < items.length && PS_STATE_TOKEN_PATTERN.test(items[stateIndex - 1])) {
+        return items.slice(stateIndex).join(' ');
+      }
+    }
+    return nameIndex < items.length ? items.slice(nameIndex).join(' ') : undefined;
   }
-  return items[items.length - 1];
+  return nameIndex < items.length ? items[items.length - 1] : undefined;
 }

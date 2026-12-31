@@ -86,6 +86,15 @@ root           203     2          0      0 0                   0 S [irq/192-smp2
       `);
       assert.strictEqual(await adb.getProcessNameById(192), '[irq/20-KRYO L3-]');
     });
+    it('should parse process names when WCHAN column is blank with S header', async function () {
+      mocks.adb.expects('listProcessStatus').twice().returns(`
+USER           PID  PPID        VSZ    RSS WCHAN            ADDR S NAME
+u0_a1         4296   600       1000    200                     0 R com.example.app
+root           192     2          0      0                     0 S [irq/20-KRYO L3-]
+      `);
+      assert.strictEqual(await adb.getProcessNameById(4296), 'com.example.app');
+      assert.strictEqual(await adb.getProcessNameById(192), '[irq/20-KRYO L3-]');
+    });
     it('should fail if no PID could be found in the name', async function () {
       await assert.rejects(adb.getProcessNameById('bla'), /valid number/);
     });
@@ -116,6 +125,14 @@ root           192     2          0      0 0                   0 S [irq/20-KRYO 
 root           203     2          0      0 0                   0 S [irq/192-smp2p]`);
       assert.deepStrictEqual(await adb.getProcessIdsByName('[irq/20-KRYO L3-]'), [192]);
       assert.deepStrictEqual(await adb.getProcessIdsByName('[irq/20-KRYO'), []);
+    });
+    it('should find process IDs when WCHAN column is blank with S header', async function () {
+      mocks.adb.expects('listProcessStatus').twice()
+        .returns(`USER           PID  PPID        VSZ    RSS WCHAN            ADDR S NAME
+u0_a1         4296   600       1000    200                     0 R com.example.app
+root           192     2          0      0                     0 S [irq/20-KRYO L3-]`);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('com.example.app'), [4296]);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('[irq/20-KRYO L3-]'), [192]);
     });
     it('should preserve legacy ps parsing when S column is missing from the header', async function () {
       mocks.adb.expects('listProcessStatus').twice()
