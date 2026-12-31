@@ -65,6 +65,14 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_TOU
 public class ActionsTokenizer {
     // Each 20ms of a scroll is tokenized separately, so keep the number of steps reasonable
     private static final long MAX_WHEEL_SCROLL_DURATION_MS = 60_000;
+    // The last tap ends with a lift. All preceding taps also have an inter-tap gap.
+    private static final String[] TAP_CYCLE = {
+            ACTION_ITEM_TYPE_POINTER_MOVE, ACTION_ITEM_TYPE_POINTER_DOWN, ACTION_ITEM_TYPE_PAUSE,
+            ACTION_ITEM_TYPE_POINTER_UP, ACTION_ITEM_TYPE_PAUSE
+    };
+
+    private static final long MIN_TAP_PAUSE_MS = 2 * EVENT_INJECTION_DELAY_MS;
+    private static final long MAX_TAP_PAUSE_MS = 250;
     private final TouchState touches;
     private ActionTokens tokenizedActions;
     private long[] tickStarts;
@@ -82,7 +90,10 @@ public class ActionsTokenizer {
         return Math.max(timeDelta, tickStarts[tickIdx]);
     }
 
-    private static long alignDuration(long ms) {
+    private long alignDuration(long ms) {
+        if (tokenizedActions.hasTimedTaps()) {
+            return ms;
+        }
         if (ms <= 0) {
             return 0;
         }
@@ -420,12 +431,53 @@ public class ActionsTokenizer {
         return result;
     }
 
+    // Only synchronized stationary taps can spend part of a gap looking up
+    // the next window. Keep drag sampling and live element resolution unchanged.
+    private boolean canTimeTaps(List<W3CItemModel> items) {
+        if (touches.hasPressedPointers() || items.isEmpty()) {
+            return false;
+        }
+        List<W3CGestureModel> ticks = items.get(0).actions;
+        int cycle = TAP_CYCLE.length;
+        if (ticks.size() < 2 * cycle - 1 || (ticks.size() + 1) % cycle != 0) {
+            return false;
+        }
+        for (W3CItemModel item : items) {
+            if (!ACTION_TYPE_POINTER.equals(item.type) || actionToToolType(item) != MotionEvent.TOOL_TYPE_FINGER
+                    || item.actions.size() != ticks.size()) {
+                return false;
+            }
+            for (int i = 0; i < ticks.size(); i++) {
+                if (!matchesTapTick(item.actions.get(i), TAP_CYCLE[i % cycle], ticks.get(i).duration)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesTapTick(W3CGestureModel action, String type, @Nullable Long duration) {
+        if (!type.equals(action.type)) {
+            return false;
+        }
+        switch (type) {
+            case ACTION_ITEM_TYPE_POINTER_MOVE:
+                return isViewportOrigin(action) && Long.valueOf(0).equals(action.duration);
+            case ACTION_ITEM_TYPE_PAUSE:
+                // Leave time for synchronous injection and the next window lookup.
+                return duration != null && duration.equals(action.duration)
+                        && duration >= MIN_TAP_PAUSE_MS && duration <= MAX_TAP_PAUSE_MS;
+            default:
+                return action.button == null || action.button == 0;
+        }
+    }
+
     private static boolean isPauseOnlyTick(List<W3CItemModel> items, int tick) {
         return items.stream().allMatch(item -> tick >= item.actions.size()
                 || ACTION_ITEM_TYPE_PAUSE.equals(item.actions.get(tick).type));
     }
 
-    private static long[] calculateTickStarts(final long[] tickDurations) {
+    private long[] calculateTickStarts(final long[] tickDurations) {
         final long[] result = new long[tickDurations.length + 1];
         for (int i = 0; i < tickDurations.length; i++) {
             result[i + 1] = result[i] + alignDuration(tickDurations[i]);
@@ -812,8 +864,8 @@ public class ActionsTokenizer {
     /**
      * Parses actions JSON and transforms it into timeflow mapping,
      * where keys are timestamps in milliseconds and values are lists
-     * of corresponding action properties. All events on this timeflow are
-     * aligned to the event injection interval.
+     * of corresponding action properties. Repeated viewport taps keep exact offsets.
+     * Other actions are aligned to the event injection interval.
      *
      * @param preprocessedItems a valid W3C actions chain
      * @return tokenized chain of events
@@ -822,6 +874,9 @@ public class ActionsTokenizer {
      */
     public ActionTokens tokenize(List<W3CItemModel> preprocessedItems) {
         tokenizedActions = new ActionTokens();
+        if (canTimeTaps(preprocessedItems)) {
+            tokenizedActions.markTimedTaps();
+        }
         final List<W3CItemModel> wheelActions = filterActionsByType(preprocessedItems, ACTION_TYPE_WHEEL);
         final List<W3CItemModel> pointerActions = filterActionsByType(preprocessedItems, ACTION_TYPE_POINTER);
         tickDurations = calculateTickDurations(preprocessedItems);

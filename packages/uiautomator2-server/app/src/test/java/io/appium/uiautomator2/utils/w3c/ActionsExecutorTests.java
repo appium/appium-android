@@ -254,6 +254,72 @@ public class ActionsExecutorTests {
         assertTrue(times.get(1) - times.get(0) >= 20_000_000L);
     }
 
+    private static String taps(String id, int x, int count, int gap) {
+        List<String> actions = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                actions.add("{\"type\":\"pause\",\"duration\":" + gap + "}");
+            }
+            actions.add(move(x));
+            actions.add(DOWN);
+            actions.add("{\"type\":\"pause\",\"duration\":70}");
+            actions.add(UP);
+        }
+        return finger(id, actions.toArray(new String[0]));
+    }
+
+    private ActionTokens plan(String... fingers) {
+        return new ActionsTokenizer(touches).tokenize(new ActionsPreprocessor().preprocess(parseSources(fingers)));
+    }
+
+    @Test
+    public void synchronousInjectionDoesNotAccumulateAcrossTaps() {
+        injectionDelayNs = 12_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 3, 55), taps("b", 20, 3, 55)));
+        assertEquals(12, events.size());
+        assertEquals(320_000_000L, nowNs);
+    }
+
+    @Test
+    public void aStallKeepsTheGapBeforeTheNextTap() {
+        injectionDelayNs = 100_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 55), taps("b", 20, 2, 55)));
+        // Each 100 ms injection exceeds its 70 ms hold, but the 55 ms gap survives.
+        assertEquals(255_000_000L, nowNs);
+    }
+
+    @Test
+    public void repeatedTapsKeepExactDeadlinesAcrossAllSources() {
+        ActionTokens tokens = plan(taps("a", 10, 101, 55), taps("b", 20, 101, 55), taps("c", 30, 101, 55));
+        assertTrue(tokens.hasTimedTaps());
+        assertEquals(202, tokens.size());
+        for (int i = 0; i < tokens.size(); i++) {
+            assertEquals(i / 2 * 125L + i % 2 * 70L, tokens.timeDeltaAt(i));
+            assertEquals(3, tokens.eventsAtIndex(i).size());
+        }
+    }
+
+    @Test
+    public void unrelatedTicksKeepTheNormalDispatcher() {
+        assertFalse(plan(taps("a", 10, 1, 55)).hasTimedTaps());
+        assertFalse(plan(taps("a", 10, 2, 55), taps("b", 20, 2, 60)).hasTimedTaps());
+        assertFalse(plan(taps("a", 10, 2, 0)).hasTimedTaps());
+        assertFalse(plan(taps("a", 10, 2, 39)).hasTimedTaps());
+        assertTrue(plan(taps("a", 10, 2, 40)).hasTimedTaps());
+        assertTrue(plan(taps("a", 10, 2, 250)).hasTimedTaps());
+        assertFalse(plan(taps("a", 10, 2, 251)).hasTimedTaps());
+        assertFalse(plan(taps("a", 10, 2, 55).replace(move(10), move(10, 20))).hasTimedTaps());
+    }
+
+    @Test
+    public void failedTimedTapCancelsWithoutReplaying() {
+        rejectedAction = MotionEvent.ACTION_DOWN;
+        assertFalse(perform(taps("a", 10, 2, 55)));
+        assertEquals(2, events.size());
+        assertTrue(events.get(1).startsWith("ACTION_CANCEL"));
+        assertFalse(touches.hasPressedPointers());
+    }
+
     @Test
     public void pauseStartsAfterThePreviousReleaseReturns() {
         List<Long> times = new ArrayList<>();
@@ -565,9 +631,7 @@ public class ActionsExecutorTests {
     }
 
     private boolean performWithClock(String... sources) {
-        List<W3CItemModel> items = new ActionsPreprocessor().preprocess(parseSources(sources));
-        ActionTokens tokens = new ActionsTokenizer().tokenize(items);
-        return new ActionsExecutor(tokens, touches) {
+        return new ActionsExecutor(plan(sources), touches) {
             @Override
             long nanoTime() {
                 return nowNs;

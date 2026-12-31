@@ -30,12 +30,21 @@ import java.util.Set;
 
 public class ActionTokens {
     private final Set<Long> pauseStarts = new HashSet<>();
+    private boolean timedTaps;
     private boolean hasElementMoves;
     private boolean cancelPreviousGesture;
     private boolean endsPreviousGesture;
     private final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
     private final List<String> pointerSources = new ArrayList<>();
     private final LongSparseArray<List<InputEventParams>> tokenizedActions = new LongSparseArray<>();
+
+    void markTimedTaps() {
+        timedTaps = true;
+    }
+
+    boolean hasTimedTaps() {
+        return timedTaps;
+    }
 
     void addPauseStart(long delta) {
         pauseStarts.add(delta);
