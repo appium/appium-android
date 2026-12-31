@@ -311,6 +311,50 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void reserveOnlyTheMissingPartOfTheGapForDispatch() {
+        injectionDelayNs = 20_000_000L;
+        liftDelayNs = 20_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 3, 55), taps("b", 20, 3, 55)));
+        // Budget 25 ms for a 20 ms dispatch. Only 15 ms fits in the 55 ms gap.
+        assertEquals(60_000_000L, injectionStarts.get(2).longValue());
+        assertEquals(125_000_000L, injectionStarts.get(4).longValue());
+        assertEquals(250_000_000L, injectionStarts.get(8).longValue());
+        // The final lift has no following gap.
+        assertEquals(320_000_000L, injectionStarts.get(10).longValue());
+    }
+
+    @Test
+    public void unexpectedLiftCostStillGetsTheFullMinimumGap() {
+        liftDelayNs = 45_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 3, 55)));
+        assertEquals(70_000_000L, injectionStarts.get(1).longValue());
+        assertEquals(155_000_000L, injectionStarts.get(2).longValue());
+        // Even after a stall, do not advance a scheduled lift by more than 20 ms.
+        assertEquals(205_000_000L, injectionStarts.get(3).longValue());
+        assertEquals(290_000_000L, injectionStarts.get(4).longValue());
+    }
+
+    @Test
+    public void recoverSmallDelaysAcrossSeveralTaps() {
+        liftDelayNs = 22_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 6, 55)));
+        // The first lift runs 7 ms over budget. Recover at most 2 ms per interval.
+        assertEquals(132_000_000L, injectionStarts.get(2).longValue());
+        assertEquals(255_000_000L, injectionStarts.get(4).longValue());
+        assertEquals(378_000_000L, injectionStarts.get(6).longValue());
+        assertEquals(501_000_000L, injectionStarts.get(8).longValue());
+        assertEquals(625_000_000L, injectionStarts.get(10).longValue());
+    }
+
+    @Test
+    public void aLongGapDoesNotShortenTheHold() {
+        injectionDelayNs = 32_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 90), taps("b", 20, 2, 90)));
+        assertEquals(70_000_000L, injectionStarts.get(2).longValue());
+        assertEquals(160_000_000L, injectionStarts.get(4).longValue());
+    }
+
+    @Test
     public void closingWhileWaitingCancelsThePress() {
         onWait = touches::close;
         assertFalse(performWithClock(taps("a", 10, 2, 55)));
