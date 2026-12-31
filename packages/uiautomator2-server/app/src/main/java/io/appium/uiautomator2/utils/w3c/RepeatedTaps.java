@@ -48,6 +48,9 @@ final class RepeatedTaps {
     private static final long MAX_TAP_PAUSE_MS = 250;
 
     private static final long LOOKAHEAD_NS = MILLISECONDS.toNanos(EVENT_INJECTION_DELAY_MS);
+    private static final long REBASE_THRESHOLD_NS = MILLISECONDS.toNanos(20);
+    private static final long MAX_DISPATCH_COST_NS = MILLISECONDS.toNanos(40);
+    private static final long PEAK_DECAY_NS = MILLISECONDS.toNanos(1);
     private static final long MAX_RECOVERY_NS = MILLISECONDS.toNanos(2);
     private static final long MAX_LIFT_ADVANCE_NS = MILLISECONDS.toNanos(20);
     private static final long MIN_HOLD_NS = MILLISECONDS.toNanos(20);
@@ -75,7 +78,8 @@ final class RepeatedTaps {
             return false;
         }
         for (W3CItemModel item : items) {
-            if (!ACTION_TYPE_POINTER.equals(item.type) || ActionsTokenizer.actionToToolType(item) != MotionEvent.TOOL_TYPE_FINGER
+            if (!ACTION_TYPE_POINTER.equals(item.type)
+                    || ActionsTokenizer.actionToToolType(item) != MotionEvent.TOOL_TYPE_FINGER
                     || item.actions.size() != ticks.size()) {
                 return false;
             }
@@ -105,10 +109,7 @@ final class RepeatedTaps {
     }
 
     boolean dispatch(ActionTokens tokens) {
-        long epoch = 0;
-        long earliest = 0;
-        long dispatchBudget = 0;
-        long recovery = 0;
+        Schedule schedule = new Schedule();
         for (int i = 0; i < tokens.size(); i++) {
             List<MotionInputEventParams> events = new ArrayList<>();
             for (InputEventParams event : tokens.eventsAtIndex(i)) {
@@ -116,57 +117,78 @@ final class RepeatedTaps {
             }
             boolean press = events.get(0).actionCode == MotionEvent.ACTION_DOWN;
             long offset = MILLISECONDS.toNanos(tokens.timeDeltaAt(i));
-            long deadline = epoch + offset + recovery;
-            if (!press && i + 1 < tokens.size()) {
-                // Only borrow from the hold when dispatch would eat into the minimum gap.
-                long gap = MILLISECONDS.toNanos(tokens.timeDeltaAt(i + 1)) - offset;
-                // Leave headroom for variation in window synchronization between frames.
-                long liftBudget = dispatchBudget + dispatchBudget / 4;
-                long shortfall = liftBudget + MIN_GAP_NS - gap;
-                deadline -= Math.min(MAX_LIFT_ADVANCE_NS, Math.max(0, shortfall));
-            }
-            if (i > 0 && earliest - deadline > 0) {
-                deadline = earliest;
-            }
-            if (press) {
-                // Resolve the target during the gap, before the next press is due.
-                if (i > 0 && !await(deadline - LOOKAHEAD_NS)) {
-                    return false;
-                }
+            long deadline;
+            if (i == 0) {
+                // Exclude initial window lookup from the cadence.
                 touches.beginGestureIfIdle(events.get(0).coordinates);
-                if (i == 0) {
-                    epoch = now.getAsLong();
-                    deadline = epoch;
+                deadline = now.getAsLong();
+                schedule.startAt(deadline);
+            } else {
+                deadline = schedule.deadline(tokens, i, offset, press);
+                if (press) {
+                    if (!await(deadline - LOOKAHEAD_NS)) {
+                        return false;
+                    }
+                    touches.beginGestureIfIdle(events.get(0).coordinates);
                 }
             }
             if (!await(deadline)) {
                 return false;
             }
             long start = now.getAsLong();
-            long late = start - (epoch + offset);
-            if (late > LOOKAHEAD_NS) {
-                epoch += late;
-                recovery = 0;
-            } else if (press) {
-                // Recover a small missed deadline over several taps instead of
-                // following one long interval with an equally short interval.
-                recovery = Math.max(0, late - MAX_RECOVERY_NS);
-            }
             if (!touches.dispatch(events, tokens.getPointerSources(), 0, true)) {
                 return false;
             }
-            // Start the floor after all fingers return, even if the estimate was too low.
-            long end = now.getAsLong();
-            earliest = end + (press ? MIN_HOLD_NS : MIN_GAP_NS);
-
-            // Android synchronizes windows before DOWN and after UP. Track the
-            // recent peak of both costs, letting it fall by 1 ms per tap.
-            if (!press) {
-                dispatchBudget -= MILLISECONDS.toNanos(1);
-            }
-            dispatchBudget = Math.min(MIN_GAP_NS, Math.max(dispatchBudget, end - start));
+            schedule.record(press, offset, start, now.getAsLong());
         }
         return true;
+    }
+
+    /** One timeline per command. All times are monotonic nanoseconds. */
+    private static final class Schedule {
+        private long epoch;
+        private long earliest;
+        private long remainingDelay;
+        private long peakCost;
+
+        void startAt(long firstPress) {
+            epoch = firstPress;
+        }
+
+        long deadline(ActionTokens tokens, int index, long offset, boolean press) {
+            long target = epoch + offset + remainingDelay;
+            if (!press && index + 1 < tokens.size()) {
+                long gap = MILLISECONDS.toNanos(tokens.timeDeltaAt(index + 1)) - offset;
+                target -= liftAdvance(gap);
+            }
+            return earliest - target > 0 ? earliest : target;
+        }
+
+        private long liftAdvance(long gap) {
+            // Allow 25% headroom for frame-to-frame variation in window synchronization.
+            long budget = peakCost + peakCost / 4;
+            long shortfall = budget + MIN_GAP_NS - gap;
+            return Math.min(MAX_LIFT_ADVANCE_NS, Math.max(0, shortfall));
+        }
+
+        void record(boolean press, long offset, long start, long end) {
+            // The minimum pause starts only after every finger returns.
+            earliest = end + (press ? MIN_HOLD_NS : MIN_GAP_NS);
+
+            long late = start - (epoch + offset);
+            if (late > REBASE_THRESHOLD_NS) {
+                epoch += late;
+                remainingDelay = 0;
+            } else if (press) {
+                // Spread recovery across taps instead of following a late press with a burst.
+                remainingDelay = Math.max(0, late - MAX_RECOVERY_NS);
+            }
+
+            // Android synchronizes windows before DOWN and after UP. Track both
+            // costs and let an isolated stall age out once per completed tap.
+            long previousPeak = press ? peakCost : peakCost - PEAK_DECAY_NS;
+            peakCost = Math.min(MAX_DISPATCH_COST_NS, Math.max(previousPeak, end - start));
+        }
     }
 
     private boolean await(long deadline) {

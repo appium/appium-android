@@ -347,6 +347,16 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void anIsolatedSlowPressDoesNotShortenEveryHold() {
+        injectionDelayNs = 20_000_000L;
+        onWait = () -> injectionDelayNs = 0;
+        assertTrue(performWithClock(taps("a", 10, 10, 55), taps("b", 20, 10, 55)));
+        assertEquals(60_000_000L, injectionStarts.get(2).longValue());
+        // After eight taps the estimate fits in the gap, even with headroom.
+        assertEquals(1_070_000_000L, injectionStarts.get(8 * 4 + 2).longValue());
+    }
+
+    @Test
     public void aLongGapDoesNotShortenTheHold() {
         injectionDelayNs = 32_000_000L;
         assertTrue(performWithClock(taps("a", 10, 2, 90), taps("b", 20, 2, 90)));
