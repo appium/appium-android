@@ -177,6 +177,21 @@ describe('ChromedriverStorageClient', function () {
       assert.deepStrictEqual(selectedDrivers, ['76.0.3809.12/chromedriver_mac64.zip']);
     });
 
+    it('should fall back to Intel only for Mac releases without a native ARM build', function () {
+      const version = '87.0.4280.88';
+      const macDriver = (cpu: string) => ({
+        version,
+        minBrowserVersion: '87',
+        os: {name: 'mac', arch: '64', cpu},
+      });
+      const client = createClient({
+        [`${version}/chromedriver_mac64.zip`]: macDriver('intel'),
+        [`${version}/chromedriver_mac64_m1.zip`]: macDriver('arm'),
+      });
+      const selected = selectDrivers(client, {name: 'mac', arch: '64', cpu: 'arm'});
+      assert.deepStrictEqual(selected, ['76.0.3809.12/chromedriver_mac64.zip', `${version}/chromedriver_mac64_m1.zip`]);
+    });
+
     it('should fallback to Intel drivers for Windows ARM', function () {
       const client = createClient({
         '2.0/chromedriver_win64.zip': {

@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import http from 'node:http';
 import type {AddressInfo} from 'node:net';
+import path from 'node:path';
 import {describe, it, before, after, beforeEach} from 'node:test';
 
+import {fs, system, tempDir, zip} from '@appium/support';
+
 import type {ChromedriverStorageClient as StorageClient} from '../../lib/storage-client/storage-client.js';
+import type {SyncOptions} from '../../lib/types.js';
 
 const LEGACY_VERSIONS = ['2.46', '73.0.3683.68', '90.0.4430.24'];
 const LEGACY_PLATFORMS = ['linux64', 'mac64', 'win32'];
@@ -11,9 +16,9 @@ const LEGACY_KEYS = LEGACY_VERSIONS.flatMap((version) => [
   ...LEGACY_PLATFORMS.map((platform) => `${version}/chromedriver_${platform}.zip`),
   `${version}/notes.txt`,
 ]);
-const toLegacyIndex = (keys: string[]) =>
+const toLegacyIndex = (keys: string[], etag = 'etag') =>
   '<ListBucketResult>' +
-  keys.map((key) => `<Contents><Key>${key}</Key><ETag>"etag"</ETag></Contents>`).join('') +
+  keys.map((key) => `<Contents><Key>${key}</Key><ETag>"${etag}"</ETag></Contents>`).join('') +
   '</ListBucketResult>';
 const CHROMELABS_INDEX = JSON.stringify({
   versions: ['115.0.5790.102', '158.0.8127.107'].map((version) => ({
@@ -28,9 +33,10 @@ const MODERN_KEY = '158.0.8127.107/chromedriver-linux64.zip';
 
 describe('ChromedriverStorageClient mapping retrieval', function () {
   let server: http.Server;
+  let baseUrl: string;
   let ChromedriverStorageClient: typeof StorageClient;
   /** Response bodies by URL path. A missing one makes the server respond with 503, a null one makes it hang */
-  let responses: Record<string, string | null>;
+  let responses: Record<string, string | Buffer | null>;
   let requestedNotes: string[];
 
   before(async function () {
@@ -46,7 +52,7 @@ describe('ChromedriverStorageClient mapping retrieval', function () {
       res.end(responses[url]);
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     // The storage URLs are read when the module is loaded
     process.env.npm_config_chromedriver_cdnurl = `${baseUrl}/legacy`;
     process.env.npm_config_chromelabs_url = baseUrl;
@@ -121,6 +127,80 @@ describe('ChromedriverStorageClient mapping retrieval', function () {
     assert.strictEqual(requestedNotes.length, 2);
     await client.syncDrivers({minBrowserVersion: 72, osInfo});
     assert.strictEqual(requestedNotes.length, 2);
+  });
+
+  describe('syncDrivers with legacy and Chrome for Testing downloads', function () {
+    const osInfo = {name: 'win', arch: '64', cpu: 'intel'};
+    const legacy = '114.0.5735.90';
+    const modern = '115.0.5790.102';
+    const legacyKey = `${legacy}/chromedriver_win32.zip`;
+    const modernKey = `${modern}/chromedriver-win64.zip`;
+    let archive: Buffer;
+
+    let cleanupStore: (() => Promise<void>) | undefined;
+
+    before(async function () {
+      const root = await tempDir.openDir();
+      try {
+        await fs.writeFile(path.join(root, 'chromedriver.exe'), 'test driver');
+        archive = await zip.toInMemoryZip(root);
+      } finally {
+        await fs.rimraf(root);
+      }
+      const {TRUST_STORE_SUFFIX_ENV, getTrustStoreDir} = await import('../../lib/checksums.js');
+      const previous = process.env[TRUST_STORE_SUFFIX_ENV];
+      process.env[TRUST_STORE_SUFFIX_ENV] = `sync-test-${path.basename(root)}`;
+      const store = getTrustStoreDir();
+      cleanupStore = async () => {
+        if (previous === undefined) {
+          delete process.env[TRUST_STORE_SUFFIX_ENV];
+        } else {
+          process.env[TRUST_STORE_SUFFIX_ENV] = previous;
+        }
+        await fs.rimraf(store);
+      };
+    });
+
+    after(async () => await cleanupStore?.());
+
+    beforeEach(function () {
+      const etag = createHash('md5').update(archive).digest('hex');
+      responses['/legacy'] = toLegacyIndex([...LEGACY_KEYS, legacyKey], etag);
+      for (const version of [...LEGACY_VERSIONS, legacy]) {
+        responses[`/legacy/${version}/chromedriver_win32.zip`] = archive;
+      }
+      const versions = [modern, '116.0.5791.0'].map((version) => {
+        const chromedriver = ['win32', 'win64'].map((platform) => {
+          const url = `/${version}/${platform}/chromedriver-${platform}.zip`;
+          responses[url] = archive;
+          return {platform, url: baseUrl + url};
+        });
+        return {version, downloads: {chromedriver}};
+      });
+      responses['/chrome-for-testing/known-good-versions-with-downloads.json'] = JSON.stringify({versions});
+    });
+
+    const cases: [string, SyncOptions, string[]][] = [
+      ['legacy versions', {versions: ['2.46', legacy]}, ['2.46/chromedriver_win32.zip', legacyKey]],
+      ['modern versions', {versions: [modern, '116.0.5791.0']}, [modernKey, '116.0.5791.0/chromedriver-win64.zip']],
+      ['a mix of win32-only and native versions', {versions: [legacy, modern]}, [legacyKey, modernKey]],
+      ['an exact browser match', {minBrowserVersion: 114}, [legacyKey]],
+      ['the closest older browser match', {minBrowserVersion: 72}, ['2.46/chromedriver_win32.zip']],
+    ];
+    for (const [description, options, expected] of cases) {
+      it(`should install the expected archives for ${description}`, async function (t) {
+        const chromedriverDir = await tempDir.openDir();
+        t.after(() => fs.rimraf(chromedriverDir));
+        const client = new ChromedriverStorageClient({chromedriverDir});
+        const keys = await client.syncDrivers({...options, osInfo});
+        assert.deepStrictEqual(keys.sort(), [...expected].sort());
+        const files = expected.map((key) => {
+          const [version, file] = key.split('/');
+          return `${path.parse(file).name}_v${version}${system.isWindows() ? '.exe' : ''}`;
+        });
+        assert.deepStrictEqual((await fs.readdir(chromedriverDir)).sort(), files.sort());
+      });
+    }
   });
 
   it('should use Chrome for Testing if the legacy index cannot be parsed', async function () {
