@@ -80,6 +80,9 @@ public class ActionsExecutorTests {
     private boolean closeOnKey;
     private long nowNs;
     private long injectionDelayNs;
+    private long liftDelayNs;
+    private final List<Long> injectionStarts = new ArrayList<>();
+    private Runnable onWait;
 
     @Before
     public void setUp() {
@@ -87,6 +90,10 @@ public class ActionsExecutorTests {
         when(device.getDisplaySize(anyInt())).thenReturn(new Point(1080, 2400));
         Answer<Boolean> inject = call -> {
             MotionEvent event = call.getArgument(0);
+            injectionStarts.add(nowNs);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                nowNs += liftDelayNs;
+            }
             if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
                 nowNs += injectionDelayNs;
             }
@@ -284,14 +291,71 @@ public class ActionsExecutorTests {
     public void aStallKeepsTheGapBeforeTheNextTap() {
         injectionDelayNs = 100_000_000L;
         assertTrue(performWithClock(taps("a", 10, 2, 55), taps("b", 20, 2, 55)));
-        // Each 100 ms injection exceeds its 70 ms hold, but the 55 ms gap survives.
-        assertEquals(255_000_000L, nowNs);
+        // Each 100 ms press still gets 20 ms of overlap and a full 55 ms gap.
+        assertEquals(295_000_000L, nowNs);
+    }
+
+    @Test
+    public void slowPressStillLeavesTimeWithAllFingersDown() {
+        // Two secondary fingers cost 42 ms each, 14 ms beyond the requested hold.
+        injectionDelayNs = 42_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 55), taps("b", 20, 2, 55), taps("c", 30, 2, 55)));
+        assertEquals(104_000_000L, injectionStarts.get(3).longValue());
+    }
+
+    @Test
+    public void minimumGapStartsAfterTheLastLiftReturns() {
+        liftDelayNs = 1_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 40), taps("b", 20, 2, 40)));
+        assertEquals(111_000_000L, injectionStarts.get(4).longValue());
+    }
+
+    @Test
+    public void closingWhileWaitingCancelsThePress() {
+        onWait = touches::close;
+        assertFalse(performWithClock(taps("a", 10, 2, 55)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void interruptionWhileWaitingCancelsWithoutSwallowingTheInterrupt() {
+        onWait = Thread.currentThread()::interrupt;
+        try {
+            assertFalse(performWithClock(taps("a", 10, 2, 55)));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void aHeldPointerRequiresOrdinaryDispatch() {
+        assertTrue(perform(finger("held", move(20), DOWN)));
+        assertFalse(plan(taps("a", 10, 2, 55)).usesExactOffsets());
+        assertTrue(perform(finger("held", UP)));
+    }
+
+    @Test
+    public void exactOffsetsRequireOnlyPrimaryViewportTouchTaps() {
+        String series = taps("a", 10, 2, 55);
+        assertFalse(plan(series.replace("touch", "mouse")).usesExactOffsets());
+        assertFalse(plan(series.replace("touch", "pen")).usesExactOffsets());
+        assertFalse(plan(series.replace("\"button\":0", "\"button\":1")).usesExactOffsets());
+        assertFalse(plan(series.replace("\"duration\":0,", "")).usesExactOffsets());
+        assertFalse(plan(series, "{\"type\":\"key\",\"id\":\"k\",\"actions\":[" + PAUSE + "]}").usesExactOffsets());
+        assertFalse(plan(series, "{\"type\":\"wheel\",\"id\":\"w\",\"actions\":[" + PAUSE + "]}").usesExactOffsets());
+        String element = series.replace("\"x\":10", "\"origin\":{\"element-6066-11e4-a52e-4f735466cecf\":\"e\"},\"x\":10");
+        // Check eligibility before tokenization needs a live element.
+        assertFalse(RepeatedTaps.matches(parseSources(element), touches));
     }
 
     @Test
     public void repeatedTapsKeepExactDeadlinesAcrossAllSources() {
         ActionTokens tokens = plan(taps("a", 10, 101, 55), taps("b", 20, 101, 55), taps("c", 30, 101, 55));
-        assertTrue(tokens.hasTimedTaps());
+        assertTrue(tokens.usesExactOffsets());
         assertEquals(202, tokens.size());
         for (int i = 0; i < tokens.size(); i++) {
             assertEquals(i / 2 * 125L + i % 2 * 70L, tokens.timeDeltaAt(i));
@@ -301,14 +365,14 @@ public class ActionsExecutorTests {
 
     @Test
     public void unrelatedTicksKeepTheNormalDispatcher() {
-        assertFalse(plan(taps("a", 10, 1, 55)).hasTimedTaps());
-        assertFalse(plan(taps("a", 10, 2, 55), taps("b", 20, 2, 60)).hasTimedTaps());
-        assertFalse(plan(taps("a", 10, 2, 0)).hasTimedTaps());
-        assertFalse(plan(taps("a", 10, 2, 39)).hasTimedTaps());
-        assertTrue(plan(taps("a", 10, 2, 40)).hasTimedTaps());
-        assertTrue(plan(taps("a", 10, 2, 250)).hasTimedTaps());
-        assertFalse(plan(taps("a", 10, 2, 251)).hasTimedTaps());
-        assertFalse(plan(taps("a", 10, 2, 55).replace(move(10), move(10, 20))).hasTimedTaps());
+        assertFalse(plan(taps("a", 10, 1, 55)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 55), taps("b", 20, 2, 60)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 0)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 39)).usesExactOffsets());
+        assertTrue(plan(taps("a", 10, 2, 40)).usesExactOffsets());
+        assertTrue(plan(taps("a", 10, 2, 250)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 251)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 55).replace(move(10), move(10, 20))).usesExactOffsets());
     }
 
     @Test
@@ -640,6 +704,9 @@ public class ActionsExecutorTests {
             @Override
             void sleepTillNextEvent(long deadlineNs) {
                 nowNs = Math.max(nowNs, deadlineNs);
+                if (onWait != null) {
+                    onWait.run();
+                }
             }
         }.execute();
     }

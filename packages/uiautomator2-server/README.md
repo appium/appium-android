@@ -14,11 +14,13 @@ viewport move, primary button down, pause and up, with one pause between
 taps. Holds and gaps must match across sources and last 40–250 ms. The
 command must start without a held pointer and end on the last lift.
 
-These sequences use millisecond deadlines instead of rounding each pause to
-the motion sampling interval. Synchronous injection takes part of each hold
-or gap. Android can deliver the fingers at different times. After a stall of
-more than 20 ms past a deadline, the server shifts the remaining deadlines
-to avoid a burst of overdue events.
+The server keeps the requested millisecond offsets and resolves the next
+target window during the gap. After synchronous injection of the last
+finger returns, it waits at least 20 ms before lifting and at least 40 ms
+after the last lift before pressing again. If a tick starts more than 20 ms
+late, later deadlines shift by that delay. On a slow device these safeguards
+can extend the sequence. Android may deliver individual fingers and app
+callbacks at different times.
 
 ## building project
 

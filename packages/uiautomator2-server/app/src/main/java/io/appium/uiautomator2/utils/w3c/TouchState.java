@@ -262,12 +262,8 @@ public class TouchState {
         return dispatch(events, sources, metaState, false);
     }
 
-    boolean dispatchPreparedTap(List<MotionInputEventParams> events, List<String> sources) {
-        return dispatch(events, sources, 0, true);
-    }
-
-    private boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState,
-                             boolean windowPrepared) {
+    boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState,
+                     boolean windowPrepared) {
         // Flush pending moves before changing the set of contacts.
         List<Finger> moved = null;
         for (MotionInputEventParams event : events) {

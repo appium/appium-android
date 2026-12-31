@@ -561,7 +561,13 @@ public class ActionsExecutor {
         }
         boolean success = false;
         try {
-            success = actionTokens.hasTimedTaps() ? dispatchTimedTaps() : dispatch();
+            if (actionTokens.usesExactOffsets()) {
+                dispatchedPointer = true;
+                success = new RepeatedTaps(touches, this::nanoTime, this::sleepTillNextEvent)
+                        .dispatch(actionTokens);
+            } else {
+                success = dispatch();
+            }
             // A dialog can hide the original window while it still owns the gesture.
             // Only treat a missing window as a completed release after injection fails.
             if (!success && actionTokens.endsPreviousGesture() && touches.windowDisappeared()) {
@@ -582,52 +588,6 @@ public class ActionsExecutor {
                 clearButton();
             }
         }
-    }
-
-    private boolean waitForTap(long deadline) {
-        while (!touches.isClosed() && !Thread.currentThread().isInterrupted()) {
-            if (deadline - nanoTime() <= 0) {
-                return true;
-            }
-            sleepTillNextEvent(deadline);
-        }
-        return false;
-    }
-
-    private boolean dispatchTimedTaps() {
-        final long sampleNs = EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
-        long epoch = 0;
-        // Each token holds one complete down or up tick for all sources.
-        for (int i = 0; i < actionTokens.size(); i++) {
-            List<MotionInputEventParams> events = new ArrayList<>();
-            for (InputEventParams event : actionTokens.eventsAtIndex(i)) {
-                events.add((MotionInputEventParams) event);
-            }
-            long offset = actionTokens.timeDeltaAt(i) * NANOSECONDS_IN_MILLISECOND;
-            if (events.get(0).actionCode == MotionEvent.ACTION_DOWN) {
-                // Spend the end of the gap resolving the next target window.
-                if (i > 0 && !waitForTap(epoch + offset - sampleNs)) {
-                    return false;
-                }
-                dispatchedPointer = true;
-                touches.beginGestureIfIdle(events.get(0).coordinates);
-                if (i == 0) {
-                    epoch = nanoTime();
-                }
-            }
-            if (!waitForTap(epoch + offset)) {
-                return false;
-            }
-            // Rebase after a stall instead of injecting a burst of overdue taps.
-            long late = nanoTime() - (epoch + offset);
-            if (late > sampleNs) {
-                epoch += late;
-            }
-            if (!touches.dispatchPreparedTap(events, actionTokens.getPointerSources())) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private boolean dispatch() {
