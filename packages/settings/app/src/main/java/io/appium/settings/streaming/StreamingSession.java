@@ -51,8 +51,9 @@ public abstract class StreamingSession implements Runnable {
     protected volatile boolean stopped = false;
     protected volatile boolean hasAsyncError = false;
 
-    private LocalServerSocket serverSocket;
-    private LocalSocket clientSocket;
+    private final PendingAccept pendingAccept = new PendingAccept();
+    private volatile LocalServerSocket serverSocket;
+    private volatile LocalSocket clientSocket;
     private Thread writerThread;
     private volatile Listener listener;
     private volatile boolean controlEnabled = false;
@@ -196,25 +197,21 @@ public abstract class StreamingSession implements Runnable {
 
     public void stopSession() {
         stopped = true;
-        unblockAccept();
+        // Wake accept before closing the server: the socket name must still be bound.
+        pendingAccept.cancel(this::unblockAccept);
+        closeQuietly(serverSocket);
         shutdownQuietly(clientSocket);
         closeQuietly(clientSocket);
     }
 
-    // LocalServerSocket#close() does not reliably interrupt a thread already parked in
-    // accept() on Android (unlike java.net.ServerSocket). Connect a throwaway client first
-    // so a pending accept() completes and returns - run() discards it once it observes
-    // `stopped`. Only then close the server socket; must be this order, since closing it
-    // first unbinds the socket name and the connect() below would just fail instead.
+    // Closing a LocalServerSocket alone does not reliably interrupt accept() on Android.
+    // Connect a throwaway client so accept() returns and run() can discard it.
     private void unblockAccept() {
-        try {
-            LocalSocket unblocker = new LocalSocket();
+        try (LocalSocket unblocker = new LocalSocket()) {
             unblocker.connect(new LocalSocketAddress(socketName));
-            closeQuietly(unblocker);
         } catch (IOException ignored) {
             shutdownListener(serverSocket);
         }
-        closeQuietly(serverSocket);
     }
 
     // If the wake-up connection fails, interrupt accept on the listener itself before
@@ -285,25 +282,15 @@ public abstract class StreamingSession implements Runnable {
         try {
             serverSocket = new LocalServerSocket(socketName);
 
-            Thread watchdog = new Thread(() -> {
-                try {
-                    Thread.sleep(StreamingConstant.ACCEPT_TIMEOUT_MS);
-                } catch (InterruptedException e) {
-                    return;
-                }
-                if (clientSocket == null) {
-                    Log.w(TAG, "No client connected within timeout, closing streaming session");
-                    stopSession();
-                }
-            }, "streaming-accept-watchdog");
-            watchdog.start();
+            clientSocket = pendingAccept.await(serverSocket::accept, StreamingConstant.ACCEPT_TIMEOUT_MS, () -> {
+                Log.w(TAG, "No client connected within timeout, closing streaming session");
+                stopped = true;
+                unblockAccept();
+                closeQuietly(serverSocket);
+            });
 
-            clientSocket = serverSocket.accept();
-            watchdog.interrupt();
-
-            if (stopped) {
-                // stopSession() (explicitly, or via the watchdog above) had to connect a
-                // throwaway client to unblock accept() - there is no real client to serve.
+            if (stopped || clientSocket == null) {
+                // Stopped before accept, or woken by a throwaway client.
                 closeQuietly(clientSocket);
                 return;
             }
