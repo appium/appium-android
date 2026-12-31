@@ -255,9 +255,14 @@ public class TouchState {
     }
 
     @Nullable
+    MotionEvent.PointerCoords lastMove(String source) {
+        return positions.get(source);
+    }
+
+    @Nullable
     MotionEvent.PointerCoords coordinates(String source) {
         int index = indexOf(source);
-        return index < 0 ? positions.get(source) : pressed.get(index).coords;
+        return index < 0 ? lastMove(source) : pressed.get(index).coords;
     }
 
     boolean isPressed(String source) {

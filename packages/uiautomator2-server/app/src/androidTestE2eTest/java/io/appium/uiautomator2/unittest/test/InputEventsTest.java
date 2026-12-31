@@ -336,6 +336,29 @@ public class InputEventsTest extends BaseTest {
     }
 
     @Test
+    public void secondPenStrokeUsesLastMovePressureAcrossRequests() {
+        String position = move("input_pad").replace("}", ",\"pressure\":0.25}");
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
+        send(pointerSource("pen", "pen", position, down));
+        send(pointerSource("pen", "pen", UP, DOWN, UP));
+
+        JsonObject report = read();
+        JsonArray events = report.getAsJsonArray("events");
+        assertEquals(report.toString(), 4, events.size());
+        assertEquals(0, report.get("activePointers").getAsInt());
+        assertEquals(event(events, 0).get("downTime"), event(events, 1).get("downTime"));
+        assertEquals(event(events, 2).get("downTime"), event(events, 3).get("downTime"));
+        for (int i = 0; i < 4; i++) {
+            JsonObject e = event(events, i);
+            assertEquals(i % 2 == 0 ? "ACTION_DOWN" : "ACTION_UP", e.get("action").getAsString());
+            assertEquals(InputDevice.SOURCE_STYLUS, e.get("source").getAsInt());
+            assertEquals(0, e.get("buttonState").getAsInt());
+            assertEquals(MotionEvent.TOOL_TYPE_STYLUS, pointer(events, i, 0).get("toolType").getAsInt());
+            assertEquals(i < 2 ? 0.5 : 0.25, pointer(events, i, 0).get("pressure").getAsDouble(), 0.001);
+        }
+    }
+
+    @Test
     public void omittedDurationsAndSplitDragPreservePressureAndCoordinates() {
         send(finger("a", move("input_pad"), DOWN, "{\"type\":\"pause\"}"));
         send(finger("a", "{\"type\":\"pointerMove\",\"origin\":\"pointer\","

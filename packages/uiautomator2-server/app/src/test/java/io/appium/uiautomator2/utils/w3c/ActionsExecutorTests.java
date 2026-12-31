@@ -263,6 +263,19 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void downPressureDoesNotCarryOverToTheNextStrokeWithoutAMove() {
+        String position = move(10).replace("}", ",\"pressure\":0.25}");
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
+        assertTrue(perform(pen(position, down, UP, DOWN, UP)));
+        assertTrue(perform(mouse(position, down)));
+        assertTrue(perform(mouse(UP, DOWN, UP)));
+        assertTrue(perform(finger("a", position, down, UP, DOWN, UP)));
+        assertEquals(Arrays.asList(0.5f, 0.5f, 0.25f, 0.25f,
+                0.5f, 0.5f, 0.25f, 0.25f,
+                0.5f, 0.5f, 0.25f, 0.25f), pressures);
+    }
+
+    @Test
     public void explicitPressureOverridesTheMoveForEachButtonAction() {
         String position = "{\"type\":\"pointerMove\",\"duration\":0,\"x\":10,\"y\":20,\"pressure\":0.25}";
         String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";

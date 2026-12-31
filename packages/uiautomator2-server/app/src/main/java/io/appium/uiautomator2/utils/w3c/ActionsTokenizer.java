@@ -552,6 +552,7 @@ public class ActionsTokenizer {
         private boolean isPointerDown;
         private boolean isHovering;
         private int recentButton;
+        private MotionEvent.PointerCoords lastMove;
         private MotionEvent.PointerCoords position;
         private PointerPreparation deferredMove;
 
@@ -571,6 +572,7 @@ public class ActionsTokenizer {
             recentDownDelta = -1;
             isPointerDown = held != null;
             recentButton = held == null ? 0 : held.button;
+            lastMove = touches.lastMove(actionId);
             position = held == null ? touches.coordinates(actionId) : held.coordinates;
         }
 
@@ -639,7 +641,8 @@ public class ActionsTokenizer {
 
             chainEntryPointDelta = timeDelta;
             recentButton = button;
-            position = buttonCoordinates(gesture);
+            // A new stroke inherits the last move's pressure, not the previous press's override.
+            position = buttonCoordinates(gesture, lastMove);
             recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_DOWN,
                     position, recentButton, props, tick));
             recentUpDelta = -1;
@@ -654,7 +657,7 @@ public class ActionsTokenizer {
                 return;
             }
             recordEventParams(timeDelta, new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_UP,
-                    buttonCoordinates(gesture), button, props, tick));
+                    buttonCoordinates(gesture, position), button, props, tick));
             isPointerDown = false;
             recentButton = 0;
             chainEntryPointDelta = timeDelta;
@@ -662,8 +665,9 @@ public class ActionsTokenizer {
             recentDownDelta = -1;
         }
 
-        private MotionEvent.PointerCoords buttonCoordinates(W3CGestureModel gesture) {
-            MotionEvent.PointerCoords current = requirePosition(actionId, position);
+        private MotionEvent.PointerCoords buttonCoordinates(W3CGestureModel gesture,
+                                                            @Nullable MotionEvent.PointerCoords base) {
+            MotionEvent.PointerCoords current = requirePosition(actionId, base);
             if (gesture.pressure == null) {
                 return current;
             }
@@ -700,6 +704,7 @@ public class ActionsTokenizer {
                 deferredMove = preparation;
                 recordEventParams(timeDelta, preparation);
             }
+            lastMove = endCoordinates;
             position = endCoordinates;
             // Only publish targets once resolved, even if another source owns the stream.
             preparation.add(() -> tokenizedActions.setPosition(actionId, endCoordinates));
