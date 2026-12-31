@@ -41,6 +41,9 @@ jobs:
         uses: ./.github/actions/setup-build
         with:
           node-version: lts/*
+      - name: JVM unit tests
+        working-directory: packages/settings
+        run: ./gradlew testDebugUnitTest
       - name: Android lint
         run: npm run lint:android --workspace io.appium.settings
       - name: Build APK

@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.0.27](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.26...appium-android-driver@17.0.27) (2026-12-31)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [17.0.26](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.25...appium-android-driver@17.0.26) (2026-12-31)
+
+### Bug Fixes
+
+* **driver-lib:** do not run dumpsys activity cao while listing web views ([#310](https://github.com/appium/appium-android/issues/310)) ([6d171fd](https://github.com/appium/appium-android/commit/6d171fd291f244d646fec8574da0b195a8a29f71))
+
+
+## [17.0.25](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.24...appium-android-driver@17.0.25) (2026-12-31)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
 ## [17.0.24](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.23...appium-android-driver@17.0.24) (2026-12-30)
 
 **Note:** Version bump only for package appium-android-driver

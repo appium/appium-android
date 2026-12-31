@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.11](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.10...appium-uiautomator2-server@11.10.11) (2026-12-31)
+
+### Bug Fixes
+
+* **uiautomator2-server:** cancel remaining fingers after a rejected pointer up ([#321](https://github.com/appium/appium-android/issues/321)) ([1a91be2](https://github.com/appium/appium-android/commit/1a91be230e99ca4c228ac1d348a3101eaece1632))
+
+
 ## [11.10.10](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.9...appium-uiautomator2-server@11.10.10) (2026-12-30)
 
 ### Bug Fixes
