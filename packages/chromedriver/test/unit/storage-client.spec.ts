@@ -188,7 +188,9 @@ describe('ChromedriverStorageClient', function () {
         [`${version}/chromedriver_mac64.zip`]: macDriver('intel'),
         [`${version}/chromedriver_mac64_m1.zip`]: macDriver('arm'),
       });
-      const selected = selectDrivers(client, {name: 'mac', arch: '64', cpu: 'arm'});
+      const mac = {name: 'mac', arch: '64', cpu: 'arm'};
+      assert.deepStrictEqual(selectDrivers(client, mac), [`${version}/chromedriver_mac64_m1.zip`]);
+      const selected = selectDrivers(client, mac, {versions: ['76.0.3809.12', version]});
       assert.deepStrictEqual(selected, ['76.0.3809.12/chromedriver_mac64.zip', `${version}/chromedriver_mac64_m1.zip`]);
     });
 

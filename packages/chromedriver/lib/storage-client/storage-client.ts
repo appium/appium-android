@@ -239,10 +239,14 @@ export class ChromedriverStorageClient {
 
     if (!util.isEmpty(osInfo)) {
       // Filter out drivers for unsupported system architectures
-      driversToSync = this.selectPlatformDrivers(driversToSync, osInfo);
+      driversToSync = this.selectPlatformDrivers(driversToSync, osInfo, versions.length > 0);
       log.debug(`Got ${util.pluralize('item', driversToSync.length, true)}`);
     }
 
+    return this.excludeOlderPatches(driversToSync);
+  }
+
+  private excludeOlderPatches(driversToSync: string[]): string[] {
     if (!util.isEmpty(driversToSync)) {
       log.debug('Excluding older patches if present');
       const patchesMap: {[key: string]: string[]} = {};
@@ -284,7 +288,7 @@ export class ChromedriverStorageClient {
   }
 
   /** A native build of one release must not suppress another release's fallback. */
-  private selectPlatformDrivers(keys: string[], osInfo: OSInfo): string[] {
+  private selectPlatformDrivers(keys: string[], osInfo: OSInfo, explicitVersions: boolean): string[] {
     const {name, arch, cpu = getCpuType()} = osInfo;
     log.debug(`Selecting chromedrivers whose platform matches to ${name}:${cpu}${arch}`);
     let fallback: OSInfo | undefined;
@@ -296,7 +300,8 @@ export class ChromedriverStorageClient {
     }
 
     const native = keys.filter((key) => this.doesMatchForOsInfo(key, osInfo));
-    if (!fallback || native.length === keys.length) {
+    // Only explicit version requests need per-release fallback. Keep bulk syncs native when possible.
+    if (!fallback || native.length === keys.length || (!explicitVersions && native.length > 0)) {
       return native;
     }
     const nativeVersions = new Set(native.map((key) => this.mapping[key].version));
