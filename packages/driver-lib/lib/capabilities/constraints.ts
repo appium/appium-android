@@ -195,7 +195,7 @@ export const ANDROID_DRIVER_CONSTRAINTS = {
     isString: true,
     inclusionCaseInsensitive: ['locksettings', 'uiautomator'],
   },
-  // Both are a string or an array of strings. Constraints cannot express that, see `validateAppLists`.
+  // Both are a string or an array of strings. Constraints cannot express that, see `validateSessionCapabilities`.
   otherApps: {},
   uninstallOtherPackages: {},
   allowTestPackages: {

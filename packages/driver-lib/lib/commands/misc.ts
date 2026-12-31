@@ -1,7 +1,7 @@
 import type {Size, Rect, StringRecord} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {SmsListResult, ListSmsOpts} from './types.js';
 

@@ -2,7 +2,7 @@ import {util} from '@appium/support';
 import type {UninstallOptions, InstallOptions, StartAppOptions, ListInstalledPackagesOptions} from 'appium-adb';
 import {waitForCondition, longSleep} from 'asyncbox';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {AppInfoMap, AppState, IsAppInstalledOptions, TerminateAppOpts} from './types.js';
 

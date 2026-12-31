@@ -5,8 +5,8 @@ import {ADB} from 'appium-adb';
 import {BaseDriver, errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
+import {ANDROID_DRIVER_CONSTRAINTS} from '../../lib/capabilities/constraints.js';
 import {MediaStream} from '../../lib/commands/media-stream/stream.js';
-import {ANDROID_DRIVER_CONSTRAINTS} from '../../lib/constraints.js';
 import {
   AndroidDriver,
   type AndroidDriverCaps,

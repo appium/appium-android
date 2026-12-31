@@ -16,7 +16,9 @@ import {SettingsApp} from 'io.appium.settings';
 import {LRUCache} from 'lru-cache';
 
 import {bidiEventMap} from './bidi-event-map.js';
-import {validateAppLists} from './capability-validators.js';
+import {ANDROID_DRIVER_CONSTRAINTS} from './capabilities/constraints.js';
+import type {AndroidDriverConstraints} from './capabilities/constraints.js';
+import {validateSessionCapabilities} from './capabilities/session.js';
 // oxlint-disable import/no-duplicates -- see the bare imports below
 import {
   getThirdPartyPackages,
@@ -197,8 +199,6 @@ import {mobileStartScreenStreaming, mobileStopScreenStreaming} from './commands/
 import {getSystemBars, mobilePerformStatusBarCommand} from './commands/system-bars.js';
 import {getDeviceTime, mobileGetDeviceTime} from './commands/time.js';
 import type {ScreenRecordingProperties, ScreenStreamingProps} from './commands/types.js';
-import {ANDROID_DRIVER_CONSTRAINTS} from './constraints.js';
-import type {AndroidDriverConstraints} from './constraints.js';
 import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
 import {runCleanup} from './utils.js';
@@ -362,22 +362,11 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
       return false;
     }
 
-    const androidCaps = caps as AndroidDriverCaps;
-    validateAppLists(androidCaps, this.log, this.shouldValidateCaps ? this.originalCaps?.firstMatch : undefined);
-
-    if (androidCaps.remoteAdbHost) {
-      this.log.warn("The 'remoteAdbHost' capability is deprecated. Use 'adbHost' instead.");
-    }
-
-    if (androidCaps.browserName) {
-      if (androidCaps.app) {
-        // warn if the capabilities have both `app` and `browser, although this is common with selenium grid
-        this.log.warn(`The desired capabilities should generally not include both an 'app' and a 'browserName'`);
-      }
-      if (androidCaps.appPackage) {
-        throw this.log.errorWithException(`The desired should not include both of an 'appPackage' and a 'browserName'`);
-      }
-    }
+    validateSessionCapabilities(
+      caps as AndroidDriverCaps,
+      this.log,
+      this.shouldValidateCaps ? this.originalCaps?.firstMatch : undefined,
+    );
 
     return true;
   }
