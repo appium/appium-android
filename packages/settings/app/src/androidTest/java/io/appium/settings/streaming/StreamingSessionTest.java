@@ -22,11 +22,10 @@ import android.net.LocalSocket;
 import org.junit.Test;
 
 import java.io.IOException;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.fail;
 
 public class StreamingSessionTest {
@@ -34,9 +33,7 @@ public class StreamingSessionTest {
     public void shutdownUnblocksAcceptWithoutAClient() throws Exception {
         String name = "appium-test-" + System.nanoTime();
         try (LocalServerSocket server = new LocalServerSocket(name)) {
-            CountDownLatch started = new CountDownLatch(1);
             FutureTask<Void> accept = new FutureTask<>(() -> {
-                started.countDown();
                 try (LocalSocket ignored = server.accept()) {
                     fail("No client should have connected");
                 } catch (IOException expected) {
@@ -47,10 +44,26 @@ public class StreamingSessionTest {
             Thread worker = new Thread(accept);
             worker.setDaemon(true);
             worker.start();
-            assertTrue(started.await(5, TimeUnit.SECONDS));
+            // A latch before accept() would also pass if shutdown ran before the call.
+            waitForAccept(worker);
+            assertFalse(accept.isDone());
             StreamingSession.shutdownListener(server);
             // The fallback must work before close(), without a wake-up connection.
             accept.get(5, TimeUnit.SECONDS);
         }
+    }
+
+    private static void waitForAccept(Thread worker) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (worker.isAlive() && System.nanoTime() < deadline) {
+            for (StackTraceElement frame : worker.getStackTrace()) {
+                if (LocalServerSocket.class.getName().equals(frame.getClassName())
+                        && "accept".equals(frame.getMethodName())) {
+                    return;
+                }
+            }
+            Thread.sleep(10);
+        }
+        fail("Worker did not block in LocalServerSocket.accept()");
     }
 }

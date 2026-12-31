@@ -344,7 +344,9 @@ public abstract class StreamingSession implements Runnable {
 
             configureAndCapture();
         } catch (Exception e) {
-            Log.e(TAG, "Streaming session terminated", e);
+            if (!stopped) {
+                Log.e(TAG, "Streaming session terminated", e);
+            }
         } finally {
             stopped = true;
             releaseCaptureResources();
