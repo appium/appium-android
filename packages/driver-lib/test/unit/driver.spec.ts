@@ -6,13 +6,9 @@ import {BaseDriver, errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
 import {ANDROID_DRIVER_CONSTRAINTS} from '../../lib/capabilities/constraints.js';
+import type {AndroidDriverCaps, AndroidDriverOpts, W3CAndroidDriverCaps} from '../../lib/capabilities/types.js';
 import {MediaStream} from '../../lib/commands/media-stream/stream.js';
-import {
-  AndroidDriver,
-  type AndroidDriverCaps,
-  type AndroidDriverOpts,
-  type W3CAndroidDriverCaps,
-} from '../../lib/driver.js';
+import {AndroidDriver} from '../../lib/driver.js';
 
 describe('ADB server host capabilities', function () {
   class DirectBaseDriver extends AndroidDriver {

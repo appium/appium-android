@@ -12,7 +12,8 @@ import {errors} from 'appium/driver.js';
 import {ConditionUnmetError, sleep, waitForCondition} from 'asyncbox';
 import axios from 'axios';
 
-import type {AndroidDriver, AndroidDriverOpts} from '../../driver.js';
+import type {AndroidDriverOpts} from '../../capabilities/types.js';
+import type {AndroidDriver} from '../../driver.js';
 import type {
   GetWebviewsOpts,
   WebviewsMapping,

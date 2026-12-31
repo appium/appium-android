@@ -2,6 +2,7 @@ import {errors} from 'appium/driver.js';
 import {sleep} from 'asyncbox';
 
 import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
+import type {AndroidDriverCaps} from '../../capabilities/types.js';
 import {
   validateUnlockCapabilities,
   FINGERPRINT_UNLOCK,
@@ -10,7 +11,7 @@ import {
   PASSWORD_UNLOCK,
   PATTERN_UNLOCK,
 } from '../../capabilities/unlock.js';
-import type {AndroidDriver, AndroidDriverCaps} from '../../driver.js';
+import type {AndroidDriver} from '../../driver.js';
 import type {UnlockType} from '../types.js';
 import {
   fastUnlock,

@@ -4,8 +4,9 @@ import type {ADB} from 'appium-adb';
 import {sleep, waitForCondition} from 'asyncbox';
 
 import {ANDROID_DRIVER_CONSTRAINTS} from '../../capabilities/constraints.js';
+import type {AndroidDriverCaps} from '../../capabilities/types.js';
 import {PASSWORD_UNLOCK, PATTERN_UNLOCK, PIN_UNLOCK, PIN_UNLOCK_KEY_EVENT} from '../../capabilities/unlock.js';
-import type {AndroidDriver, AndroidDriverCaps} from '../../driver.js';
+import type {AndroidDriver} from '../../driver.js';
 import type {UnlockType, FastUnlockOptions} from '../types.js';
 
 export const LOCKSETTINGS_STRATEGY = 'locksettings';

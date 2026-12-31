@@ -6,6 +6,7 @@ import {ADB} from 'appium-adb';
 import * as asyncbox from 'asyncbox';
 import sinon from 'sinon';
 
+import type {AndroidDriverCaps} from '../../../lib/capabilities/types.js';
 import {unlockWithOptions} from '../../../lib/commands/lock/exports.js';
 import {
   encodePassword,
@@ -18,7 +19,6 @@ import {
 import * as lockHelpers from '../../../lib/commands/lock/helpers.js';
 import type {UnlockType} from '../../../lib/commands/types.js';
 import {AndroidDriver} from '../../../lib/driver.js';
-import type {AndroidDriverCaps} from '../../../lib/driver.js';
 
 const HELPERS_PATH = '../../../lib/commands/lock/helpers.js';
 const EXPORTS_PATH = '../../../lib/commands/lock/exports.js';

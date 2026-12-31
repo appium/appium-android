@@ -232,8 +232,6 @@ import './commands/system-bars.js';
 import './commands/time.js';
 // oxlint-enable import/no-duplicates
 
-export type {AndroidDriverCaps, AndroidDriverOpts, W3CAndroidDriverCaps} from './capabilities/types.js';
-
 const EMULATOR_PATTERN = /\bemulator\b/i;
 
 /**
