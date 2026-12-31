@@ -23,11 +23,15 @@ import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
 import android.os.Build;
 import android.os.Handler;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
 
 import java.io.Closeable;
+import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -208,9 +212,23 @@ public abstract class StreamingSession implements Runnable {
             unblocker.connect(new LocalSocketAddress(socketName));
             closeQuietly(unblocker);
         } catch (IOException ignored) {
-            // Nothing was blocked in accept() (already accepted, or never bound).
+            shutdownListener(serverSocket);
         }
         closeQuietly(serverSocket);
+    }
+
+    // If the wake-up connection fails, interrupt accept on the listener itself before
+    // close releases the descriptor. This needs no extra socket or name lookup.
+    static void shutdownListener(LocalServerSocket server) {
+        FileDescriptor fd = server == null ? null : server.getFileDescriptor();
+        if (fd == null || !fd.valid()) {
+            return;
+        }
+        try {
+            Os.shutdown(fd, OsConstants.SHUT_RDWR);
+        } catch (ErrnoException e) {
+            Log.w(TAG, "Could not shut down streaming listener", e);
+        }
     }
 
     public boolean isSessionRunning() {
