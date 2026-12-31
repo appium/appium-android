@@ -152,6 +152,11 @@ public abstract class BaseElement implements AndroidElement {
     }
 
     @Override
+    public boolean isShowingHintText() {
+        return toAxNodeInfo(getUiObject()).isShowingHintText();
+    }
+
+    @Override
     public boolean setText(String text) {
         return ElementHelpers.setText(getUiObject(), text);
     }

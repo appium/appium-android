@@ -38,6 +38,8 @@ public interface AndroidElement {
 
     String getText();
 
+    boolean isShowingHintText();
+
     String getName() throws UiObjectNotFoundException;
 
     String getAttribute(String attr) throws UiObjectNotFoundException;

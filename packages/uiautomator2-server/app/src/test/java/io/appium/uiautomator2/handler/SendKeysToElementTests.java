@@ -86,24 +86,44 @@ public class SendKeysToElementTests {
 
     @Test
     public void shouldStripTrailingEscapedNewlineWhenAppendingWithReplaceFalse() throws UiObjectNotFoundException {
-        when(element.getText()).thenReturn("existing_", "");
+        when(element.getText()).thenReturn("existing_");
 
         SendKeysToElement.setText(element, createModel("aa\\n", false));
 
-        verify(element).clear();
         verify(element).setText("existing_aa");
         verify(uiDevice).pressEnter();
     }
 
     @Test
     public void shouldStripTrailingEscapedNewlineWhenAppendingWithReplaceOmitted() throws UiObjectNotFoundException {
-        when(element.getText()).thenReturn("existing_", "");
+        when(element.getText()).thenReturn("existing_");
 
         SendKeysToElement.setText(element, createModel("aa\\n", null));
 
-        verify(element).clear();
         verify(element).setText("existing_aa");
         verify(uiDevice).pressEnter();
+    }
+
+    @Test
+    public void shouldNotPrependHintTextWhenAppending() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("hint text");
+        when(element.isShowingHintText()).thenReturn(true);
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element, never()).clear();
+        verify(element).setText("def");
+    }
+
+    @Test
+    public void shouldAppendToRealTextRatherThanClearing() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("abc");
+        when(element.isShowingHintText()).thenReturn(false);
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element, never()).clear();
+        verify(element).setText("abcdef");
     }
 
     @Test
@@ -184,7 +204,7 @@ public class SendKeysToElementTests {
     @Test
     public void shouldNotCheckPasswordOfTextWithVisibleCharacterInTheMiddle()
             throws UiObjectNotFoundException {
-        when(element.getText()).thenReturn("\u2022a\u2022", "");
+        when(element.getText()).thenReturn("\u2022a\u2022");
 
         SendKeysToElement.setText(element, createModel("d", false));
 
@@ -205,7 +225,7 @@ public class SendKeysToElementTests {
 
     @Test
     public void shouldPrependDotsOfNonPasswordField() throws UiObjectNotFoundException {
-        when(element.getText()).thenReturn("\u2022\u2022", "");
+        when(element.getText()).thenReturn("\u2022\u2022");
         when(element.getAttribute("password")).thenReturn("false");
 
         SendKeysToElement.setText(element, createModel("a", false));

@@ -96,14 +96,9 @@ public class SendKeysToElement extends SafeRequestHandler {
                 Logger.warn("The text of the password field is masked, so it cannot be " +
                         "appended to. The new text replaces the old one.");
                 keepMaskedText = text.isEmpty();
-            } else if (!isEmpty(currentText)) {
-                element.clear();
-                if (!isEmpty(element.getText())) {
-                    // clear could have failed, or we could have a hint in the field
-                    // we'll assume it is the latter
-                    Logger.debug("Could not clear the text. Assuming the remainder is a hint text.");
-                    currentText = "";
-                }
+            } else if (!isEmpty(currentText) && !element.isShowingHintText()) {
+                // currentText is real content rather than the field's hint, so append to it.
+                // setText replaces the whole field, so no explicit clear is needed.
                 text = currentText + text;
             }
         }
