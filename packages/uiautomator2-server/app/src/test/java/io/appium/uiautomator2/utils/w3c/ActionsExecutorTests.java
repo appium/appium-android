@@ -81,6 +81,8 @@ public class ActionsExecutorTests {
     private int rejectedAction = -1;
     private boolean rejectKeys;
     private boolean closeOnKey;
+    private long nowNs;
+    private long injectionDelayNs;
 
     @Before
     public void setUp() {
@@ -88,6 +90,9 @@ public class ActionsExecutorTests {
         when(device.getDisplaySize(anyInt())).thenReturn(new Point(1080, 2400));
         Answer<Boolean> inject = call -> {
             MotionEvent event = call.getArgument(0);
+            if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+                nowNs += injectionDelayNs;
+            }
             StringBuilder description = new StringBuilder(MotionEvent.actionToString(event.getAction()));
             for (int i = 0; i < event.getPointerCount(); i++) {
                 description.append(" ").append(event.getPointerId(i)).append("@").append((int) event.getX(i));
@@ -103,6 +108,9 @@ public class ActionsExecutorTests {
         when(device.injectInputEventAsync(any(MotionEvent.class))).thenAnswer(inject);
         when(device.injectInputEvent(any(KeyEvent.class))).thenAnswer(call -> {
             KeyEvent key = call.getArgument(0);
+            if (key.getAction() == KeyEvent.ACTION_DOWN) {
+                nowNs += injectionDelayNs;
+            }
             events.add(key.getAction() == KeyEvent.ACTION_DOWN ? "keyDown" : "keyUp");
             if (closeOnKey) {
                 touches.close();
@@ -136,10 +144,13 @@ public class ActionsExecutorTests {
                 + "\"actions\":[" + String.join(",", actions) + "]}";
     }
 
-    private boolean perform(String... fingers) {
+    private static List<W3CItemModel> parseSources(String... fingers) {
         String json = "[" + String.join(",", fingers) + "]";
-        List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
-        return new SessionActions(touches).perform(models);
+        return new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
+    }
+
+    private boolean perform(String... fingers) {
+        return new SessionActions(touches).perform(parseSources(fingers));
     }
 
     @Test
@@ -241,12 +252,14 @@ public class ActionsExecutorTests {
     }
 
     @Test
-    public void stationaryTimedMoveComparesPressureWithTheActualPress() {
+    public void stationaryTimedMovesKeepSamplingAfterAnExplicitDownPressure() {
         String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
         String samePressure = move(10, 100).replace("}", ",\"pressure\":0.5}");
-        assertTrue(perform(finger("a", move(10), down, samePressure, move(10, 100), UP)));
-        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@10", "ACTION_UP 0@10"), events);
-        assertEquals(Arrays.asList(0.5f, 1f, 1f), pressures);
+        assertTrue(performWithClock(finger("a", move(10), down, samePressure, move(10, 100), UP)));
+        assertEquals(12, pressures.size());
+        for (int i = 0; i < pressures.size(); i++) {
+            assertEquals(i < 6 ? 0.5f : 1f, pressures.get(i), 0f);
+        }
     }
 
     @Test
@@ -292,6 +305,19 @@ public class ActionsExecutorTests {
         assertTrue(touches.release());
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
         assertEquals(Arrays.asList(MotionEvent.BUTTON_STYLUS_PRIMARY, 0), buttonStates);
+    }
+
+    @Test
+    public void rejectedPointerUpUsesExplicitPressureButCancelsOnlyTheRemainingFinger() {
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.25}";
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), down)));
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        events.clear();
+        pressures.clear();
+        assertFalse(perform(finger("a", "{\"type\":\"pointerUp\",\"button\":0,\"pressure\":0}")));
+        assertEquals(Arrays.asList("ACTION_POINTER_UP(0) 0@10 1@20", "ACTION_CANCEL 1@20"), events);
+        assertEquals(Arrays.asList(0f, 0.25f), pressures);
+        assertFalse(touches.hasPressedPointers());
     }
 
     @Test
@@ -519,6 +545,45 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void releaseAfterWindowLossCancelsOnlyTheRemainingFinger() {
+        removeWindowAfter(finger("a", move(10), DOWN), finger("b", move(20), DOWN));
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        events.clear();
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_POINTER_UP(1) 0@10 1@20", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void rejectedPointerUpPreservesOtherIdsAndStillFailsInALiveWindow() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN),
+                finger("c", move(30), DOWN)));
+        events.clear();
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        assertFalse(perform(finger("b", UP)));
+        assertEquals(Arrays.asList("ACTION_POINTER_UP(1) 0@10 1@20 2@30", "ACTION_CANCEL 0@10 2@30"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void rejectedCancelFallsBackToTheOriginalFingers() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN)));
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        List<Integer> cancelled = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            MotionEvent event = call.getArgument(0);
+            assertEquals(MotionEvent.ACTION_CANCEL, event.getActionMasked());
+            cancelled.add(event.getPointerCount());
+            return event.getPointerCount() == 2;
+        }).when(device).injectInputEventAsync(any(MotionEvent.class));
+        assertFalse(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList(1, 2), cancelled);
+    }
+
+    @Test
     public void rejectedSecondFingerCancelsTheFirst() {
         rejectedAction = MotionEvent.ACTION_POINTER_DOWN;
         assertFalse(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN)));
@@ -625,24 +690,67 @@ public class ActionsExecutorTests {
     }
 
     @Test
-    public void holdingTheSamePositionDoesNotSendRepeatedMoves() {
+    public void aHoldKeepsSamplingTheSamePositionUntilTheEnd() {
         MotionEvent.PointerCoords point = new MotionEvent.PointerCoords();
         MotionInputEventParams target = new MotionInputEventParams(0, MotionEvent.ACTION_MOVE,
                 point, 0, new MotionEvent.PointerProperties(), 1);
         TimedTouchMove move = new TimedTouchMove(0, 300, point, target);
-        assertNull(move.sample(140, 158));
-        assertNull(move.sample(300, 305));
+        assertNull(move.sample(0, 0));
+        assertEquals(0f, move.sample(20, 20).coordinates.x, 0f);
+        assertEquals(0f, move.sample(140, 158).coordinates.x, 0f);
+        assertNull(move.sample(160, 158));
+        assertEquals(target, move.sample(300, 305));
+        assertNull(move.sample(320, 325));
+    }
+
+    private boolean performWithClock(String... sources) {
+        List<W3CItemModel> items = new ActionsPreprocessor().preprocess(parseSources(sources));
+        ActionTokens tokens = new ActionsTokenizer().tokenize(items);
+        return new ActionsExecutor(tokens, touches) {
+            @Override
+            long nanoTime() {
+                return nowNs;
+            }
+
+            @Override
+            void sleepTillNextEvent(long deadlineNs) {
+                nowNs = Math.max(nowNs, deadlineNs);
+            }
+        }.execute();
     }
 
     @Test
-    public void stationaryTimedMovesSendOnlyChangesInContactProperties() {
+    public void slowKeyDownInTheSameTickDoesNotConsumeTheMove() {
+        injectionDelayNs = 150_000_000L;
+        String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":[" + PAUSE + "," + PAUSE
+                + ",{\"type\":\"keyDown\",\"value\":\"\\uE007\"},{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}";
+        assertTrue(performWithClock(finger("a", move(10), DOWN, move(110, 100), UP), keys));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "keyDown", "ACTION_MOVE 0@30", "ACTION_MOVE 0@50",
+                "ACTION_MOVE 0@70", "ACTION_MOVE 0@90", "ACTION_MOVE 0@110", "keyUp", "ACTION_UP 0@110"), events);
+    }
+
+    @Test
+    public void slowSecondFingerDownDoesNotSkipTheFirstFingersPath() {
+        injectionDelayNs = 150_000_000L;
+        assertTrue(performWithClock(finger("a", move(10), DOWN, move(110, 100), UP),
+                finger("b", move(200), PAUSE, DOWN, UP)));
+        assertEquals("ACTION_MOVE 0@30 1@200", events.get(2));
+        assertEquals("ACTION_MOVE 0@110 1@200", events.get(6));
+    }
+
+    @Test
+    public void stationaryTimedMovesKeepSamplingWithTheRequestedPressureAndSize() {
         String pressure = move(10, 100).replace("}", ",\"pressure\":0.5}");
         String size = pressure.replace("}", ",\"size\":0.25}");
-        assertTrue(perform(finger("a", move(10), DOWN, pressure, size, size, UP)));
-        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@10",
-                "ACTION_MOVE 0@10", "ACTION_UP 0@10"), events);
-        assertEquals(Arrays.asList(1f, 0.5f, 0.5f, 0.5f), pressures);
-        assertEquals(Arrays.asList(1f, 1f, 0.25f, 0.25f), sizes);
+        assertTrue(performWithClock(finger("a", move(10), DOWN, pressure, size, size, UP)));
+        assertEquals(17, events.size());
+        assertEquals("ACTION_DOWN 0@10", events.get(0));
+        assertEquals("ACTION_UP 0@10", events.get(16));
+        for (int i = 1; i <= 15; i++) {
+            assertEquals("ACTION_MOVE 0@10", events.get(i));
+            assertEquals(0.5f, pressures.get(i), 0f);
+            assertEquals(i <= 5 ? 1f : 0.25f, sizes.get(i), 0f);
+        }
     }
 
     @Test
@@ -710,12 +818,16 @@ public class ActionsExecutorTests {
     }
 
     private void removeWindowWithHeldFinger() {
+        removeWindowAfter(finger("a", move(10), DOWN));
+    }
+
+    private void removeWindowAfter(String... sources) {
         AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
         when(window.isActive()).thenReturn(true);
         when(window.getId()).thenReturn(7);
         staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
                 .thenReturn(Arrays.asList(window));
-        assertTrue(perform(finger("a", move(10), DOWN)));
+        assertTrue(perform(sources));
         when(window.getId()).thenReturn(8);
     }
 

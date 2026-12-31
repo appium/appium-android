@@ -235,17 +235,21 @@ public class TouchState {
         }
     }
 
-    void cancelGesture() {
-        gesture = null;
+    private boolean tryCancel(List<Finger> fingers) {
         try {
-            if (!pressed.isEmpty() && !inject(MotionEvent.ACTION_CANCEL, pressed, 0, false)) {
-                Logger.warn("Could not cancel W3C touches");
-            }
+            return inject(MotionEvent.ACTION_CANCEL, fingers, 0, false);
         } catch (RuntimeException e) {
             Logger.warn("Could not cancel W3C touches: " + e.getMessage());
-        } finally {
-            pressed.clear();
+            return false;
         }
+    }
+
+    void cancelGesture() {
+        gesture = null;
+        if (!pressed.isEmpty() && !tryCancel(pressed)) {
+            Logger.warn("Could not cancel W3C touches");
+        }
+        pressed.clear();
         mouse.cancel();
         pen.cancel();
     }
@@ -372,6 +376,16 @@ public class TouchState {
         int action = pressed.size() == 1 ? MotionEvent.ACTION_UP
                 : MotionEvent.ACTION_POINTER_UP | (index << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
         if (!inject(action, fingers, metaState)) {
+            // Android can remove the lifted ID before delivery to a lost window fails.
+            // CANCEL must match the IDs still down. If rejected, leave the original
+            // set for cancelGesture() in case the lift never reached the verifier.
+            if (pressed.size() > 1) {
+                List<Finger> remaining = new ArrayList<>(pressed);
+                remaining.remove(index);
+                if (tryCancel(remaining)) {
+                    pressed.clear();
+                }
+            }
             return false;
         }
         pressed.remove(index);

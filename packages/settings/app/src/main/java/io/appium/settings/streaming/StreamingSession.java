@@ -23,11 +23,15 @@ import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
 import android.os.Build;
 import android.os.Handler;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
 
 import java.io.Closeable;
+import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -47,8 +51,9 @@ public abstract class StreamingSession implements Runnable {
     protected volatile boolean stopped = false;
     protected volatile boolean hasAsyncError = false;
 
-    private LocalServerSocket serverSocket;
-    private LocalSocket clientSocket;
+    private final PendingAccept pendingAccept = new PendingAccept();
+    private volatile LocalServerSocket serverSocket;
+    private volatile LocalSocket clientSocket;
     private Thread writerThread;
     private volatile Listener listener;
     private volatile boolean controlEnabled = false;
@@ -192,25 +197,35 @@ public abstract class StreamingSession implements Runnable {
 
     public void stopSession() {
         stopped = true;
-        unblockAccept();
+        // Wake accept before closing the server: the socket name must still be bound.
+        pendingAccept.cancel(this::unblockAccept);
+        closeQuietly(serverSocket);
         shutdownQuietly(clientSocket);
         closeQuietly(clientSocket);
     }
 
-    // LocalServerSocket#close() does not reliably interrupt a thread already parked in
-    // accept() on Android (unlike java.net.ServerSocket). Connect a throwaway client first
-    // so a pending accept() completes and returns - run() discards it once it observes
-    // `stopped`. Only then close the server socket; must be this order, since closing it
-    // first unbinds the socket name and the connect() below would just fail instead.
+    // Closing a LocalServerSocket alone does not reliably interrupt accept() on Android.
+    // Connect a throwaway client so accept() returns and run() can discard it.
     private void unblockAccept() {
-        try {
-            LocalSocket unblocker = new LocalSocket();
+        try (LocalSocket unblocker = new LocalSocket()) {
             unblocker.connect(new LocalSocketAddress(socketName));
-            closeQuietly(unblocker);
         } catch (IOException ignored) {
-            // Nothing was blocked in accept() (already accepted, or never bound).
+            shutdownListener(serverSocket);
         }
-        closeQuietly(serverSocket);
+    }
+
+    // If the wake-up connection fails, interrupt accept on the listener itself before
+    // close releases the descriptor. This needs no extra socket or name lookup.
+    static void shutdownListener(LocalServerSocket server) {
+        FileDescriptor fd = server == null ? null : server.getFileDescriptor();
+        if (fd == null || !fd.valid()) {
+            return;
+        }
+        try {
+            Os.shutdown(fd, OsConstants.SHUT_RDWR);
+        } catch (ErrnoException e) {
+            Log.w(TAG, "Could not shut down streaming listener", e);
+        }
     }
 
     public boolean isSessionRunning() {
@@ -267,25 +282,15 @@ public abstract class StreamingSession implements Runnable {
         try {
             serverSocket = new LocalServerSocket(socketName);
 
-            Thread watchdog = new Thread(() -> {
-                try {
-                    Thread.sleep(StreamingConstant.ACCEPT_TIMEOUT_MS);
-                } catch (InterruptedException e) {
-                    return;
-                }
-                if (clientSocket == null) {
-                    Log.w(TAG, "No client connected within timeout, closing streaming session");
-                    stopSession();
-                }
-            }, "streaming-accept-watchdog");
-            watchdog.start();
+            clientSocket = pendingAccept.await(serverSocket::accept, StreamingConstant.ACCEPT_TIMEOUT_MS, () -> {
+                Log.w(TAG, "No client connected within timeout, closing streaming session");
+                stopped = true;
+                unblockAccept();
+                closeQuietly(serverSocket);
+            });
 
-            clientSocket = serverSocket.accept();
-            watchdog.interrupt();
-
-            if (stopped) {
-                // stopSession() (explicitly, or via the watchdog above) had to connect a
-                // throwaway client to unblock accept() - there is no real client to serve.
+            if (stopped || clientSocket == null) {
+                // Stopped before accept, or woken by a throwaway client.
                 closeQuietly(clientSocket);
                 return;
             }
@@ -339,7 +344,9 @@ public abstract class StreamingSession implements Runnable {
 
             configureAndCapture();
         } catch (Exception e) {
-            Log.e(TAG, "Streaming session terminated", e);
+            if (!stopped) {
+                Log.e(TAG, "Streaming session terminated", e);
+            }
         } finally {
             stopped = true;
             releaseCaptureResources();
