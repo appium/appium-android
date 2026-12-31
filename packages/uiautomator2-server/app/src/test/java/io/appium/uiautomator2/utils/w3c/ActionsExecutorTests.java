@@ -394,6 +394,45 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void releaseAfterWindowLossCancelsOnlyTheRemainingFinger() {
+        removeWindowAfter(finger("a", move(10), DOWN), finger("b", move(20), DOWN));
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        events.clear();
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_POINTER_UP(1) 0@10 1@20", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void rejectedPointerUpPreservesOtherIdsAndStillFailsInALiveWindow() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN),
+                finger("c", move(30), DOWN)));
+        events.clear();
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        assertFalse(perform(finger("b", UP)));
+        assertEquals(Arrays.asList("ACTION_POINTER_UP(1) 0@10 1@20 2@30", "ACTION_CANCEL 0@10 2@30"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void rejectedCancelFallsBackToTheOriginalFingers() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN)));
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        List<Integer> cancelled = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            MotionEvent event = call.getArgument(0);
+            assertEquals(MotionEvent.ACTION_CANCEL, event.getActionMasked());
+            cancelled.add(event.getPointerCount());
+            return event.getPointerCount() == 2;
+        }).when(device).injectInputEventAsync(any(MotionEvent.class));
+        assertFalse(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList(1, 2), cancelled);
+    }
+
+    @Test
     public void rejectedSecondFingerCancelsTheFirst() {
         rejectedAction = MotionEvent.ACTION_POINTER_DOWN;
         assertFalse(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN)));
@@ -498,12 +537,16 @@ public class ActionsExecutorTests {
     }
 
     private void removeWindowWithHeldFinger() {
+        removeWindowAfter(finger("a", move(10), DOWN));
+    }
+
+    private void removeWindowAfter(String... sources) {
         AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
         when(window.isActive()).thenReturn(true);
         when(window.getId()).thenReturn(7);
         staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
                 .thenReturn(Arrays.asList(window));
-        assertTrue(perform(finger("a", move(10), DOWN)));
+        assertTrue(perform(sources));
         when(window.getId()).thenReturn(8);
     }
 

@@ -206,6 +206,14 @@ public class InputEventsTest extends BaseTest {
     }
 
     @Test
+    public void liftingTheFirstLostFingerLeavesTheNewWindowReadyForInput() {
+        send(finger("a", move("input_check"), DOWN), finger("b", move("input_pad"), DOWN));
+        restartRecorder();
+        send(finger("a", UP), finger("b", UP));
+        assertEmptyThenTap("touch");
+    }
+
+    @Test
     public void moveAndUpAfterWindowLossDoNotClickTheNewWindow() {
         String position = move("input_check");
         send(finger("a", position, DOWN));
