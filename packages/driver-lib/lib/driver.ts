@@ -1,14 +1,4 @@
-import type {
-  CapsToNSCaps,
-  DriverCaps,
-  DriverOpts,
-  ExternalDriver,
-  InitialOpts,
-  NSDriverCaps,
-  RouteMatcher,
-  StringRecord,
-  W3CDriverCaps,
-} from '@appium/types';
+import type {DriverCaps, DriverOpts, ExternalDriver, InitialOpts, RouteMatcher, StringRecord} from '@appium/types';
 import type {ADB, LogcatListener} from 'appium-adb';
 import type {Chromedriver as AppiumChromedriver} from 'appium-chromedriver';
 import {BaseDriver} from 'appium/driver.js';
@@ -19,6 +9,7 @@ import {bidiEventMap} from './bidi-event-map.js';
 import {ANDROID_DRIVER_CONSTRAINTS} from './capabilities/constraints.js';
 import type {AndroidDriverConstraints} from './capabilities/constraints.js';
 import {validateSessionCapabilities} from './capabilities/session.js';
+import type {AndroidDriverCaps, AndroidDriverOpts} from './capabilities/types.js';
 // oxlint-disable import/no-duplicates -- see the bare imports below
 import {
   getThirdPartyPackages,
@@ -241,27 +232,7 @@ import './commands/system-bars.js';
 import './commands/time.js';
 // oxlint-enable import/no-duplicates
 
-/** The capabilities that {@linkcode AndroidDriverConstraints} can only type as `unknown` */
-type AppListCaps = {
-  otherApps?: string | string[];
-  uninstallOtherPackages?: string | string[];
-};
-type NSAndroidDriverCaps = NSDriverCaps<AndroidDriverConstraints> & CapsToNSCaps<AppListCaps>;
-/** Session capabilities without vendor prefixes */
-export type AndroidDriverCaps = DriverCaps<AndroidDriverConstraints> & AppListCaps;
-/**
- * Capabilities of a W3C session request. `firstMatch` is redeclared with a single item type, because
- * callbacks over an intersection of arrays only see the item type of the first array.
- */
-export type W3CAndroidDriverCaps = Omit<W3CDriverCaps<AndroidDriverConstraints>, 'alwaysMatch' | 'firstMatch'> & {
-  alwaysMatch?: NSAndroidDriverCaps;
-  firstMatch?: NSAndroidDriverCaps[];
-};
-/**
- * Driver options. {@linkcode AndroidDriver.opts} has the type derived from the constraints of the driver,
- * so cast it to this type to read `otherApps` or `uninstallOtherPackages`.
- */
-export type AndroidDriverOpts = DriverOpts<AndroidDriverConstraints> & AppListCaps;
+export type {AndroidDriverCaps, AndroidDriverOpts, W3CAndroidDriverCaps} from './capabilities/types.js';
 
 const EMULATOR_PATTERN = /\bemulator\b/i;
 

@@ -4,7 +4,7 @@ import {describe, it} from 'node:test';
 import sinon from 'sinon';
 
 import {validateSessionCapabilities} from '../../../lib/capabilities/session.js';
-import type {AndroidDriverCaps} from '../../../lib/driver.js';
+import type {AndroidDriverCaps} from '../../../lib/capabilities/types.js';
 
 describe('validateSessionCapabilities', function () {
   function toLog() {

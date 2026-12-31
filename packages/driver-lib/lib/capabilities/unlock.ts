@@ -1,6 +1,4 @@
-import type {DriverCaps} from '@appium/types';
-
-import type {AndroidDriverConstraints} from './constraints.js';
+import type {AndroidDriverCaps} from './types.js';
 
 export const PIN_UNLOCK = 'pin';
 export const PIN_UNLOCK_KEY_EVENT = 'pinWithKeyEvent';
@@ -16,7 +14,7 @@ const UNLOCK_TYPES = [PIN_UNLOCK, PIN_UNLOCK_KEY_EVENT, PASSWORD_UNLOCK, PATTERN
  * @returns The validated capabilities
  * @throws {Error} If the capabilities are invalid
  */
-export function validateUnlockCapabilities<T extends DriverCaps<AndroidDriverConstraints>>(caps: T): T {
+export function validateUnlockCapabilities<T extends AndroidDriverCaps>(caps: T): T {
   const {unlockKey, unlockType} = caps ?? {};
   if (!isNonEmptyString(unlockType)) {
     throw new Error('A non-empty unlock key value must be provided');

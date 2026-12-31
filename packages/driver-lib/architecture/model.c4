@@ -15,7 +15,7 @@ model {
       metadata { paths 'lib/bidi-event-map.ts' }
     }
     capabilities = component 'capabilities' {
-      description 'Capability constraints, the types derived from them, and the session and unlock capability checks. Knows nothing about the driver class or its commands.'
+      description 'Capability constraints and types, and the session and unlock capability checks. Knows nothing about the driver class or its commands.'
       metadata { paths 'lib/capabilities/**' }
     }
     method-map = component 'method-map.ts' {
