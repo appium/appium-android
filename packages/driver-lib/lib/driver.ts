@@ -147,6 +147,7 @@ import {
   assignBiDiLogListener,
 } from './commands/log.js';
 import {
+  discardMediaProjectionRecording,
   mobileIsMediaProjectionRecordingRunning,
   mobileStartMediaProjectionRecording,
   mobileStopMediaProjectionRecording,
@@ -403,6 +404,9 @@ class AndroidDriver<C extends AndroidDriverConstraints = AndroidDriverConstraint
       // The recording has not been delivered, and there is no way to request it after the session ends.
       // No new one can be started from now on, because that requires the same session
       await runCleanup(this.log, 'discard the screen recording', () => discardScreenRecording.call(this));
+      await runCleanup(this.log, 'discard the media projection recording', () =>
+        discardMediaProjectionRecording.call(this),
+      );
     }
   }
 }
