@@ -4,20 +4,23 @@ The server uses a shared clock for at least two synchronized taps in one
 Actions command. Other sequences use the regular dispatcher. Start with
 no pointers down and use only touch sources with the same number of ticks.
 
-Each tap consists of a zero-duration viewport move, primary button down,
-a hold pause and up. Holds, gaps and the optional lead-in must last
-40–250 ms and match across tapping fingers at each tick. An empty pause
-has duration zero or omits the duration.
+Each tap consists of a viewport move with explicit `duration: 0`, primary
+button down, a hold pause and up. Omitting the move duration selects the
+regular dispatcher. Holds, gaps and the lead-in must last 40–250 ms and
+match across tapping fingers at each tick. The lead-in is required only
+when some fingers stay down. An empty pause has duration zero or omits
+the duration.
 
 ## When all fingers tap
 
-Separate taps with a gap pause and end on the last up.
+Start with the move, without a lead-in. Separate taps with a gap pause
+and end on the last up.
 
 ## When some fingers stay down
 
 | Stage | Stationary fingers | Tapping fingers |
 | --- | --- | --- |
-| Setup | Zero-duration viewport move, then down | Two empty pauses |
+| Setup | Viewport move with explicit `duration: 0`, then down | Two empty pauses |
 | Lead-in | Empty pause or matching pause | Lead-in pause |
 | Each cycle | One pause per tick | Move, down, hold, up, gap |
 | End | Up | Empty pause |
