@@ -103,10 +103,6 @@ public class ActionTokens {
         }
     }
 
-    public void putEventsAt(long timeDelta, List<InputEventParams> events) {
-        tokenizedActions.put(timeDelta, events);
-    }
-
     public int size() {
         return tokenizedActions.size();
     }

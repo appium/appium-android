@@ -36,7 +36,7 @@ import static org.junit.Assert.assertEquals;
 
 public class W3CActionsTokenizationTests {
     private static final ActionsPreprocessor actionsPreprocessor = new ActionsPreprocessor();
-    private static final ActionsTokenizer actionsTokenizer = new ActionsTokenizer();
+    private static final ActionsTokenizer actionsTokenizer = new ActionsTokenizer(new TouchState());
 
     private static List<W3CItemModel> toActionItems(String json) {
         //noinspection unchecked
