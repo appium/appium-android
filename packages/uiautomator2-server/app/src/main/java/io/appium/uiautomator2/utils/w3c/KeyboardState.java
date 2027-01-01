@@ -68,6 +68,13 @@ final class KeyboardState {
                     action == KeyEvent.ACTION_DOWN ? successfulDowns : 0, metaState,
                     KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags);
         }
+
+        boolean release(int metaState, boolean cancel) {
+            KeyEvent up = event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), metaState,
+                    cancel ? KeyEvent.FLAG_CANCELED : 0);
+            CustomUiDevice device = CustomUiDevice.getInstance();
+            return cancel ? device.injectInputEventAsync(up) : device.injectInputEvent(up);
+        }
     }
 
     private final List<HeldKey> held = new ArrayList<>();
@@ -159,13 +166,7 @@ final class KeyboardState {
 
     private boolean release(HeldKey key, boolean cancel) {
         forget(held.indexOf(key));
-        if (key.isSystemMeta()) {
-            return true;
-        }
-        KeyEvent up = key.event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), metaStateFor(key.source),
-                cancel ? KeyEvent.FLAG_CANCELED : 0);
-        CustomUiDevice device = CustomUiDevice.getInstance();
-        return cancel ? device.injectInputEventAsync(up) : device.injectInputEvent(up);
+        return key.isSystemMeta() || key.release(metaStateFor(key.source), cancel);
     }
 
     void cancelAll() {
