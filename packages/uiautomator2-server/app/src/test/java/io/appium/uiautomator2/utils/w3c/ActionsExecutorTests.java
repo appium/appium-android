@@ -263,6 +263,21 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void releaseBetweenTwoModifiersUsesOnlyTheOneStillHeld() {
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        assertTrue(perform(finger("p", move(10), DOWN)));
+        assertTrue(perform(keySource("k", RIGHT_SHIFT_DOWN)));
+        events.clear();
+
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("keyUp", "ACTION_UP 0@10", "keyUp"), events);
+        assertEquals(Arrays.asList(LEFT_SHIFT, LEFT_SHIFT), motionModifiers);
+        assertEquals(LEFT_SHIFT, keyEvents.get(2).getMetaState());
+        assertEquals(0, keyEvents.get(3).getMetaState());
+    }
+
+    @Test
     public void sameTickUsesSourceOrderForPressAndRelease() {
         assertTrue(perform(finger("p", move(10))));
         assertTrue(perform(finger("p", DOWN), keySource("k", SHIFT_DOWN)));
@@ -391,19 +406,20 @@ public class ActionsExecutorTests {
     @Test
     public void failedReleaseStillAttemptsEveryKeyInReverseOrderOnlyOnce() {
         List<KeyEvent> keys = captureKeys();
-        String a = "{\"type\":\"keyDown\",\"value\":\"a\"}";
         String b = "{\"type\":\"keyDown\",\"value\":\"b\"}";
-        assertTrue(perform(keySource("k", a, b, a)));
+        assertTrue(perform(keySource("k", A_DOWN, b, A_DOWN)));
 
         rejectKeys = true;
         assertFalse(touches.release());
         assertTrue(touches.release());
+        // The last DOWN was a repeat of A, so release A before B using its original downTime.
         assertEquals(5, keys.size());
         assertEquals(KeyEvent.ACTION_UP, keys.get(3).getAction());
-        assertEquals(KeyEvent.KEYCODE_B, keys.get(3).getKeyCode());
+        assertEquals(KeyEvent.KEYCODE_A, keys.get(3).getKeyCode());
+        assertEquals(keys.get(0).getDownTime(), keys.get(3).getDownTime());
         assertEquals(KeyEvent.ACTION_UP, keys.get(4).getAction());
-        assertEquals(KeyEvent.KEYCODE_A, keys.get(4).getKeyCode());
-        assertEquals(keys.get(0).getDownTime(), keys.get(4).getDownTime());
+        assertEquals(KeyEvent.KEYCODE_B, keys.get(4).getKeyCode());
+        assertEquals(keys.get(1).getDownTime(), keys.get(4).getDownTime());
     }
 
     @Test

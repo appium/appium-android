@@ -242,10 +242,7 @@ public class TouchState {
             return true;
         }
         try {
-            if (lift(index, keyboard.metaState())) {
-                return true;
-            }
-            return windowDisappeared();
+            return lift(index, keyboard.metaState()) || windowDisappeared();
         } finally {
             // Never send another UP on a stream after a rejected lift.
             if (isPressed(source)) {

@@ -338,8 +338,7 @@ public class ActionsExecutor {
         }
         final int keyAction = eventParam.keyAction;
 
-        final W3CKeyCode w3CKeyCode = W3CKeyCode.fromCodePoint(keyCode);
-        if (w3CKeyCode == null) {
+        if (eventParam.specialKey == null) {
             if (!Character.isValidCodePoint(keyCode)) {
                 throw new InvalidArgumentException(String.format("'%s' is not a valid code point", keyCode));
             }
@@ -359,10 +358,13 @@ public class ActionsExecutor {
             return result;
         }
 
-        return sendKey(eventParam, w3CKeyCode.getAndroidCodePoint(), 0);
+        return sendKey(eventParam, eventParam.specialKey.getAndroidCodePoint(), 0);
     }
 
     private boolean executeMotionEvents(List<MotionInputEventParams> events) {
+        if (events.isEmpty()) {
+            return true;
+        }
         int metaState = touches.keyboard.metaState();
         if (events.get(0).properties.toolType == MotionEvent.TOOL_TYPE_FINGER) {
             dispatchedPointer = true;
@@ -621,12 +623,10 @@ public class ActionsExecutor {
                 motionEvents.add((MotionInputEventParams) eventParam);
             } else {
                 // Flush adjacent pointer moves before a key can change their modifiers.
-                if (!motionEvents.isEmpty()) {
-                    if (!executeMotionEvents(motionEvents)) {
-                        return false;
-                    }
-                    motionEvents.clear();
+                if (!executeMotionEvents(motionEvents)) {
+                    return false;
                 }
+                motionEvents.clear();
                 if (eventParam instanceof KeyInputEventParams
                         && !injectKeyEvent((KeyInputEventParams) eventParam)) {
                     return false;
@@ -637,6 +637,6 @@ public class ActionsExecutor {
                 }
             }
         }
-        return motionEvents.isEmpty() || executeMotionEvents(motionEvents);
+        return executeMotionEvents(motionEvents);
     }
 }

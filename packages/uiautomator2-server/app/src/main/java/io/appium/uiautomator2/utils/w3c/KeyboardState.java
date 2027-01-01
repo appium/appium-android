@@ -45,8 +45,7 @@ final class KeyboardState {
             this.code = code;
             this.downTime = downTime;
             // A Shift synthesized by KeyCharacterMap for "A" is not an explicit modifier.
-            W3CKeyCode key = W3CKeyCode.fromCodePoint(value);
-            modifier = key == null ? 0 : key.modifierMask();
+            modifier = input.specialKey == null ? 0 : input.specialKey.modifierMask();
         }
 
         boolean isSystemMeta() {

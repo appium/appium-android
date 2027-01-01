@@ -16,8 +16,11 @@
 
 package io.appium.uiautomator2.utils.w3c;
 
+import androidx.annotation.Nullable;
+
 public class KeyInputEventParams extends InputEventParams {
     final String sourceId;
+    @Nullable final W3CKeyCode specialKey;
     public final int keyAction;
     public final int keyCode;
 
@@ -27,6 +30,7 @@ public class KeyInputEventParams extends InputEventParams {
         this.startDelta = startDelta;
         this.keyAction = keyAction;
         this.keyCode = keyCode;
+        this.specialKey = W3CKeyCode.fromCodePoint(keyCode);
     }
 
     @Override
