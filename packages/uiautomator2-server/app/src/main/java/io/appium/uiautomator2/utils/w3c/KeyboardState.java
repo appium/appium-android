@@ -71,22 +71,6 @@ final class KeyboardState {
     // Keys held before this command must survive a failure in an unrelated input source.
     private int committedCount;
 
-    @Nullable
-    private HeldKey findOrPress(KeyInputEventParams input, int code, long now) {
-        for (HeldKey key : held) {
-            if (key.matches(input, code)) {
-                return key;
-            }
-        }
-        if (input.keyAction == KeyEvent.ACTION_UP) {
-            return null;
-        }
-        // Even a timed-out DOWN may reach Android. Track it for failure cleanup.
-        HeldKey key = new HeldKey(input, code, now);
-        held.add(key);
-        return key;
-    }
-
     boolean send(KeyInputEventParams input, int code, int metaState) {
         long now = SystemClock.uptimeMillis();
         HeldKey key = findOrPress(input, code, now);
@@ -110,13 +94,6 @@ final class KeyboardState {
         return true;
     }
 
-    private void forget(int index) {
-        held.remove(index);
-        if (index < committedCount) {
-            committedCount--;
-        }
-    }
-
     void commit() {
         committedCount = held.size();
     }
@@ -128,6 +105,29 @@ final class KeyboardState {
     boolean releaseAll(boolean cancel) {
         committedCount = 0;
         return releaseFrom(0, cancel);
+    }
+
+    @Nullable
+    private HeldKey findOrPress(KeyInputEventParams input, int code, long now) {
+        for (HeldKey key : held) {
+            if (key.matches(input, code)) {
+                return key;
+            }
+        }
+        if (input.keyAction == KeyEvent.ACTION_UP) {
+            return null;
+        }
+        // Even a timed-out DOWN may reach Android. Track it for failure cleanup.
+        HeldKey key = new HeldKey(input, code, now);
+        held.add(key);
+        return key;
+    }
+
+    private void forget(int index) {
+        held.remove(index);
+        if (index < committedCount) {
+            committedCount--;
+        }
     }
 
     private boolean releaseFrom(int start, boolean cancel) {
