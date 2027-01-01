@@ -31,15 +31,12 @@ public class ActionsConstants {
 
     public static final String ACTION_KEY_ID = "id";
 
-    public static final String ACTION_KEY_PARAMETERS = "parameters";
     public static final String PARAMETERS_KEY_POINTER_TYPE = "pointerType";
     public static final String POINTER_TYPE_MOUSE = "mouse";
     public static final String POINTER_TYPE_PEN = "pen";
     public static final String POINTER_TYPE_TOUCH = "touch";
     public static final List<String> POINTER_TYPES = Arrays.asList(POINTER_TYPE_MOUSE,
             POINTER_TYPE_PEN, POINTER_TYPE_TOUCH);
-
-    public static final String ACTION_KEY_ACTIONS = "actions";
 
     public static final String ACTION_ITEM_TYPE_KEY = "type";
     public static final String ACTION_ITEM_TYPE_POINTER_MOVE = "pointerMove";
@@ -61,21 +58,15 @@ public class ActionsConstants {
             Arrays.asList(ACTION_ITEM_TYPE_SCROLL, ACTION_ITEM_TYPE_PAUSE);
 
     public static final String ACTION_ITEM_VALUE_KEY = "value";
-    public static final String ACTION_ITEM_PRESSURE_KEY = "pressure";
-    public static final String ACTION_ITEM_SIZE_KEY = "size";
-    public static final String ACTION_ITEM_BUTTON_KEY = "button";
     public static final String ACTION_ITEM_DURATION_KEY = "duration";
 
     public static final int MOUSE_BUTTON_LEFT = 0;
     public static final int MOUSE_BUTTON_MIDDLE = 1;
     public static final int MOUSE_BUTTON_RIGHT = 2;
 
-    public static final String ACTION_ITEM_ORIGIN_KEY = "origin";
     public static final String ACTION_ITEM_ORIGIN_VIEWPORT = "viewport";
     public static final String ACTION_ITEM_ORIGIN_POINTER = "pointer";
 
-    public static final String ACTION_ITEM_X_KEY = "x";
-    public static final String ACTION_ITEM_Y_KEY = "y";
     public static final String ACTION_ITEM_DELTA_X_KEY = "deltaX";
     public static final String ACTION_ITEM_DELTA_Y_KEY = "deltaY";
 

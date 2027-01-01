@@ -76,10 +76,6 @@ public class ActionsExecutor {
     private MotionEvent heldButton;
     private boolean dispatchedPointer;
 
-    public ActionsExecutor(ActionTokens actionTokens) {
-        this(actionTokens, new TouchState());
-    }
-
     ActionsExecutor(ActionTokens actionTokens, TouchState touches) {
         this.touches = touches;
         this.actionTokens = actionTokens;
