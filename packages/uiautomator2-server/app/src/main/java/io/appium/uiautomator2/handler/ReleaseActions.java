@@ -23,7 +23,7 @@ import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 
 /**
- * Release held contacts in reverse order and reset pointer positions.
+ * Release held keys and contacts and reset pointer positions.
  * Repeating DELETE without new input succeeds without injecting another UP.
  */
 public class ReleaseActions extends SafeRequestHandler {
@@ -34,7 +34,7 @@ public class ReleaseActions extends SafeRequestHandler {
     @Override
     protected AppiumResponse safeHandle(IHttpRequest request) {
         if (!AppiumUIA2Driver.getInstance().getSessionOrThrow().getTouchState().release()) {
-            throw new InvalidElementStateException("Could not release W3C touches");
+            throw new InvalidElementStateException("Could not release W3C keys or pointers");
         }
         return new AppiumResponse(getSessionId(request));
     }

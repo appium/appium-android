@@ -32,7 +32,7 @@ import java.util.Map;
 import io.appium.uiautomator2.utils.AXWindowHelpers;
 import io.appium.uiautomator2.utils.Logger;
 
-/** Session pointer state shared across POST /actions calls. */
+/** Session input state shared across POST /actions calls. */
 public class TouchState {
     private static class Finger {
         final String source;
@@ -54,6 +54,7 @@ public class TouchState {
     }
 
     final MouseState mouse = new MouseState();
+    final KeyboardState keyboard = new KeyboardState();
     private List<Finger> pressed = new ArrayList<>();
     private long downTime;
     private long windowLookupTimeNs;
@@ -122,18 +123,19 @@ public class TouchState {
         cancelQuietly();
     }
 
-    /** Lift contacts in reverse order and clear positions even if Android rejects a release. */
+    /** Release held keys and contacts, even if one of the releases fails. */
     public synchronized boolean release() {
         try {
+            boolean keysReleased = keyboard.releaseAll(false);
             if (isInterrupted()) {
-                return true;
+                return keysReleased;
             }
             while (!pressed.isEmpty()) {
                 if (!lift(pressed.size() - 1, 0)) {
-                    return windowDisappeared();
+                    return windowDisappeared() && keysReleased;
                 }
             }
-            return mouse.release() || windowDisappeared();
+            return (mouse.release() || windowDisappeared()) && keysReleased;
         } finally {
             cancelQuietly();
         }
@@ -306,8 +308,9 @@ public class TouchState {
         return moved == null || move(moved, metaState);
     }
 
-    /** Cancel held pointers and forget their positions. Serialized with perform and release. */
+    /** Cancel remaining inputs and forget pointer positions. Serialized with perform and release. */
     private synchronized void cancelQuietly() {
+        keyboard.releaseAll(true);
         positions.clear();
         cancelGesture();
     }

@@ -74,7 +74,6 @@ public class ActionsExecutor {
     private final ActionTokens actionTokens;
 
     private final TouchState touches;
-    private final List<KeyEvent> heldKeys = new ArrayList<>();
     private MotionEvent heldButton;
     private boolean dispatchedPointer;
 
@@ -300,30 +299,9 @@ public class ActionsExecutor {
         return index < 0 ? length : Math.min(index, length);
     }
 
-    private boolean sendKey(int action, int keyCode, int metaState) {
+    private boolean sendKey(KeyInputEventParams input, int keyCode, int metaState) {
         syncImeIfNeeded();
-        long now = SystemClock.uptimeMillis();
-        // A pause or slow injection can put us behind schedule. Pair UP with its own DOWN.
-        long downTime = now;
-        if (action == KeyEvent.ACTION_UP) {
-            for (KeyEvent held : heldKeys) {
-                if (held.getKeyCode() == keyCode) {
-                    downTime = held.getDownTime();
-                    break;
-                }
-            }
-        }
-        KeyEvent key = new KeyEvent(downTime, now, action, keyCode, 0, metaState,
-                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0);
-        if (action == KeyEvent.ACTION_DOWN) {
-            heldKeys.removeIf(down -> down.getKeyCode() == keyCode);
-            heldKeys.add(key);
-        }
-        boolean sent = CustomUiDevice.getInstance().injectInputEvent(key);
-        if (sent && action == KeyEvent.ACTION_UP) {
-            heldKeys.removeIf(down -> down.getKeyCode() == keyCode);
-        }
-        MotionEventInjector.logEvent(key, now, sent);
+        boolean sent = touches.keyboard.send(input, keyCode, metaState);
         hasUnsettledKeyEvents = true;
         return sent;
     }
@@ -359,17 +337,7 @@ public class ActionsExecutor {
                 Logger.warn("Could not cancel pointer: " + e.getMessage());
             }
         }
-        for (int i = heldKeys.size() - 1; i >= 0; i--) {
-            KeyEvent down = heldKeys.get(i);
-            KeyEvent up = new KeyEvent(down.getDownTime(), SystemClock.uptimeMillis(),
-                    KeyEvent.ACTION_UP, down.getKeyCode(), 0, 0, down.getDeviceId(),
-                    down.getScanCode(), KeyEvent.FLAG_CANCELED, down.getSource());
-            try {
-                CustomUiDevice.getInstance().injectInputEventAsync(up);
-            } catch (RuntimeException e) {
-                Logger.warn("Could not release key: " + e.getMessage());
-            }
-        }
+        touches.keyboard.cancelNewKeys();
     }
 
     private boolean injectKeyEvent(KeyInputEventParams eventParam,
@@ -395,7 +363,7 @@ public class ActionsExecutor {
             boolean result = true;
             for (KeyEvent event : events) {
                 if (event.getAction() == keyAction) {
-                    result &= sendKey(keyAction, event.getKeyCode(),
+                    result &= sendKey(eventParam, event.getKeyCode(),
                             event.getMetaState() | metaKeysToState(depressedMetaKeys));
                 }
             }
@@ -412,7 +380,7 @@ public class ActionsExecutor {
             return true;
         }
 
-        return sendKey(keyAction, w3CKeyCode.getAndroidCodePoint(), metaKeysToState(depressedMetaKeys));
+        return sendKey(eventParam, w3CKeyCode.getAndroidCodePoint(), metaKeysToState(depressedMetaKeys));
     }
 
     private boolean executeKeyEvents(List<KeyInputEventParams> events,
@@ -569,6 +537,7 @@ public class ActionsExecutor {
                 success = true;
             }
             if (success) {
+                touches.keyboard.commit();
                 touches.finish(actionTokens);
             }
             return success;

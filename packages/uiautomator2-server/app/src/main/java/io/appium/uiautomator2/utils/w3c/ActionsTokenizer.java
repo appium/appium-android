@@ -324,6 +324,7 @@ public class ActionsTokenizer {
                         );
                     }
                     final KeyInputEventParams evtParams = new KeyInputEventParams(
+                            item.id,
                             chainEntryPointDelta,
                             gesture.type.equals(ACTION_ITEM_TYPE_KEY_DOWN)
                                     ? KeyEvent.ACTION_DOWN
