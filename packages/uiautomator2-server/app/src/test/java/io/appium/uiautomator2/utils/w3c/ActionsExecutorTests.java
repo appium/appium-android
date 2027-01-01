@@ -283,6 +283,16 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void closeDuringReleaseSkipsKeysAlreadyCancelledByTeardown() {
+        String enter = "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}";
+        assertTrue(perform(keySource("first", enter), keySource("second", enter)));
+        closeOnKey = true;
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("keyDown", "keyDown", "keyUp", "asyncKeyUp"), events);
+    }
+
+    @Test
     public void rejectedKeyReleaseStillLiftsThePointerAndClearsModifiers() {
         assertTrue(perform(finger("p", move(10), DOWN)));
         assertTrue(perform(keySource("k", SHIFT_DOWN)));
