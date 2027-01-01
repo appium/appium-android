@@ -34,7 +34,7 @@ import io.appium.uiautomator2.utils.Logger;
 
 /** Session input state shared across POST /actions calls. */
 public class TouchState {
-    private static class Finger {
+    static final class Finger {
         final String source;
         final int button;
         final MotionEvent.PointerProperties properties = new MotionEvent.PointerProperties();
@@ -53,8 +53,9 @@ public class TouchState {
         }
     }
 
-    final MouseState mouse = new MouseState();
     final KeyboardState keyboard = new KeyboardState();
+    private final SinglePointerState mouse = new SinglePointerState(InputDevice.SOURCE_MOUSE);
+    private final SinglePointerState pen = new SinglePointerState(InputDevice.SOURCE_STYLUS);
     private List<Finger> pressed = new ArrayList<>();
     private long downTime;
     private long windowLookupTimeNs;
@@ -131,11 +132,12 @@ public class TouchState {
                 return keysReleased;
             }
             while (!pressed.isEmpty()) {
-                if (!lift(pressed.size() - 1, 0)) {
+                if (!lift(pressed.size() - 1, 0, null)) {
                     return windowDisappeared() && keysReleased;
                 }
             }
-            return (mouse.release() || windowDisappeared()) && keysReleased;
+            boolean pointersReleased = (mouse.release() && pen.release()) || windowDisappeared();
+            return pointersReleased && keysReleased;
         } finally {
             cancelQuietly();
         }
@@ -161,8 +163,16 @@ public class TouchState {
         return initial;
     }
 
+    SinglePointerState singlePointer(int toolType) {
+        return toolType == MotionEvent.TOOL_TYPE_STYLUS ? pen : mouse;
+    }
+
+    boolean hasPressedSinglePointer() {
+        return mouse.isPressed() || pen.isPressed();
+    }
+
     boolean hasPressedPointers() {
-        return !pressed.isEmpty() || mouse.isPressed();
+        return !pressed.isEmpty() || hasPressedSinglePointer();
     }
 
     boolean windowDisappeared() {
@@ -243,21 +253,23 @@ public class TouchState {
             Logger.warn("Could not cancel W3C touches");
         }
         pressed.clear();
-        try {
-            mouse.cancel();
-        } catch (RuntimeException e) {
-            Logger.warn("Could not cancel mouse: " + e.getMessage());
-        }
+        mouse.cancel();
+        pen.cancel();
     }
 
     @Nullable
-    MotionEvent.PointerCoords coordinates(String source) {
+    MotionEvent.PointerCoords lastMove(String source) {
+        return positions.get(source);
+    }
+
+    @Nullable
+    Finger pressedFinger(String source) {
         int index = indexOf(source);
-        return index < 0 ? positions.get(source) : pressed.get(index).coords;
+        return index < 0 ? null : pressed.get(index);
     }
 
     boolean isPressed(String source) {
-        return indexOf(source) >= 0;
+        return pressedFinger(source) != null;
     }
 
     boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState) {
@@ -296,7 +308,8 @@ public class TouchState {
                     }
                     break;
                 case MotionEvent.ACTION_UP:
-                    if (index >= 0 && pressed.get(index).button == event.button && !lift(index, metaState)) {
+                    if (index >= 0 && pressed.get(index).button == event.button
+                            && !lift(index, metaState, event.coordinates)) {
                         return false;
                     }
                     break;
@@ -368,10 +381,17 @@ public class TouchState {
         return true;
     }
 
-    private boolean lift(int index, int metaState) {
+    private boolean lift(int index, int metaState, @Nullable MotionEvent.PointerCoords coords) {
+        List<Finger> fingers = pressed;
+        Finger finger = pressed.get(index);
+        if (coords != null && coords != finger.coords) {
+            // An explicit UP pressure applies only to this event, even if injection fails.
+            fingers = new ArrayList<>(pressed);
+            fingers.set(index, finger.at(coords));
+        }
         int action = pressed.size() == 1 ? MotionEvent.ACTION_UP
                 : MotionEvent.ACTION_POINTER_UP | (index << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
-        if (!inject(action, pressed, metaState)) {
+        if (!inject(action, fingers, metaState)) {
             // Android can remove the lifted ID before delivery to a lost window fails.
             // CANCEL must match the IDs still down. If rejected, leave the original
             // set for cancelGesture() in case the lift never reached the verifier.

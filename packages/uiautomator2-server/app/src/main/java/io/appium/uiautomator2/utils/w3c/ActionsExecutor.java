@@ -74,7 +74,6 @@ public class ActionsExecutor {
     private final ActionTokens actionTokens;
 
     private final TouchState touches;
-    private MotionEvent heldButton;
     private boolean dispatchedPointer;
 
     ActionsExecutor(ActionTokens actionTokens, TouchState touches) {
@@ -302,40 +301,6 @@ public class ActionsExecutor {
         return sent;
     }
 
-    private boolean sendButton(MotionEvent motion, long now) {
-        int action = motion.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            clearButton();
-            heldButton = MotionEvent.obtainNoHistory(motion);
-        }
-        boolean sent = MotionEventInjector.inject(motion, now);
-        if (sent && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
-            clearButton();
-        }
-        return sent;
-    }
-
-    private void clearButton() {
-        if (heldButton != null) {
-            heldButton.recycle();
-            heldButton = null;
-        }
-    }
-
-    private void releaseAfterFailure() {
-        if (heldButton != null) {
-            MotionEvent cancel = heldButton;
-            heldButton = null;
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
-            try {
-                MotionEventInjector.inject(cancel, SystemClock.uptimeMillis(), false);
-            } catch (RuntimeException e) {
-                Logger.warn("Could not cancel pointer: " + e.getMessage());
-            }
-        }
-        touches.keyboard.cancelNewKeys();
-    }
-
     private boolean injectKeyEvent(KeyInputEventParams eventParam,
                                    Set<Integer> depressedMetaKeys) {
         final int keyCode = eventParam.keyCode;
@@ -395,26 +360,13 @@ public class ActionsExecutor {
 
         // The tokenizer allows only one mouse or stylus, so these never need pointer indices.
         for (MotionInputEventParams event : events) {
-            if (event.properties.toolType == MotionEvent.TOOL_TYPE_MOUSE) {
-                String id = actionTokens.getPointerSources().get(event.properties.id);
-                dispatchedPointer = true;
-                if (event.actionCode == MotionEvent.ACTION_DOWN) {
-                    touches.beginGestureIfIdle(event.coordinates);
-                }
-                if (!touches.mouse.dispatch(id, event, metaState)) {
-                    return false;
-                }
-            } else {
-                long now = SystemClock.uptimeMillis();
-                long downTime = event.actionCode == MotionEvent.ACTION_DOWN || heldButton == null
-                        ? now : heldButton.getDownTime();
-                MotionEvent motion = MotionEvent.obtain(downTime, now, event.actionCode, 1,
-                        new MotionEvent.PointerProperties[]{event.properties},
-                        new MotionEvent.PointerCoords[]{event.coordinates},
-                        metaState, event.button, 1, 1, 0, 0, InputDevice.SOURCE_STYLUS, 0);
-                if (!sendButton(motion, now)) {
-                    return false;
-                }
+            String id = actionTokens.getPointerSources().get(event.properties.id);
+            dispatchedPointer = true;
+            if (event.actionCode == MotionEvent.ACTION_DOWN) {
+                touches.beginGestureIfIdle(event.coordinates);
+            }
+            if (!touches.singlePointer(event.properties.toolType).dispatch(id, event, metaState)) {
+                return false;
             }
         }
         return true;
@@ -556,12 +508,10 @@ public class ActionsExecutor {
             return success;
         } finally {
             if (!success) {
-                releaseAfterFailure();
+                touches.keyboard.cancelNewKeys();
                 if (dispatchedPointer) {
                     touches.cancelGesture();
                 }
-            } else {
-                clearButton();
             }
         }
     }
@@ -602,7 +552,7 @@ public class ActionsExecutor {
                 for (InputEventParams event : tick) {
                     if (event instanceof PointerPreparation) {
                         long before = nanoTime();
-                        ((PointerPreparation) event).resolve(touches.hasPressedPointers() || heldButton != null);
+                        ((PointerPreparation) event).resolve(touches.hasPressedPointers());
                         nextEventTimestampNs += nanoTime() - before;
                     } else if (event instanceof TimedTouchMove && event.startDelta == currentDeltaMs) {
                         startsMove = true;

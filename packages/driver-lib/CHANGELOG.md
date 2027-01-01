@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.1.3](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.2...appium-android-driver@17.1.3) (2027-01-01)
+
+### Code Refactoring
+
+* **driver-lib:** remove the import cycles of three or more files ([#329](https://github.com/appium/appium-android/issues/329)) ([1277360](https://github.com/appium/appium-android/commit/1277360bf397bd8b5f728c7743f00b30b6615547))
+
+
 ## [17.1.2](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.1...appium-android-driver@17.1.2) (2027-01-01)
 
 **Note:** Version bump only for package appium-android-driver
