@@ -93,33 +93,6 @@ final class KeyboardState {
         return metaState(source, null);
     }
 
-    // Key events use their own keyboard. Pointer and wheel events use all keyboards.
-    private int metaState(String source, HeldKey released) {
-        int mask = 0;
-        for (HeldKey key : held) {
-            if (key != released && (source == null || source.equals(key.source))) {
-                mask |= key.modifier;
-            }
-        }
-        return mask;
-    }
-
-    @Nullable
-    private HeldKey findOrPress(KeyInputEventParams input, int code, long now) {
-        for (HeldKey key : held) {
-            if (key.matches(input, code)) {
-                return key;
-            }
-        }
-        if (input.keyAction == KeyEvent.ACTION_UP) {
-            return null;
-        }
-        // Even a timed-out DOWN may reach Android. Track it for failure cleanup.
-        HeldKey key = new HeldKey(input, code, now);
-        held.add(key);
-        return key;
-    }
-
     boolean send(KeyInputEventParams input, int code, int metaState) {
         long now = SystemClock.uptimeMillis();
         HeldKey key = findOrPress(input, code, now);
@@ -151,21 +124,8 @@ final class KeyboardState {
         return true;
     }
 
-    private void forget(int index) {
-        HeldKey key = held.remove(index);
-        cancelList.remove(key);
-        if (index < committedCount) {
-            committedCount--;
-        }
-    }
-
     void commit() {
         committedCount = held.size();
-    }
-
-    private boolean release(HeldKey key, boolean cancel) {
-        forget(held.indexOf(key));
-        return key.isSystemMeta() || key.release(metaStateFor(key.source), cancel);
     }
 
     void cancelAll() {
@@ -181,5 +141,45 @@ final class KeyboardState {
                 Logger.warn("Could not cancel key: " + e.getMessage());
             }
         }
+    }
+
+    // Key events use their own keyboard. Pointer and wheel events use all keyboards.
+    private int metaState(String source, HeldKey released) {
+        int mask = 0;
+        for (HeldKey key : held) {
+            if (key != released && (source == null || source.equals(key.source))) {
+                mask |= key.modifier;
+            }
+        }
+        return mask;
+    }
+
+    @Nullable
+    private HeldKey findOrPress(KeyInputEventParams input, int code, long now) {
+        for (HeldKey key : held) {
+            if (key.matches(input, code)) {
+                return key;
+            }
+        }
+        if (input.keyAction == KeyEvent.ACTION_UP) {
+            return null;
+        }
+        // Even a timed-out DOWN may reach Android. Track it for failure cleanup.
+        HeldKey key = new HeldKey(input, code, now);
+        held.add(key);
+        return key;
+    }
+
+    private void forget(int index) {
+        HeldKey key = held.remove(index);
+        cancelList.remove(key);
+        if (index < committedCount) {
+            committedCount--;
+        }
+    }
+
+    private boolean release(HeldKey key, boolean cancel) {
+        forget(held.indexOf(key));
+        return key.isSystemMeta() || key.release(metaStateFor(key.source), cancel);
     }
 }

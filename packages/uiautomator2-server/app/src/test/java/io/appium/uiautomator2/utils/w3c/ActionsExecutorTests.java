@@ -374,6 +374,21 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void keyUpFromAnotherSourceLeavesTheKeyHeldUntilReleaseActions() {
+        List<KeyEvent> keys = captureKeys();
+        assertTrue(perform(keySource("key1", "{\"type\":\"keyDown\",\"value\":\"a\"}")));
+        assertTrue(perform(keySource("key2", "{\"type\":\"keyUp\",\"value\":\"a\"}")));
+        assertEquals(1, keys.size());
+        assertEquals(KeyEvent.ACTION_DOWN, keys.get(0).getAction());
+
+        assertTrue(touches.release());
+        assertEquals(2, keys.size());
+        assertEquals(KeyEvent.ACTION_UP, keys.get(1).getAction());
+        assertEquals(keys.get(0).getKeyCode(), keys.get(1).getKeyCode());
+        assertEquals(keys.get(0).getDownTime(), keys.get(1).getDownTime());
+    }
+
+    @Test
     public void sameKeyOnAnotherSourceIsNotARepeat() {
         List<KeyEvent> keys = captureKeys();
         String down = "{\"type\":\"keyDown\",\"value\":\"a\"}";
