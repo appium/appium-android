@@ -515,6 +515,17 @@ public class ActionsExecutor {
         LockSupport.parkNanos(nextEventTimestampNs - nanoTime());
     }
 
+    private boolean waitForDeadline(long deadlineNs) {
+        // parkNanos can return early. Retry only the time left on the original schedule.
+        while (!touches.isClosed() && !Thread.currentThread().isInterrupted()) {
+            if (deadlineNs - nanoTime() <= 0) {
+                return true;
+            }
+            sleepTillNextEvent(deadlineNs);
+        }
+        return false;
+    }
+
     public boolean execute() {
         verifyViewportWheelTargets();
         if (actionTokens.shouldCancelPreviousGesture()) {
@@ -619,7 +630,9 @@ public class ActionsExecutor {
             if (actionTokens.startsPauseAt(currentDeltaMs)) {
                 nextEventTimestampNs = nanoTime() + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
             }
-            sleepTillNextEvent(nextEventTimestampNs);
+            if (!waitForDeadline(nextEventTimestampNs)) {
+                return false;
+            }
         }
         return true;
     }
