@@ -17,7 +17,7 @@ const UNLOCK_TYPES = [PIN_UNLOCK, PIN_UNLOCK_KEY_EVENT, PASSWORD_UNLOCK, PATTERN
 export function validateUnlockCapabilities<T extends AndroidDriverCaps>(caps: T): T {
   const {unlockKey, unlockType} = caps ?? {};
   if (!isNonEmptyString(unlockType)) {
-    throw new Error('A non-empty unlock key value must be provided');
+    throw new Error('A non-empty unlockType must be provided');
   }
 
   if ([PIN_UNLOCK, PIN_UNLOCK_KEY_EVENT, FINGERPRINT_UNLOCK].includes(unlockType)) {
