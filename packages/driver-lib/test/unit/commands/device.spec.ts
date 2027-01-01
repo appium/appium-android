@@ -7,14 +7,10 @@ import sinon from 'sinon';
 
 import * as deviceUtils from '../../../lib/commands/device/utils.js';
 import {prepareAvdArgs, prepareEmulator} from '../../../lib/commands/device/utils.js';
-import * as geolocation from '../../../lib/commands/geolocation.js';
-import * as keyboardHelpers from '../../../lib/commands/keyboard.js';
 import {AndroidDriver} from '../../../lib/driver.js';
 
 const DEVICE_COMMON_PATH = '../../../lib/commands/device/common.js';
 const DEVICE_UTILS_PATH = '../../../lib/commands/device/utils.js';
-const GEOLOCATION_PATH = '../../../lib/commands/geolocation.js';
-const KEYBOARD_PATH = '../../../lib/commands/keyboard.js';
 
 let importCounter = 0;
 function importFresh(specifier: string) {
@@ -440,21 +436,9 @@ describe('Device Helpers', function () {
         hideKeyboardCompletely?: sinon.SinonStub;
       },
     ) {
-      if (overrides.pushSettingsApp) {
-        t.mock.module(DEVICE_UTILS_PATH, {
-          namedExports: {...deviceUtils, pushSettingsApp: overrides.pushSettingsApp},
-        });
-      }
-      if (overrides.setMockLocationApp) {
-        t.mock.module(GEOLOCATION_PATH, {
-          namedExports: {...geolocation, setMockLocationApp: overrides.setMockLocationApp},
-        });
-      }
-      if (overrides.hideKeyboardCompletely) {
-        t.mock.module(KEYBOARD_PATH, {
-          namedExports: {...keyboardHelpers, hideKeyboardCompletely: overrides.hideKeyboardCompletely},
-        });
-      }
+      t.mock.module(DEVICE_UTILS_PATH, {
+        namedExports: {...deviceUtils, ...overrides},
+      });
       return (await importFresh(DEVICE_COMMON_PATH)).initDevice;
     }
 

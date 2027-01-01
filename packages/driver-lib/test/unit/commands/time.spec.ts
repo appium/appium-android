@@ -4,7 +4,8 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {ADB} from 'appium-adb';
 import sinon from 'sinon';
 
-import {adjustTimeZone, getDeviceTime} from '../../../lib/commands/time.js';
+import {adjustTimeZone} from '../../../lib/commands/device/utils.js';
+import {getDeviceTime} from '../../../lib/commands/time.js';
 import {AndroidDriver} from '../../../lib/driver.js';
 
 describe('Time Commands', function () {

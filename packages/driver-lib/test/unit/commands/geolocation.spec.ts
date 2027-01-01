@@ -4,7 +4,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {ADB} from 'appium-adb';
 import sinon from 'sinon';
 
-import {setMockLocationApp} from '../../../lib/commands/geolocation.js';
+import {setMockLocationApp} from '../../../lib/commands/device/utils.js';
 import {AndroidDriver} from '../../../lib/driver.js';
 
 describe('Geolocation', function () {

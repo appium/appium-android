@@ -4,6 +4,7 @@ import {waitForCondition, longSleep} from 'asyncbox';
 
 import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
+import {APP_STATE} from './constants.js';
 import type {AppInfoMap, AppState, IsAppInstalledOptions, TerminateAppOpts} from './types.js';
 
 declare module '../driver.js' {
@@ -36,14 +37,6 @@ declare module '../driver.js' {
 
 const APP_EXTENSIONS = ['.apk', '.apks'] as const;
 const PACKAGE_INSTALL_TIMEOUT_MS = 90000;
-// These constants are in sync with
-// https://developer.apple.com/documentation/xctest/xcuiapplicationstate/xcuiapplicationstaterunningbackground?language=objc
-export const APP_STATE = {
-  NOT_INSTALLED: 0,
-  NOT_RUNNING: 1,
-  RUNNING_IN_BACKGROUND: 3,
-  RUNNING_IN_FOREGROUND: 4,
-} as const;
 
 /**
  * Checks whether the specified application is installed on the device.

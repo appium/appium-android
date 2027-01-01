@@ -1,5 +1,4 @@
 import {errors} from 'appium/driver.js';
-import {UNICODE_IME, EMPTY_IME} from 'io.appium.settings';
 
 import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
@@ -120,37 +119,3 @@ export async function longPressKeyCode(
 export async function mobilePerformEditorAction(this: AndroidDriver, action: string | number): Promise<void> {
   await this.settingsApp.performEditorAction(action);
 }
-
-// #region Internal Helpers
-
-/**
- * Initializes Unicode keyboard support.
- *
- * @deprecated
- * @returns Promise that resolves to the default IME identifier that was active before.
- */
-export async function initUnicodeKeyboard(this: AndroidDriver): Promise<string | null> {
-  this.log.debug('Enabling Unicode keyboard support');
-
-  // get the default IME so we can return back to it later if we want
-  const defaultIME = await this.adb.defaultIME();
-
-  this.log.debug(`Unsetting previous IME ${defaultIME}`);
-  this.log.debug(`Setting IME to '${UNICODE_IME}'`);
-  await this.adb.enableIME(UNICODE_IME);
-  await this.adb.setIME(UNICODE_IME);
-  return defaultIME;
-}
-
-/**
- * Hides the on-screen keyboard completely by setting IME to empty.
- *
- * @returns Promise that resolves when the keyboard is hidden.
- */
-export async function hideKeyboardCompletely(this: AndroidDriver): Promise<void> {
-  this.log.debug(`Hiding the on-screen keyboard by setting IME to '${EMPTY_IME}'`);
-  await this.adb.enableIME(EMPTY_IME);
-  await this.adb.setIME(EMPTY_IME);
-}
-
-// #endregion
