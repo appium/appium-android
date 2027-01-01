@@ -16,9 +16,7 @@
 
 package io.appium.uiautomator2.utils.w3c;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
@@ -39,12 +37,17 @@ final class InputCancelList {
     }
 
     boolean release() {
-        List<BooleanSupplier> actions = new ArrayList<>(pending.values());
-        pending.clear();
+        // A release can cancel other inputs. Snapshot the order, then look up each
+        // action only when it is due, so cancelled inputs never get a second UP.
+        Object[] inputs = pending.keySet().toArray();
         boolean success = true;
-        for (int i = actions.size() - 1; i >= 0; i--) {
+        for (int i = inputs.length - 1; i >= 0; i--) {
+            BooleanSupplier release = pending.remove(inputs[i]);
+            if (release == null) {
+                continue;
+            }
             try {
-                success &= actions.get(i).getAsBoolean();
+                success &= release.getAsBoolean();
             } catch (RuntimeException e) {
                 Logger.warn("Could not release input: " + e.getMessage());
                 success = false;
