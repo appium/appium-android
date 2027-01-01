@@ -61,8 +61,8 @@ final class MouseState {
         return true;
     }
 
-    boolean release() {
-        if (isPressed() && !inject(MotionEvent.ACTION_UP, last, 0, true)) {
+    boolean release(int metaState) {
+        if (isPressed() && !inject(MotionEvent.ACTION_UP, last, metaState, true)) {
             return false;
         }
         clear();

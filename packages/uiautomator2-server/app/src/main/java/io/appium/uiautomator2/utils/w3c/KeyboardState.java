@@ -34,6 +34,7 @@ final class KeyboardState {
         final int value;
         final int code;
         final long downTime;
+        final int modifier;
         int repeats;
 
         HeldKey(KeyInputEventParams input, int code, long downTime) {
@@ -41,6 +42,15 @@ final class KeyboardState {
             this.value = input.keyCode;
             this.code = code;
             this.downTime = downTime;
+            // A Shift synthesized by KeyCharacterMap for "A" is not an explicit modifier.
+            W3CKeyCode key = W3CKeyCode.fromCodePoint(value);
+            modifier = key == null ? 0 : key.modifierMask();
+        }
+
+        boolean isSystemMeta() {
+            // Injecting a standalone Meta UP can open the system taskbar over the app.
+            // Preserve the modifier on other events without invoking that shortcut.
+            return (modifier & KeyEvent.META_META_ON) != 0;
         }
 
         KeyEvent event(int action, long now, int metaState, int flags) {
@@ -53,6 +63,25 @@ final class KeyboardState {
     private final List<HeldKey> held = new ArrayList<>();
     // Keys held before this command must survive a failure in an unrelated input source.
     private int committed;
+    private final InputCancelList cancelList;
+
+    KeyboardState(InputCancelList cancelList) {
+        this.cancelList = cancelList;
+    }
+
+    int metaState() {
+        return metaStateExcept(null);
+    }
+
+    private int metaStateExcept(HeldKey released) {
+        int mask = 0;
+        for (HeldKey key : held) {
+            if (key != released) {
+                mask |= key.modifier;
+            }
+        }
+        return mask;
+    }
 
     boolean send(KeyInputEventParams input, int code, int metaState) {
         long now = SystemClock.uptimeMillis();
@@ -72,15 +101,21 @@ final class KeyboardState {
         } else if (input.keyAction == KeyEvent.ACTION_DOWN) {
             held.get(index).repeats++;
         }
-        KeyEvent event = held.get(index).event(input.keyAction, now, metaState, 0);
-        boolean sent = CustomUiDevice.getInstance().injectInputEvent(event);
-        if (sent && input.keyAction == KeyEvent.ACTION_UP) {
-            held.remove(index);
-            if (index < committed) {
-                committed--;
+        HeldKey key = held.get(index);
+        boolean up = input.keyAction == KeyEvent.ACTION_UP;
+        int modifiers = metaStateExcept(up ? key : null);
+        KeyEvent event = key.event(input.keyAction, now, metaState | modifiers, 0);
+        boolean sent = key.isSystemMeta() || CustomUiDevice.getInstance().injectInputEvent(event);
+        if (sent && held.contains(key)) {
+            if (up) {
+                forget(key);
+            } else {
+                cancelList.add(key, () -> release(key, false));
             }
         }
-        MotionEventInjector.logEvent(event, now, sent);
+        if (!key.isSystemMeta()) {
+            MotionEventInjector.logEvent(event, now, sent);
+        }
         return sent;
     }
 
@@ -88,29 +123,38 @@ final class KeyboardState {
         committed = held.size();
     }
 
-    void cancelNewKeys() {
-        releaseFrom(committed, true);
+    private void forget(HeldKey key) {
+        int index = held.indexOf(key);
+        held.remove(index);
+        if (index < committed) {
+            committed--;
+        }
+        cancelList.remove(key);
     }
 
-    boolean releaseAll(boolean cancel) {
+    private boolean release(HeldKey key, boolean cancel) {
+        forget(key);
+        if (key.isSystemMeta()) {
+            return true;
+        }
+        KeyEvent up = key.event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), metaState(),
+                cancel ? KeyEvent.FLAG_CANCELED : 0);
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        return cancel ? device.injectInputEventAsync(up) : device.injectInputEvent(up);
+    }
+
+    void cancelAll() {
         committed = 0;
-        return releaseFrom(0, cancel);
+        cancelNewKeys();
     }
 
-    private boolean releaseFrom(int start, boolean cancel) {
-        boolean success = true;
-        while (held.size() > start) {
-            HeldKey key = held.remove(held.size() - 1);
-            KeyEvent up = key.event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), 0,
-                    cancel ? KeyEvent.FLAG_CANCELED : 0);
+    void cancelNewKeys() {
+        while (held.size() > committed) {
             try {
-                CustomUiDevice device = CustomUiDevice.getInstance();
-                success &= cancel ? device.injectInputEventAsync(up) : device.injectInputEvent(up);
+                release(held.get(held.size() - 1), true);
             } catch (RuntimeException e) {
-                success = false;
-                Logger.warn("Could not release key: " + e.getMessage());
+                Logger.warn("Could not cancel key: " + e.getMessage());
             }
         }
-        return success;
     }
 }

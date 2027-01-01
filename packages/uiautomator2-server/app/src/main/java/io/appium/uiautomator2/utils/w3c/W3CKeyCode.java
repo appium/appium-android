@@ -97,7 +97,11 @@ public enum W3CKeyCode {
     META(0xE03D, KeyEvent.KEYCODE_META_LEFT),
     COMMAND(META.getW3CCodePoint(), KeyEvent.KEYCODE_META_LEFT),
 
-    ZENKAKU_HANKAKU(0xE040, KeyEvent.KEYCODE_ZENKAKU_HANKAKU);
+    ZENKAKU_HANKAKU(0xE040, KeyEvent.KEYCODE_ZENKAKU_HANKAKU),
+    RIGHT_SHIFT(0xE050, KeyEvent.KEYCODE_SHIFT_RIGHT),
+    RIGHT_CONTROL(0xE051, KeyEvent.KEYCODE_CTRL_RIGHT),
+    RIGHT_ALT(0xE052, KeyEvent.KEYCODE_ALT_RIGHT),
+    RIGHT_META(0xE053, KeyEvent.KEYCODE_META_RIGHT);
 
     private final int w3cCodePoint;
     private final int androidCodePoint;
@@ -115,23 +119,30 @@ public enum W3CKeyCode {
         return androidCodePoint;
     }
 
-    @Nullable
-    public Integer toAndroidMetaKeyCode() {
+    int modifierMask() {
         switch (this) {
             case SHIFT:
             case LEFT_SHIFT:
-                return KeyEvent.META_SHIFT_ON;
+                return KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+            case RIGHT_SHIFT:
+                return KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_RIGHT_ON;
             case ALT:
             case LEFT_ALT:
-                return KeyEvent.META_ALT_ON;
+                return KeyEvent.META_ALT_ON | KeyEvent.META_ALT_LEFT_ON;
+            case RIGHT_ALT:
+                return KeyEvent.META_ALT_ON | KeyEvent.META_ALT_RIGHT_ON;
             case CONTROL:
             case LEFT_CONTROL:
-                return KeyEvent.META_CTRL_ON;
+                return KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
+            case RIGHT_CONTROL:
+                return KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_RIGHT_ON;
             case META:
             case COMMAND:
-                return KeyEvent.META_META_ON;
+                return KeyEvent.META_META_ON | KeyEvent.META_META_LEFT_ON;
+            case RIGHT_META:
+                return KeyEvent.META_META_ON | KeyEvent.META_META_RIGHT_ON;
             default:
-                return null;
+                return 0;
         }
     }
 

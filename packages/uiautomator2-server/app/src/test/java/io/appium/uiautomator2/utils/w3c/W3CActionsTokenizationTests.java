@@ -168,7 +168,7 @@ public class W3CActionsTokenizationTests {
         assertThat(eventsChain.timeDeltaAt(0), equalTo(20L));
         assertThat(paramSet1.size(), equalTo(2));
 
-        final MotionInputEventParams downParams = (MotionInputEventParams) paramSet1.get(1);
+        final MotionInputEventParams downParams = (MotionInputEventParams) paramSet1.get(0);
         assertThat(downParams.startDelta, equalTo(20L));
         assertThat(downParams.actionCode, equalTo(MotionEvent.ACTION_DOWN));
         assertThat(downParams.button, equalTo(0));
@@ -177,7 +177,7 @@ public class W3CActionsTokenizationTests {
         assertThat(downParams.properties.id, is(equalTo(0)));
         assertThat(downParams.properties.toolType, equalTo(MotionEvent.TOOL_TYPE_FINGER));
 
-        final KeyInputEventParams keyDownParams = (KeyInputEventParams) paramSet1.get(0);
+        final KeyInputEventParams keyDownParams = (KeyInputEventParams) paramSet1.get(1);
         assertThat(keyDownParams.startDelta, equalTo(20L));
         assertThat(keyDownParams.keyAction, equalTo(KeyEvent.ACTION_DOWN));
         assertThat(keyDownParams.keyCode, equalTo(0x2000));
@@ -186,7 +186,7 @@ public class W3CActionsTokenizationTests {
         assertThat(eventsChain.timeDeltaAt(1), equalTo(40L));
         assertThat(paramSet2.size(), equalTo(2));
 
-        final MotionInputEventParams move1Params = (MotionInputEventParams) paramSet2.get(1);
+        final MotionInputEventParams move1Params = (MotionInputEventParams) paramSet2.get(0);
         assertThat(move1Params.startDelta, equalTo(20L));
         assertThat(move1Params.actionCode, equalTo(MotionEvent.ACTION_MOVE));
         assertThat(move1Params.button, equalTo(0));
@@ -195,7 +195,7 @@ public class W3CActionsTokenizationTests {
         assertThat(move1Params.properties.id, is(equalTo(0)));
         assertThat(move1Params.properties.toolType, equalTo(MotionEvent.TOOL_TYPE_FINGER));
 
-        final KeyInputEventParams keyUpParams = (KeyInputEventParams) paramSet2.get(0);
+        final KeyInputEventParams keyUpParams = (KeyInputEventParams) paramSet2.get(1);
         assertThat(keyUpParams.startDelta, equalTo(20L));
         assertThat(keyUpParams.keyAction, equalTo(KeyEvent.ACTION_UP));
         assertThat(keyUpParams.keyCode, equalTo(0x2000));

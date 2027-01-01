@@ -72,6 +72,8 @@ public class ActionsExecutorTests {
 
     private final List<String> events = new ArrayList<>();
     private final List<Integer> buttonStates = new ArrayList<>();
+    private final List<Integer> motionModifiers = new ArrayList<>();
+    private final List<KeyEvent> keyEvents = new ArrayList<>();
     private final List<Float> pressures = new ArrayList<>();
     private final List<Float> sizes = new ArrayList<>();
     private final TouchState touches = new TouchState();
@@ -96,6 +98,7 @@ public class ActionsExecutorTests {
                 description.append(" ").append(event.getPointerId(i)).append("@").append((int) event.getX(i));
             }
             buttonStates.add(event.getButtonState());
+            motionModifiers.add(event.getMetaState());
             pressures.add(event.getPressure());
             sizes.add(event.getSize());
             events.add(description.toString());
@@ -105,6 +108,7 @@ public class ActionsExecutorTests {
         when(device.injectInputEventAsync(any(MotionEvent.class))).thenAnswer(inject);
         when(device.injectInputEvent(any(KeyEvent.class))).thenAnswer(call -> {
             KeyEvent key = call.getArgument(0);
+            keyEvents.add(key);
             if (key.getAction() == KeyEvent.ACTION_DOWN) {
                 nowNs += injectionDelayNs;
             }
@@ -165,6 +169,123 @@ public class ActionsExecutorTests {
         assertFalse(perform(finger("m", move(10), DOWN, move(30, 50), UP).replace("touch", "mouse")));
         assertTrue(events.toString(), events.get(events.size() - 1).startsWith("ACTION_CANCEL"));
     }
+
+    @Test
+    public void modifiersFollowTheirKeyboardAndSideAcrossRequests() {
+        assertTrue(perform(keySource("left", SHIFT_DOWN), keySource("right", RIGHT_SHIFT_DOWN)));
+        assertTrue(perform(keySource("right", SHIFT_UP), keySource("other", RIGHT_SHIFT_UP)));
+        assertTrue(perform(keySource("left", SHIFT_UP)));
+        assertTrue(perform(keySource("letter", A_DOWN, A_UP)));
+        assertTrue(perform(finger("p", move(10), DOWN)));
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertEquals(6, keyEvents.size());
+        assertEquals(KeyEvent.KEYCODE_SHIFT_RIGHT, keyEvents.get(1).getKeyCode());
+        assertEquals(LEFT_SHIFT | RIGHT_SHIFT, keyEvents.get(1).getMetaState());
+        assertEquals(RIGHT_SHIFT, keyEvents.get(2).getMetaState());
+        assertEquals(RIGHT_SHIFT, keyEvents.get(3).getMetaState());
+        assertEquals(RIGHT_SHIFT, keyEvents.get(4).getMetaState());
+        assertEquals(0, keyEvents.get(5).getMetaState());
+        assertEquals(Arrays.asList(RIGHT_SHIFT, RIGHT_SHIFT), motionModifiers);
+    }
+
+    @Test
+    public void metaModifiesInputWithoutOpeningTheSystemTaskbar() {
+        assertTrue(perform(keySource("k", SHIFT_DOWN.replace("E008", "E03D"))));
+        assertTrue(perform(keySource("k", SHIFT_DOWN.replace("E008", "E053"))));
+        assertTrue(perform(keySource("k", SHIFT_UP.replace("E008", "E03D"))));
+        assertTrue(perform(keySource("k", A_DOWN, A_UP)));
+        assertTrue(perform(finger("p", move(10), DOWN)));
+        assertTrue(touches.release());
+        assertTrue(perform(finger("p", move(10), DOWN, UP)));
+        int rightMeta = KeyEvent.META_META_ON | KeyEvent.META_META_RIGHT_ON;
+        assertEquals(2, keyEvents.size());
+        assertEquals(rightMeta, keyEvents.get(0).getMetaState());
+        assertEquals(Arrays.asList(rightMeta, rightMeta, 0, 0), motionModifiers);
+    }
+
+    @Test
+    public void wheelUsesModifiersHeldByAnotherSource() {
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        assertTrue(perform("{\"type\":\"wheel\",\"id\":\"w\",\"actions\":["
+                + "{\"type\":\"scroll\",\"x\":10,\"y\":20,\"deltaX\":0,\"deltaY\":100}]}"));
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList(LEFT_SHIFT), motionModifiers);
+    }
+
+    @Test
+    public void matchingModifiersOnTwoKeyboardsAreIndependent() {
+        assertTrue(perform(keySource("first", SHIFT_DOWN), keySource("second", SHIFT_DOWN)));
+        assertTrue(perform(keySource("first", SHIFT_UP)));
+        assertTrue(perform(finger("p", move(10), DOWN, UP)));
+        assertTrue(touches.release());
+        assertTrue(perform(finger("p", move(10), DOWN, UP)));
+        assertEquals(Arrays.asList(LEFT_SHIFT, LEFT_SHIFT, 0, 0), motionModifiers);
+    }
+
+    @Test
+    public void releaseInterleavesKeysAndFingersInReversePressOrder() {
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        assertTrue(perform(finger("p", move(10), DOWN)));
+        assertTrue(perform(keySource("k", A_DOWN)));
+        assertTrue(perform(finger("q", move(30), DOWN)));
+        events.clear();
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_POINTER_UP(1) 0@10 1@30", "keyUp", "ACTION_UP 0@10", "keyUp"), events);
+        assertEquals(LEFT_SHIFT, keyEvents.get(2).getMetaState());
+        assertEquals(0, keyEvents.get(3).getMetaState());
+    }
+
+    @Test
+    public void sameTickUsesSourceOrderForPressAndRelease() {
+        assertTrue(perform(finger("p", move(10))));
+        assertTrue(perform(finger("p", DOWN), keySource("k", SHIFT_DOWN)));
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "keyDown", "keyUp", "ACTION_UP 0@10"), events);
+        assertEquals(Arrays.asList(0, 0), motionModifiers);
+    }
+
+    @Test
+    public void mouseReleaseUsesTheModifiersStillHeldAtThatPoint() {
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        assertTrue(perform(mouse(move(10), DOWN)));
+        assertTrue(perform(keySource("k", RIGHT_SHIFT_DOWN)));
+        assertTrue(touches.release());
+        assertEquals(LEFT_SHIFT, (int) motionModifiers.get(motionModifiers.size() - 1));
+        assertEquals("keyUp", events.get(events.size() - 1));
+    }
+
+    @Test
+    public void repeatChangesReleaseOrderWithoutAddingAnExtraUp() {
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        assertTrue(perform(finger("p", move(10), DOWN)));
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        events.clear();
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("keyUp", "ACTION_UP 0@10"), events);
+        assertEquals(Arrays.asList(LEFT_SHIFT, 0), motionModifiers);
+        assertEquals(1, keyEvents.get(1).getRepeatCount());
+    }
+
+    @Test
+    public void rejectedKeyReleaseStillLiftsThePointerAndClearsModifiers() {
+        assertTrue(perform(finger("p", move(10), DOWN)));
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        rejectKeys = true;
+        assertFalse(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "keyDown", "keyUp", "ACTION_UP 0@10"), events);
+        assertEquals(Arrays.asList(0, 0), motionModifiers);
+    }
+
+    private static final int LEFT_SHIFT = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+    private static final int RIGHT_SHIFT = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_RIGHT_ON;
+    private static final String SHIFT_DOWN = "{\"type\":\"keyDown\",\"value\":\"\\uE008\"}";
+    private static final String SHIFT_UP = SHIFT_DOWN.replace("Down", "Up");
+    private static final String RIGHT_SHIFT_DOWN = SHIFT_DOWN.replace("E008", "E050");
+    private static final String RIGHT_SHIFT_UP = RIGHT_SHIFT_DOWN.replace("Down", "Up");
+    private static final String A_DOWN = "{\"type\":\"keyDown\",\"value\":\"a\"}";
+    private static final String A_UP = A_DOWN.replace("Down", "Up");
 
     @Test
     public void repeatedKeysKeepTheirFirstDownTimeWithTouchAndAcrossRequests() {
@@ -677,7 +798,7 @@ public class ActionsExecutorTests {
         injectionDelayNs = 150_000_000L;
         String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":[" + PAUSE + "," + PAUSE
                 + ",{\"type\":\"keyDown\",\"value\":\"\\uE007\"},{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}";
-        assertTrue(performWithClock(finger("a", move(10), DOWN, move(110, 100), UP), keys));
+        assertTrue(performWithClock(keys, finger("a", move(10), DOWN, move(110, 100), UP)));
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "keyDown", "ACTION_MOVE 0@30", "ACTION_MOVE 0@50",
                 "ACTION_MOVE 0@70", "ACTION_MOVE 0@90", "ACTION_MOVE 0@110", "keyUp", "ACTION_UP 0@110"), events);
     }

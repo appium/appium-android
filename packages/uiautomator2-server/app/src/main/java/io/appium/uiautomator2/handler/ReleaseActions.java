@@ -23,7 +23,7 @@ import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 
 /**
- * Release held keys and contacts and reset pointer positions.
+ * Release held keys and contacts in reverse press order and reset pointer positions.
  * Repeating DELETE without new input succeeds without injecting another UP.
  */
 public class ReleaseActions extends SafeRequestHandler {

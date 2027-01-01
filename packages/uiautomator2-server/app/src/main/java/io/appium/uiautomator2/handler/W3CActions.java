@@ -56,12 +56,9 @@ public class W3CActions extends SafeRequestHandler {
      * The scrolled distance is approximate, because the target view decides how
      * it rounds and scales the wheel axis values (e.g. WebView or custom views).
      * <p>
-     * Applicable key and meta key codes for <b>key</b> input source can be found in
-     * {@link KeyEvent} documentation. Value transformation to a numeric key code is
-     * done via {@link String#charAt(int)} method call, which means, for example,
-     * that the value <em>"\\u2000"</em> equals to meta key code 0x2000
-     * {@link KeyEvent#META_CTRL_LEFT_ON}. Meta key codes are also applied to pointer
-     * events, which are happening at the same moment.
+     * WebDriver modifier keys (for example U+E009 for left Control) produce
+     * {@link KeyEvent} instances. Modifiers held by any keyboard apply to subsequent
+     * key, pointer and wheel events until keyUp or Release Actions, including across requests.
      * <p>
      *
      * @param request JSON request formatted according to W3C actions endpoint compilation rules.

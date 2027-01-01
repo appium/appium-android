@@ -53,8 +53,9 @@ public class TouchState {
         }
     }
 
+    private final InputCancelList cancelList = new InputCancelList();
     final MouseState mouse = new MouseState();
-    final KeyboardState keyboard = new KeyboardState();
+    final KeyboardState keyboard = new KeyboardState(cancelList);
     private List<Finger> pressed = new ArrayList<>();
     private long downTime;
     private long windowLookupTimeNs;
@@ -126,16 +127,7 @@ public class TouchState {
     /** Release held keys and contacts, even if one of the releases fails. */
     public synchronized boolean release() {
         try {
-            boolean keysReleased = keyboard.releaseAll(false);
-            if (isInterrupted()) {
-                return keysReleased;
-            }
-            while (!pressed.isEmpty()) {
-                if (!lift(pressed.size() - 1, 0)) {
-                    return windowDisappeared() && keysReleased;
-                }
-            }
-            return (mouse.release() || windowDisappeared()) && keysReleased;
+            return cancelList.release();
         } finally {
             cancelQuietly();
         }
@@ -237,13 +229,52 @@ public class TouchState {
         }
     }
 
+    private void clearFingers() {
+        for (Finger finger : pressed) {
+            cancelList.remove(finger.source);
+        }
+        pressed.clear();
+    }
+
+    private boolean releaseFinger(String source) {
+        int index = indexOf(source);
+        if (index < 0 || isInterrupted()) {
+            return true;
+        }
+        try {
+            if (lift(index, keyboard.metaState())) {
+                return true;
+            }
+            return windowDisappeared();
+        } finally {
+            // Never send another UP on a stream after a rejected lift.
+            if (isPressed(source)) {
+                cancelGesture();
+            }
+        }
+    }
+
+    boolean dispatchMouse(String source, MotionInputEventParams event, int metaState) {
+        boolean wasPressed = mouse.isPressed();
+        if (!mouse.dispatch(source, event, metaState)) {
+            return false;
+        }
+        if (!mouse.isPressed()) {
+            cancelList.remove(mouse);
+        } else if (!wasPressed) {
+            cancelList.add(mouse, () -> isInterrupted() || mouse.release(keyboard.metaState()) || windowDisappeared());
+        }
+        return true;
+    }
+
     void cancelGesture() {
         gesture = null;
         if (!pressed.isEmpty() && !tryCancel(pressed)) {
             Logger.warn("Could not cancel W3C touches");
         }
-        pressed.clear();
+        clearFingers();
         try {
+            cancelList.remove(mouse);
             mouse.cancel();
         } catch (RuntimeException e) {
             Logger.warn("Could not cancel mouse: " + e.getMessage());
@@ -298,7 +329,7 @@ public class TouchState {
                         if (!inject(MotionEvent.ACTION_CANCEL, pressed, metaState)) {
                             return false;
                         }
-                        pressed.clear();
+                        clearFingers();
                     }
                     break;
                 default:
@@ -310,7 +341,7 @@ public class TouchState {
 
     /** Cancel remaining inputs and forget pointer positions. Serialized with perform and release. */
     private synchronized void cancelQuietly() {
-        keyboard.releaseAll(true);
+        keyboard.cancelAll();
         positions.clear();
         cancelGesture();
     }
@@ -358,6 +389,7 @@ public class TouchState {
             return false;
         }
         pressed = next;
+        cancelList.add(source, () -> releaseFinger(source));
         return true;
     }
 
@@ -372,12 +404,12 @@ public class TouchState {
                 List<Finger> remaining = new ArrayList<>(pressed);
                 remaining.remove(index);
                 if (tryCancel(remaining)) {
-                    pressed.clear();
+                    clearFingers();
                 }
             }
             return false;
         }
-        pressed.remove(index);
+        cancelList.remove(pressed.remove(index).source);
         return true;
     }
 

@@ -26,7 +26,6 @@ import com.google.gson.JsonSyntaxException;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import io.appium.uiautomator2.model.AndroidElement;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
@@ -91,13 +90,6 @@ public class ActionsTokenizer {
         }
         final long modResult = ms % EVENT_INJECTION_DELAY_MS;
         return modResult == 0 ? ms : ms + EVENT_INJECTION_DELAY_MS - modResult;
-    }
-
-    private static List<W3CItemModel> filterActionsByType(final List<W3CItemModel> items,
-                                                          final String type) {
-        return items.stream()
-                .filter(item -> type.equals(item.type))
-                .collect(Collectors.toList());
     }
 
     private static int extractButton(final W3CGestureModel gesture, final int toolType) {
@@ -823,8 +815,6 @@ public class ActionsTokenizer {
      */
     public ActionTokens tokenize(List<W3CItemModel> preprocessedItems) {
         tokenizedActions = new ActionTokens();
-        final List<W3CItemModel> wheelActions = filterActionsByType(preprocessedItems, ACTION_TYPE_WHEEL);
-        final List<W3CItemModel> pointerActions = filterActionsByType(preprocessedItems, ACTION_TYPE_POINTER);
         tickDurations = calculateTickDurations(preprocessedItems);
         tickStarts = calculateTickStarts(tickDurations);
         for (int tick = 0; tick + 1 < tickStarts.length; tick++) {
@@ -833,24 +823,24 @@ public class ActionsTokenizer {
             }
         }
 
-        final List<W3CItemModel> emptyActions = filterActionsByType(preprocessedItems, ACTION_TYPE_NONE);
-        for (final W3CItemModel emptyAction : emptyActions) {
-            applyEmptyActionToEventsMapping(emptyAction);
+        // Events sharing a tick must retain the client's input source order.
+        int pointerIndex = 0;
+        for (W3CItemModel item : preprocessedItems) {
+            switch (item.type) {
+                case ACTION_TYPE_NONE:
+                    applyEmptyActionToEventsMapping(item);
+                    break;
+                case ACTION_TYPE_KEY:
+                    applyKeyActionToEventsMapping(item);
+                    break;
+                case ACTION_TYPE_POINTER:
+                    new PointerChain(item, pointerIndex++).tokenize();
+                    break;
+                case ACTION_TYPE_WHEEL:
+                    applyWheelActionToEventsMapping(item);
+                    break;
+            }
         }
-
-        final List<W3CItemModel> keyInputActions = filterActionsByType(preprocessedItems, ACTION_TYPE_KEY);
-        for (final W3CItemModel keyAction : keyInputActions) {
-            applyKeyActionToEventsMapping(keyAction);
-        }
-
-        for (int pointerIdx = 0; pointerIdx < pointerActions.size(); pointerIdx++) {
-            new PointerChain(pointerActions.get(pointerIdx), pointerIdx).tokenize();
-        }
-
-        for (final W3CItemModel wheelAction : wheelActions) {
-            applyWheelActionToEventsMapping(wheelAction);
-        }
-
         return tokenizedActions;
     }
 }
