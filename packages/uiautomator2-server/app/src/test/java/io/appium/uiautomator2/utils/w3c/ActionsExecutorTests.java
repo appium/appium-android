@@ -79,6 +79,7 @@ public class ActionsExecutorTests {
     private boolean rejectKeys;
     private boolean closeOnKey;
     private long nowNs;
+    private long earlyWakeNs;
     private long injectionDelayNs;
 
     @Before
@@ -306,17 +307,17 @@ public class ActionsExecutorTests {
         doAnswer(call -> {
             MotionEvent event = call.getArgument(0);
             if (event.getActionMasked() == MotionEvent.ACTION_MOVE && event.getX() == 50) {
-                Thread.sleep(40);
-                times.add(System.nanoTime());
+                nowNs += 40_000_000L;
+                times.add(nowNs);
             } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                times.add(System.nanoTime());
+                times.add(nowNs);
             }
             return true;
         }).when(device).injectInputEvent(any(MotionEvent.class));
 
-        assertTrue(perform(finger("a", move(10), DOWN, move(50, 60), PAUSE, UP)));
+        assertTrue(performWithClock(finger("a", move(10), DOWN, move(50, 60), PAUSE, UP)));
         assertEquals(2, times.size());
-        assertTrue(times.get(1) - times.get(0) >= 20_000_000L);
+        assertEquals(20_000_000L, times.get(1) - times.get(0));
     }
 
     @Test
@@ -325,15 +326,39 @@ public class ActionsExecutorTests {
         CustomUiDevice device = CustomUiDevice.getInstance();
         doAnswer(call -> {
             if (times.size() == 1) {
-                Thread.sleep(40);
+                nowNs += 40_000_000L;
+                // The first wait after UP returns 1 ms before the requested deadline.
+                earlyWakeNs = 1_000_000L;
             }
-            times.add(System.nanoTime());
+            times.add(nowNs);
             return true;
         }).when(device).injectInputEvent(any(MotionEvent.class));
 
-        assertTrue(perform(finger("a", move(10), DOWN, UP, PAUSE, DOWN, UP)));
+        assertTrue(performWithClock(finger("a", move(10), DOWN, UP, PAUSE, DOWN, UP)));
         assertEquals(4, times.size());
-        assertTrue(times.get(2) - times.get(1) >= 20_000_000L);
+        assertEquals(20_000_000L, times.get(2) - times.get(1));
+    }
+
+    @Test
+    public void interruptedPauseDoesNotSendAnotherPress() {
+        List<Integer> actions = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            MotionEvent event = call.getArgument(0);
+            actions.add(event.getActionMasked());
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                Thread.currentThread().interrupt();
+            }
+            return true;
+        }).when(device).injectInputEvent(any(MotionEvent.class));
+
+        try {
+            assertFalse(performWithClock(finger("a", move(10), DOWN, UP, PAUSE, DOWN, UP)));
+            assertTrue(Thread.currentThread().isInterrupted());
+            assertEquals(Arrays.asList(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), actions);
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test
@@ -640,6 +665,8 @@ public class ActionsExecutorTests {
 
             @Override
             void sleepTillNextEvent(long deadlineNs) {
+                deadlineNs -= earlyWakeNs;
+                earlyWakeNs = 0;
                 nowNs = Math.max(nowNs, deadlineNs);
             }
         }.execute();
