@@ -292,6 +292,11 @@ public class TouchState {
     }
 
     boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState) {
+        return dispatch(events, sources, metaState, false);
+    }
+
+    boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState,
+                     boolean windowPrepared) {
         // Flush pending moves before changing the set of contacts.
         List<Finger> moved = null;
         for (MotionInputEventParams event : events) {
@@ -314,6 +319,9 @@ public class TouchState {
             }
             switch (event.actionCode) {
                 case MotionEvent.ACTION_DOWN:
+                    if (!windowPrepared && pressed.isEmpty()) {
+                        beginGestureIfIdle(event.coordinates);
+                    }
                     if (index < 0 && !press(source, event, metaState)) {
                         return false;
                     }
@@ -375,7 +383,6 @@ public class TouchState {
         List<Finger> next = new ArrayList<>(pressed);
         next.add(new Finger(source, nextId(), event.button, event.coordinates));
         if (pressed.isEmpty()) {
-            beginGestureIfIdle(event.coordinates);
             downTime = SystemClock.uptimeMillis();
         }
         int action = pressed.isEmpty() ? MotionEvent.ACTION_DOWN
