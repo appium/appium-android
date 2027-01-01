@@ -56,9 +56,9 @@ public class W3CActions extends SafeRequestHandler {
      * The scrolled distance is approximate, because the target view decides how
      * it rounds and scales the wheel axis values (e.g. WebView or custom views).
      * <p>
-     * WebDriver modifier keys (for example U+E009 for left Control) produce
-     * {@link KeyEvent} instances. Modifiers held by any keyboard apply to subsequent
-     * key, pointer and wheel events until keyUp or Release Actions, including across requests.
+     * A {@link KeyEvent} uses modifiers held by its keyboard source. Pointer and wheel
+     * events combine modifiers from all keyboards. Held modifiers persist across requests
+     * until keyUp or Release Actions.
      * <p>
      *
      * @param request JSON request formatted according to W3C actions endpoint compilation rules.

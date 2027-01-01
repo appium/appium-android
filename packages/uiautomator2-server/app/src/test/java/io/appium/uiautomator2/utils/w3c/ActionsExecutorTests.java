@@ -175,18 +175,33 @@ public class ActionsExecutorTests {
         assertTrue(perform(keySource("left", SHIFT_DOWN), keySource("right", RIGHT_SHIFT_DOWN)));
         assertTrue(perform(keySource("right", SHIFT_UP), keySource("other", RIGHT_SHIFT_UP)));
         assertTrue(perform(keySource("left", SHIFT_UP)));
-        assertTrue(perform(keySource("letter", A_DOWN, A_UP)));
+        assertTrue(perform(keySource("right", A_DOWN, A_UP)));
         assertTrue(perform(finger("p", move(10), DOWN)));
         assertTrue(touches.release());
         assertTrue(touches.release());
         assertEquals(6, keyEvents.size());
         assertEquals(KeyEvent.KEYCODE_SHIFT_RIGHT, keyEvents.get(1).getKeyCode());
-        assertEquals(LEFT_SHIFT | RIGHT_SHIFT, keyEvents.get(1).getMetaState());
-        assertEquals(RIGHT_SHIFT, keyEvents.get(2).getMetaState());
+        assertEquals(RIGHT_SHIFT, keyEvents.get(1).getMetaState());
+        assertEquals(0, keyEvents.get(2).getMetaState());
         assertEquals(RIGHT_SHIFT, keyEvents.get(3).getMetaState());
         assertEquals(RIGHT_SHIFT, keyEvents.get(4).getMetaState());
         assertEquals(0, keyEvents.get(5).getMetaState());
         assertEquals(Arrays.asList(RIGHT_SHIFT, RIGHT_SHIFT), motionModifiers);
+    }
+
+    @Test
+    public void pointerInputCombinesModifiersButKeyEventsUseTheirOwnSource() {
+        assertTrue(perform(keySource("left", SHIFT_DOWN)));
+        assertTrue(perform(keySource("right", RIGHT_SHIFT_DOWN)));
+        assertTrue(perform(keySource("letter", A_DOWN)));
+        assertTrue(perform(finger("p", move(10), DOWN)));
+        assertTrue(touches.release());
+        assertEquals(0, keyEvents.get(2).getMetaState());
+        assertEquals(0, keyEvents.get(3).getMetaState());
+        assertEquals(0, keyEvents.get(4).getMetaState());
+        assertEquals(0, keyEvents.get(5).getMetaState());
+        int both = LEFT_SHIFT | RIGHT_SHIFT;
+        assertEquals(Arrays.asList(both, both), motionModifiers);
     }
 
     @Test

@@ -96,13 +96,14 @@ public class ActionsExecutor {
      * Inserts a character that has no key event representation (e.g. Cyrillic, Arabic, emoji)
      * into the focused element at the current cursor position, replacing the selection if any.
      */
-    private boolean insertCharacter(int codePoint) {
+    private boolean insertCharacter(KeyInputEventParams input) {
+        int codePoint = input.keyCode;
         if (!isTypeableCharacter(codePoint)) {
             throw new InvalidArgumentException(String.format(
                     "The code point %s is neither a known W3C special key nor a printable character " +
                     "that could be typed", codePoint));
         }
-        if (touches.keyboard.metaState() != 0) {
+        if (touches.keyboard.metaStateFor(input.sourceId) != 0) {
             throw new InvalidArgumentException(String.format(
                     "Cannot type the character with the code point %s while modifier keys are pressed",
                     codePoint));
@@ -351,7 +352,7 @@ public class ActionsExecutor {
                 // The virtual keyboard layout knows only about Latin characters
                 // The character is typed on key down, same as regular keys, so the order of
                 // characters is preserved when a client presses all the keys before releasing them
-                return keyAction != KeyEvent.ACTION_DOWN || insertCharacter(keyCode);
+                return keyAction != KeyEvent.ACTION_DOWN || insertCharacter(eventParam);
             }
             boolean result = true;
             for (KeyEvent event : events) {

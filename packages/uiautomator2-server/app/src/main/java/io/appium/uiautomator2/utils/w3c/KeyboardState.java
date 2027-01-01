@@ -70,13 +70,18 @@ final class KeyboardState {
     }
 
     int metaState() {
-        return metaStateExcept(null);
+        return metaState(null, null);
     }
 
-    private int metaStateExcept(HeldKey released) {
+    int metaStateFor(String source) {
+        return metaState(source, null);
+    }
+
+    // Key events use their own keyboard. Pointer and wheel events use all keyboards.
+    private int metaState(String source, HeldKey released) {
         int mask = 0;
         for (HeldKey key : held) {
-            if (key != released) {
+            if (key != released && (source == null || source.equals(key.source))) {
                 mask |= key.modifier;
             }
         }
@@ -103,7 +108,7 @@ final class KeyboardState {
         }
         HeldKey key = held.get(index);
         boolean up = input.keyAction == KeyEvent.ACTION_UP;
-        int modifiers = metaStateExcept(up ? key : null);
+        int modifiers = metaState(key.source, up ? key : null);
         KeyEvent event = key.event(input.keyAction, now, metaState | modifiers, 0);
         boolean sent = key.isSystemMeta() || CustomUiDevice.getInstance().injectInputEvent(event);
         if (sent && held.contains(key)) {
@@ -137,7 +142,7 @@ final class KeyboardState {
         if (key.isSystemMeta()) {
             return true;
         }
-        KeyEvent up = key.event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), metaState(),
+        KeyEvent up = key.event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), metaStateFor(key.source),
                 cancel ? KeyEvent.FLAG_CANCELED : 0);
         CustomUiDevice device = CustomUiDevice.getInstance();
         return cancel ? device.injectInputEventAsync(up) : device.injectInputEvent(up);
