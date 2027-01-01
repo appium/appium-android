@@ -628,20 +628,12 @@ public class ActionsTokenizer {
                 throw new ActionsParseException("Another pointer of this type is already pressed");
             }
             int button = extractButton(gesture);
-            if (isPointerDown && button == recentButton) {
-                return;
-            }
-            if (!touch && isPointerDown) {
+            if (isPointerDown) {
+                if (button == recentButton) {
+                    return;
+                }
                 throw new ActionsParseException("Cannot press pointer button " + button
                         + " while button " + recentButton + " is already held by '" + actionId + "'");
-            }
-            if (isPointerDown || recentDownDelta == timeDelta) {
-                throw new ActionsParseException(
-                    String.format(
-                        "You cannot perform two or more '%s' actions without a pause between them at " +
-                                "%sms in '%s' chain", gesture.type, timeDelta, actionId
-                    )
-                );
             }
 
             chainEntryPointDelta = timeDelta;

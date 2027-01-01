@@ -1377,6 +1377,20 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void pauseDoesNotAllowAnotherButtonOnAHeldFinger() {
+        String down = DOWN.replace("}", ",\"pressure\":0.5}");
+        assertTrue(perform(finger("a", move(10), down)));
+
+        ActionsParseException error = assertThrows(ActionsParseException.class,
+                () -> perform(finger("a", PAUSE, "{\"type\":\"pointerDown\",\"button\":1}")));
+        assertTrue(error.getMessage().contains("button 1 while button 0 is already held by 'a'"));
+
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+        assertEquals(Arrays.asList(0.5f, 0.5f), pressures);
+    }
+
+    @Test
     public void rejectingASecondMouseButtonPreservesTheFirstPress() {
         assertTrue(perform(mouse(move(10), DOWN)));
         ActionsParseException error = assertThrows(ActionsParseException.class,
