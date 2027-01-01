@@ -74,36 +74,12 @@ final class RepeatedTaps {
             return false;
         }
         List<W3CGestureModel> ticks = items.get(0).actions;
-        if (matchesHeldTaps(items, ticks.size())) {
-            return true;
-        }
-        int cycle = TAP_CYCLE.length;
-        if (ticks.size() < 2 * cycle - 1 || (ticks.size() + 1) % cycle != 0) {
+        int size = ticks.size();
+        if (size == 0) {
             return false;
         }
-        for (W3CItemModel item : items) {
-            if (!ACTION_TYPE_POINTER.equals(item.type)
-                    || ActionsTokenizer.actionToToolType(item) != MotionEvent.TOOL_TYPE_FINGER
-                    || item.actions.size() != ticks.size()) {
-                return false;
-            }
-            for (int i = 0; i < ticks.size(); i++) {
-                if (!matchesTick(item.actions.get(i), TAP_CYCLE[i % cycle], ticks.get(i).duration)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    // The stationary sources press before the first tap and release after
-    // the last gap. A separate group taps in lockstep between these boundaries.
-    private static boolean matchesHeldTaps(List<W3CItemModel> items, int size) {
-        int count = size - FIRST_TAP - 1;
-        if (items.size() < 2 || count < 2 * TAP_CYCLE.length || count % TAP_CYCLE.length != 0) {
-            return false;
-        }
-        List<W3CGestureModel> taps = null;
+        // A tapping finger starts with a pause only when another finger stays down.
+        List<W3CGestureModel> innerTaps = null;
         for (W3CItemModel item : items) {
             if (!ACTION_TYPE_POINTER.equals(item.type)
                     || ActionsTokenizer.actionToToolType(item) != MotionEvent.TOOL_TYPE_FINGER
@@ -111,25 +87,44 @@ final class RepeatedTaps {
                 return false;
             }
             if (ACTION_ITEM_TYPE_PAUSE.equals(item.actions.get(0).type)) {
-                taps = item.actions;
+                innerTaps = item.actions;
             }
         }
-        if (taps == null) {
+        if (innerTaps != null) {
+            return matchesHeldTaps(items, innerTaps);
+        }
+
+        // A plain sequence ends on UP, without a trailing pause.
+        int cycle = TAP_CYCLE.length;
+        if (size < 2 * cycle - 1 || (size + 1) % cycle != 0) {
             return false;
         }
-        boolean held = false;
+        for (W3CItemModel item : items) {
+            if (!matchesCycles(item.actions, ticks, 0, size)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesHeldTaps(List<W3CItemModel> items, List<W3CGestureModel> taps) {
+        int count = taps.size() - FIRST_TAP - 1;
+        if (items.size() < 2 || count < 2 * TAP_CYCLE.length || count % TAP_CYCLE.length != 0) {
+            return false;
+        }
+        boolean hasStationaryContact = false;
         for (W3CItemModel item : items) {
             List<W3CGestureModel> actions = item.actions;
             if (ACTION_ITEM_TYPE_POINTER_MOVE.equals(actions.get(0).type)) {
                 if (!isStationaryContact(actions, taps)) {
                     return false;
                 }
-                held = true;
+                hasStationaryContact = true;
             } else if (!matchesInnerTaps(actions, taps)) {
                 return false;
             }
         }
-        return held;
+        return hasStationaryContact;
     }
 
     private static boolean isStationaryContact(List<W3CGestureModel> actions, List<W3CGestureModel> taps) {
@@ -154,8 +149,13 @@ final class RepeatedTaps {
                 || !waitsFor(actions.get(last), null)) {
             return false;
         }
-        for (int i = FIRST_TAP; i < last; i++) {
-            String expected = TAP_CYCLE[(i - FIRST_TAP) % TAP_CYCLE.length];
+        return matchesCycles(actions, taps, FIRST_TAP, last);
+    }
+
+    private static boolean matchesCycles(List<W3CGestureModel> actions, List<W3CGestureModel> taps,
+                                         int start, int end) {
+        for (int i = start; i < end; i++) {
+            String expected = TAP_CYCLE[(i - start) % TAP_CYCLE.length];
             if (!matchesTick(actions.get(i), expected, taps.get(i).duration)) {
                 return false;
             }
