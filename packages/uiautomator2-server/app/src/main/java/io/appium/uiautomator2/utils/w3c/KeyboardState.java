@@ -58,6 +58,13 @@ final class KeyboardState {
                     action == KeyEvent.ACTION_DOWN ? successfulDowns : 0, metaState,
                     KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags);
         }
+
+        boolean release(int metaState, boolean cancel) {
+            KeyEvent up = event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), metaState,
+                    cancel ? KeyEvent.FLAG_CANCELED : 0);
+            CustomUiDevice device = CustomUiDevice.getInstance();
+            return cancel ? device.injectInputEventAsync(up) : device.injectInputEvent(up);
+        }
     }
 
     private final List<HeldKey> held = new ArrayList<>();
@@ -127,11 +134,8 @@ final class KeyboardState {
         boolean success = true;
         while (held.size() > start) {
             HeldKey key = held.remove(held.size() - 1);
-            KeyEvent up = key.event(KeyEvent.ACTION_UP, SystemClock.uptimeMillis(), 0,
-                    cancel ? KeyEvent.FLAG_CANCELED : 0);
             try {
-                CustomUiDevice device = CustomUiDevice.getInstance();
-                success &= cancel ? device.injectInputEventAsync(up) : device.injectInputEvent(up);
+                success &= key.release(0, cancel);
             } catch (RuntimeException e) {
                 success = false;
                 Logger.warn("Could not release key: " + e.getMessage());

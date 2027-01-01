@@ -243,6 +243,24 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void failedReleaseStillAttemptsEveryKeyInReverseOrderOnlyOnce() {
+        List<KeyEvent> keys = captureKeys();
+        String a = "{\"type\":\"keyDown\",\"value\":\"a\"}";
+        String b = "{\"type\":\"keyDown\",\"value\":\"b\"}";
+        assertTrue(perform(keySource("k", a, b, a)));
+
+        rejectKeys = true;
+        assertFalse(touches.release());
+        assertTrue(touches.release());
+        assertEquals(5, keys.size());
+        assertEquals(KeyEvent.ACTION_UP, keys.get(3).getAction());
+        assertEquals(KeyEvent.KEYCODE_B, keys.get(3).getKeyCode());
+        assertEquals(KeyEvent.ACTION_UP, keys.get(4).getAction());
+        assertEquals(KeyEvent.KEYCODE_A, keys.get(4).getKeyCode());
+        assertEquals(keys.get(0).getDownTime(), keys.get(4).getDownTime());
+    }
+
+    @Test
     public void rejectedRepeatDoesNotAdvanceTheNextRepeatCount() {
         List<KeyEvent> keys = captureKeys();
         String down = "{\"type\":\"keyDown\",\"value\":\"a\"}";
