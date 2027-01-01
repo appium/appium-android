@@ -34,7 +34,7 @@ import io.appium.uiautomator2.utils.Logger;
 
 /** Session pointer state shared across POST /actions calls. */
 public class TouchState {
-    private static class Finger {
+    static final class Finger {
         final String source;
         final int button;
         final MotionEvent.PointerProperties properties = new MotionEvent.PointerProperties();
@@ -260,13 +260,13 @@ public class TouchState {
     }
 
     @Nullable
-    MotionEvent.PointerCoords coordinates(String source) {
+    Finger pressedFinger(String source) {
         int index = indexOf(source);
-        return index < 0 ? lastMove(source) : pressed.get(index).coords;
+        return index < 0 ? null : pressed.get(index);
     }
 
     boolean isPressed(String source) {
-        return indexOf(source) >= 0;
+        return pressedFinger(source) != null;
     }
 
     boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState) {

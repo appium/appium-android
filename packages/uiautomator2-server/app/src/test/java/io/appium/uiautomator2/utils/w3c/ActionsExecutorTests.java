@@ -19,6 +19,7 @@ package io.appium.uiautomator2.utils.w3c;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -75,6 +76,7 @@ public class ActionsExecutorTests {
     private final List<String> events = new ArrayList<>();
     private final List<Long> motionDownTimes = new ArrayList<>();
     private final List<Integer> buttonStates = new ArrayList<>();
+    private final List<Integer> motionSources = new ArrayList<>();
     private final List<Float> pressures = new ArrayList<>();
     private final List<Float> sizes = new ArrayList<>();
     private final TouchState touches = new TouchState();
@@ -99,6 +101,7 @@ public class ActionsExecutorTests {
             }
             motionDownTimes.add(event.getDownTime());
             buttonStates.add(event.getButtonState());
+            motionSources.add(event.getSource());
             pressures.add(event.getPressure());
             sizes.add(event.getSize());
             events.add(description.toString());
@@ -273,6 +276,36 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList(0.5f, 0.5f, 0.25f, 0.25f,
                 0.5f, 0.5f, 0.25f, 0.25f,
                 0.5f, 0.5f, 0.25f, 0.25f), pressures);
+    }
+
+    @Test
+    public void repeatedTouchDownAcrossRequestsKeepsTheOriginalPressure() {
+        String position = move(10).replace("}", ",\"pressure\":0.25}");
+        String down = DOWN.replace("}", ",\"pressure\":0.5}");
+        for (String repeat : new String[]{DOWN, DOWN.replace("}", ",\"pressure\":0.75}")}) {
+            assertTrue(perform(finger("a", position, down)));
+            assertTrue(perform(finger("a", repeat, UP, DOWN, UP)));
+        }
+        assertEquals(Arrays.asList(0.5f, 0.5f, 0.25f, 0.25f, 0.5f, 0.5f, 0.25f, 0.25f), pressures);
+    }
+
+    @Test
+    public void timedPenHoverUsesStylusSourceAndZeroPressureUntilContact() {
+        String hover = move(40, 60).replace("}", ",\"pressure\":0.25}");
+        String drag = move(70, 60).replace("}", ",\"pressure\":0.5}");
+        assertTrue(perform(pen(move(10), hover)));
+        assertEquals(Arrays.asList("ACTION_HOVER_ENTER 0@10", "ACTION_HOVER_MOVE 0@30",
+                "ACTION_HOVER_EXIT 0@40"), events);
+        assertEquals(Arrays.asList(InputDevice.SOURCE_STYLUS, InputDevice.SOURCE_STYLUS,
+                InputDevice.SOURCE_STYLUS), motionSources);
+        assertTrue(perform(pen(DOWN, drag, UP)));
+        assertEquals(Arrays.asList(0f, 0f, 0f, 0.25f, 0.5f, 0.5f, 0.5f), pressures);
+    }
+
+    @Test
+    public void mouseHoverDoesNotSendDefaultContactPressure() {
+        assertTrue(perform(mouse(move(10), move(40, 60), DOWN, UP)));
+        assertEquals(Arrays.asList(0f, 0f, 0f, 1f, 1f), pressures);
     }
 
     @Test

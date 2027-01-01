@@ -336,6 +336,24 @@ public class InputEventsTest extends BaseTest {
     }
 
     @Test
+    public void repeatedTouchDownPreservesPressureAndClicksOnce() {
+        String position = move("input_check").replace("}", ",\"pressure\":0.25}");
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
+        send(finger("a", position, down));
+        send(finger("a", DOWN, UP));
+
+        JsonObject report = read();
+        assertSingleClick(report);
+        JsonArray events = report.getAsJsonArray("events");
+        assertEquals(report.toString(), 2, events.size());
+        assertEquals("ACTION_DOWN", event(events, 0).get("action").getAsString());
+        assertEquals("ACTION_UP", event(events, 1).get("action").getAsString());
+        assertEquals(event(events, 0).get("downTime"), event(events, 1).get("downTime"));
+        assertEquals(0.5, pointer(events, 0, 0).get("pressure").getAsDouble(), 0.001);
+        assertEquals(0.5, pointer(events, 1, 0).get("pressure").getAsDouble(), 0.001);
+    }
+
+    @Test
     public void secondPenStrokeUsesLastMovePressureAcrossRequests() {
         String position = move("input_pad").replace("}", ",\"pressure\":0.25}");
         String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
