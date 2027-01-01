@@ -226,9 +226,26 @@ public class ActionsExecutorTests {
         doAnswer(call -> {
             keys.add(call.getArgument(0));
             SystemClock.sleep(5);
-            return true;
+            return !rejectKeys;
         }).when(device).injectInputEvent(any(KeyEvent.class));
         return keys;
+    }
+
+    @Test
+    public void rejectedRepeatDoesNotAdvanceTheNextRepeatCount() {
+        List<KeyEvent> keys = captureKeys();
+        String down = "{\"type\":\"keyDown\",\"value\":\"a\"}";
+        assertTrue(perform(keySource("k", down)));
+        rejectKeys = true;
+        assertFalse(perform(keySource("k", down)));
+        rejectKeys = false;
+        assertTrue(perform(keySource("k", down)));
+        assertTrue(touches.release());
+        assertEquals(4, keys.size());
+        assertEquals(1, keys.get(1).getRepeatCount());
+        assertEquals(1, keys.get(2).getRepeatCount());
+        assertEquals(keys.get(0).getDownTime(), keys.get(2).getDownTime());
+        assertEquals(KeyEvent.ACTION_UP, keys.get(3).getAction());
     }
 
     @Test
