@@ -20,6 +20,8 @@ import android.os.SystemClock;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 
+import androidx.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -34,13 +36,21 @@ final class KeyboardState {
         final int value;
         final int code;
         final long downTime;
-        int successfulDowns;
+        private int successfulDowns;
 
         HeldKey(KeyInputEventParams input, int code, long downTime) {
             this.source = input.sourceId;
             this.value = input.keyCode;
             this.code = code;
             this.downTime = downTime;
+        }
+
+        boolean matches(KeyInputEventParams input, int keyCode) {
+            return code == keyCode && value == input.keyCode && source.equals(input.sourceId);
+        }
+
+        void recordDown() {
+            successfulDowns++;
         }
 
         KeyEvent event(int action, long now, int metaState, int flags) {
@@ -52,49 +62,64 @@ final class KeyboardState {
 
     private final List<HeldKey> held = new ArrayList<>();
     // Keys held before this command must survive a failure in an unrelated input source.
-    private int committed;
+    private int committedCount;
+
+    @Nullable
+    private HeldKey findOrPress(KeyInputEventParams input, int code, long now) {
+        for (HeldKey key : held) {
+            if (key.matches(input, code)) {
+                return key;
+            }
+        }
+        if (input.keyAction == KeyEvent.ACTION_UP) {
+            return null;
+        }
+        // Even a timed-out DOWN may reach Android. Track it for failure cleanup.
+        HeldKey key = new HeldKey(input, code, now);
+        held.add(key);
+        return key;
+    }
 
     boolean send(KeyInputEventParams input, int code, int metaState) {
         long now = SystemClock.uptimeMillis();
-        int index = 0;
-        for (; index < held.size(); index++) {
-            HeldKey candidate = held.get(index);
-            if (candidate.code == code && candidate.value == input.keyCode
-                    && candidate.source.equals(input.sourceId)) {
-                break;
-            }
+        HeldKey key = findOrPress(input, code, now);
+        if (key == null) {
+            return true;
         }
-        if (index == held.size()) {
-            if (input.keyAction == KeyEvent.ACTION_UP) {
-                return true;
-            }
-            held.add(new HeldKey(input, code, now));
-        }
-        HeldKey key = held.get(index);
+
         KeyEvent event = key.event(input.keyAction, now, metaState, 0);
         boolean sent = CustomUiDevice.getInstance().injectInputEvent(event);
-        if (sent && input.keyAction == KeyEvent.ACTION_DOWN) {
-            key.successfulDowns++;
-        } else if (sent) {
-            held.remove(index);
-            if (index < committed) {
-                committed--;
-            }
-        }
         MotionEventInjector.logEvent(event, now, sent);
-        return sent;
+        // Session teardown can clear the keys during injection.
+        int index = held.indexOf(key);
+        if (!sent || index < 0) {
+            return false;
+        }
+        if (input.keyAction == KeyEvent.ACTION_UP) {
+            forget(index);
+        } else {
+            key.recordDown();
+        }
+        return true;
+    }
+
+    private void forget(int index) {
+        held.remove(index);
+        if (index < committedCount) {
+            committedCount--;
+        }
     }
 
     void commit() {
-        committed = held.size();
+        committedCount = held.size();
     }
 
     void cancelNewKeys() {
-        releaseFrom(committed, true);
+        releaseFrom(committedCount, true);
     }
 
     boolean releaseAll(boolean cancel) {
-        committed = 0;
+        committedCount = 0;
         return releaseFrom(0, cancel);
     }
 

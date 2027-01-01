@@ -841,6 +841,16 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void closeDuringKeyUpDoesNotRemoveAnAlreadyClearedKey() {
+        String down = "{\"type\":\"keyDown\",\"value\":\"\\uE007\"}";
+        assertTrue(perform(keySource("k", down)));
+        closeOnKey = true;
+        assertFalse(perform(keySource("k", down.replace("Down", "Up"))));
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("keyDown", "keyUp", "asyncKeyUp"), events);
+    }
+
+    @Test
     public void closeStopsTheNextKeyTickAtTheSameTimestamp() {
         closeOnKey = true;
         String keys = "{\"type\":\"key\",\"id\":\"keys\",\"actions\":["
