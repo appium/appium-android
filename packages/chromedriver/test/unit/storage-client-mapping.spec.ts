@@ -166,7 +166,13 @@ describe('ChromedriverStorageClient mapping retrieval', function () {
     beforeEach(function () {
       const etag = createHash('md5').update(archive).digest('hex');
       responses['/legacy'] = toLegacyIndex(
-        [...LEGACY_KEYS, legacyKey, '2.6/chromedriver_win32.zip', '2.6/chromedriver_win32_debug_symbols.zip'],
+        [
+          ...LEGACY_KEYS,
+          legacyKey,
+          '2.6/chromedriver_win32.zip',
+          '2.6/chromedriver_win32_debug.zip',
+          '2.6/chromedriver_win32_debug_symbols.zip',
+        ],
         etag,
       );
       for (const version of [...LEGACY_VERSIONS, legacy, '2.6']) {
@@ -187,7 +193,11 @@ describe('ChromedriverStorageClient mapping retrieval', function () {
       ['legacy versions', {versions: ['2.46', legacy]}, ['2.46/chromedriver_win32.zip', legacyKey]],
       ['modern versions', {versions: [modern, '116.0.5791.0']}, [modernKey, '116.0.5791.0/chromedriver-win64.zip']],
       ['a mix of win32-only and native versions', {versions: [legacy, modern]}, [legacyKey, modernKey]],
-      ['a release with debug symbols', {versions: ['2.6', modern]}, ['2.6/chromedriver_win32.zip', modernKey]],
+      [
+        'a release with debug and symbols archives',
+        {versions: ['2.6', modern]},
+        ['2.6/chromedriver_win32.zip', modernKey],
+      ],
       ['an unfiltered sync', {}, [modernKey, '116.0.5791.0/chromedriver-win64.zip']],
       ['an exact browser match', {minBrowserVersion: 114}, [legacyKey]],
       ['the closest older browser match', {minBrowserVersion: 72}, ['2.46/chromedriver_win32.zip']],
