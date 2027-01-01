@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.14](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.13...appium-uiautomator2-server@11.10.14) (2027-01-01)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve timing across repeated viewport taps ([#323](https://github.com/appium/appium-android/issues/323)) ([b0b2b44](https://github.com/appium/appium-android/commit/b0b2b4487b3ab35eee7130543b61d39869f2862f))
+
+
 ## [11.10.13](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.12...appium-uiautomator2-server@11.10.13) (2027-01-01)
 
 **Note:** Version bump only for package appium-uiautomator2-server
