@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.1.1](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.0...appium-android-driver@17.1.1) (2027-01-01)
+
+### Code Refactoring
+
+* **driver-lib:** gather the capability checks in lib/capabilities ([#322](https://github.com/appium/appium-android/issues/322)) ([29bdda0](https://github.com/appium/appium-android/commit/29bdda019a0b6309af3c298de54589b3705982da))
+
+
 ## [17.1.0](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.28...appium-android-driver@17.1.0) (2026-12-31)
 
 ### Features

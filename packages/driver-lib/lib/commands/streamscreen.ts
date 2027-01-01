@@ -9,7 +9,7 @@ import type {ADB} from 'appium-adb';
 import {waitForCondition} from 'asyncbox';
 import {SubProcess, exec} from 'teen_process';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {DeviceInfo, InitGStreamerPipelineOpts} from './types.js';
 

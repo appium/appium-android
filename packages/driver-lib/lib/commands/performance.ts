@@ -2,7 +2,7 @@ import {util} from '@appium/support';
 import {retryInterval} from 'asyncbox';
 import type {ExecError} from 'teen_process';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {PerformanceDataType} from './types.js';
 

@@ -6,7 +6,7 @@ import type {ADB} from 'appium-adb';
 import {waitForCondition} from 'asyncbox';
 import {exec, type SubProcess} from 'teen_process';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {StartScreenRecordingOpts, StopScreenRecordingOpts, ScreenRecordingProperties} from './types.js';
 
