@@ -22,6 +22,7 @@
     "./index.mjs",
     "./index.d.mts",
     "./apks",
+    "./docs",
     "CHANGELOG.md"
   ],
   "type": "module",
