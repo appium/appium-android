@@ -70,10 +70,6 @@ public class ActionsTokenizer {
     private long[] tickStarts;
     private long[] tickDurations;
 
-    public ActionsTokenizer() {
-        this(new TouchState());
-    }
-
     ActionsTokenizer(TouchState touches) {
         this.touches = touches;
     }

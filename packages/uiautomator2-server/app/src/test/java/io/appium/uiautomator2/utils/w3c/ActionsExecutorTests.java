@@ -1474,7 +1474,9 @@ public class ActionsExecutorTests {
     private static ActionsExecutor executorOfWheelItems(String items) {
         final String json = "[ {\"type\": \"wheel\", \"id\": \"wheel\", \"actions\": [" + items + "]} ]";
         final List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
-        return new ActionsExecutor(new ActionsTokenizer().tokenize(new ActionsPreprocessor().preprocess(models)));
+        TouchState state = new TouchState();
+        ActionTokens tokens = new ActionsTokenizer(state).tokenize(new ActionsPreprocessor().preprocess(models));
+        return new ActionsExecutor(tokens, state);
     }
 
     @Test
