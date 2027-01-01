@@ -82,6 +82,7 @@ public class ActionsExecutorTests {
     private long earlyWakeNs;
     private long injectionDelayNs;
     private long liftDelayNs;
+    private long pointerLiftDelayNs;
     private final List<Long> injectionStarts = new ArrayList<>();
     private Runnable onWait;
 
@@ -92,6 +93,9 @@ public class ActionsExecutorTests {
         Answer<Boolean> inject = call -> {
             MotionEvent event = call.getArgument(0);
             injectionStarts.add(nowNs);
+            if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP) {
+                nowNs += pointerLiftDelayNs;
+            }
             if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                 nowNs += liftDelayNs;
             }
@@ -512,11 +516,35 @@ public class ActionsExecutorTests {
         assertTrue(events.get(3).contains("0@10"));
         assertFalse(touches.hasPressedPointers());
 
-        // When dispatch takes 18 ms the old 20 ms floor could lift at 40 ms.
+        // A 40 ms hold can absorb the 5 ms press. The gap starts after the lift returns.
         injectionStarts.clear();
-        injectionDelayNs = 18_000_000L;
-        assertTrue(performWithClock(anchor, tap));
-        assertTrue(injectionStarts.get(2) - injectionStarts.get(1) >= 58_000_000L);
+        injectionDelayNs = 5_000_000L;
+        pointerLiftDelayNs = 5_000_000L;
+        assertTrue(performWithClock(anchor, tap.replace(hold, gap)));
+        assertEquals(40_000_000L, injectionStarts.get(2) - injectionStarts.get(1));
+        assertEquals(85_000_000L, injectionStarts.get(3) - injectionStarts.get(1));
+
+        injectionStarts.clear();
+        injectionDelayNs = 32_000_000L;
+        assertTrue(performWithClock(anchor, tap.replace(hold, gap)));
+        assertEquals(52_000_000L, injectionStarts.get(2) - injectionStarts.get(1));
+    }
+
+    @Test
+    public void stationaryPausesCanOnlyMirrorActualTapPauses() {
+        String wait = "{\"type\":\"pause\"}";
+        String gap = "{\"type\":\"pause\",\"duration\":40}";
+        String huge = ",\"duration\":1000000000000}";
+        String tap = finger("tap", wait, wait, gap, move(20), DOWN.replace("}", huge),
+                gap, UP.replace("}", huge), gap, move(30), DOWN, gap, UP, gap, wait);
+        String anchor = finger("held", move(10), DOWN, gap, wait, wait, gap, wait, gap,
+                wait, wait, wait, wait, wait, UP);
+        assertTrue(RepeatedTaps.matches(parseSources(anchor, tap), touches));
+        for (int tick : new int[]{4, 6}) {
+            List<W3CItemModel> sources = parseSources(anchor, tap);
+            sources.get(0).actions.get(tick).duration = 1_000_000_000_000L;
+            assertFalse(RepeatedTaps.matches(sources, touches));
+        }
     }
 
     @Test

@@ -6,7 +6,7 @@ import type {ADB} from 'appium-adb';
 import {DEFAULT_WS_PATHNAME_PREFIX} from 'appium/driver.js';
 import {WebSocket, WebSocketServer} from 'ws';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import {GET_SERVER_LOGS_FEATURE, toLogRecord, nativeLogEntryToSeleniumEntry, type LogEntry} from '../utils.js';
 import {BIDI_EVENT_NAME, LOG_ENTRY_ADDED_EVENT} from './bidi/constants.js';

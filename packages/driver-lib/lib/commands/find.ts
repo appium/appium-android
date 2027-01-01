@@ -3,7 +3,7 @@ import type {Element} from '@appium/types';
 import {errors, isErrorType} from 'appium/driver.js';
 import {ConditionUnmetError} from 'asyncbox';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {FindElementOpts} from './types.js';
 

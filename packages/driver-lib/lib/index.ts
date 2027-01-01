@@ -8,7 +8,8 @@ export const utils = {
   runCleanup,
 } as const;
 export type * from './commands/types.js';
-export {ANDROID_DRIVER_CONSTRAINTS as commonCapConstraints} from './constraints.js';
+export {ANDROID_DRIVER_CONSTRAINTS as commonCapConstraints} from './capabilities/constraints.js';
+export type {AndroidDriverCaps, AndroidDriverOpts, W3CAndroidDriverCaps} from './capabilities/types.js';
 export * from './driver.js';
 export * as doctor from './doctor/checks.js';
 

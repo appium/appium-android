@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fs, tempDir, util} from '@appium/support';
 import {errors} from 'appium/driver.js';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 
 declare module '../driver.js' {
