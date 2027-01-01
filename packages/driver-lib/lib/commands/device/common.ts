@@ -9,11 +9,16 @@ import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
 import type {AndroidDriver} from '../../driver.js';
 import {GET_SERVER_LOGS_FEATURE, nativeLogEntryToSeleniumEntry} from '../../utils.js';
 import {makeLogcatLevelTransformer} from '../bidi/logcat-level.js';
-import {setMockLocationApp} from '../geolocation.js';
-import {hideKeyboardCompletely, initUnicodeKeyboard} from '../keyboard.js';
-import {adjustTimeZone} from '../time.js';
 import type {ADBDeviceInfo, ADBLaunchInfo} from '../types.js';
-import {createBaseADB, prepareEmulator, pushSettingsApp} from './utils.js';
+import {
+  adjustTimeZone,
+  createBaseADB,
+  hideKeyboardCompletely,
+  initUnicodeKeyboard,
+  prepareEmulator,
+  pushSettingsApp,
+  setMockLocationApp,
+} from './utils.js';
 
 declare module '../../driver.js' {
   interface AndroidDriver<C extends AndroidDriverConstraints> {

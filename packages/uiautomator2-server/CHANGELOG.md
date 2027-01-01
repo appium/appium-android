@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.16](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.15...appium-uiautomator2-server@11.10.16) (2027-01-01)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve key repeats and ignore keyUp with a mismatched source ID ([#325](https://github.com/appium/appium-android/issues/325)) ([4098aa3](https://github.com/appium/appium-android/commit/4098aa3a069ac5137b88261f36fd6a278999a350))
+
+
+## [11.10.15](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.14...appium-uiautomator2-server@11.10.15) (2027-01-01)
+
+### Bug Fixes
+
+* **uiautomator2-server:** map pen button 2 to primary, preserve strokes and pressure ([#313](https://github.com/appium/appium-android/issues/313)) ([b977ad3](https://github.com/appium/appium-android/commit/b977ad33939f7289d1c0f2a9bf3c46a0d7a4415c))
+
+
 ## [11.10.14](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.13...appium-uiautomator2-server@11.10.14) (2027-01-01)
 
 ### Bug Fixes

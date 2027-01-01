@@ -5,15 +5,18 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {util, net as supportNet} from '@appium/support';
-import type {StringRecord} from '@appium/types';
+import type {ExternalDriver, StringRecord} from '@appium/types';
+import type {ADB} from 'appium-adb';
 import {Chromedriver} from 'appium-chromedriver';
 import type {ChromedriverOpts} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
+import type {BaseDriver} from 'appium/driver.js';
 import {ConditionUnmetError, sleep, waitForCondition} from 'asyncbox';
 import axios from 'axios';
+import type {LRUCache} from 'lru-cache';
 
+import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
 import type {AndroidDriverOpts} from '../../capabilities/types.js';
-import type {AndroidDriver} from '../../driver.js';
 import type {
   GetWebviewsOpts,
   WebviewsMapping,
@@ -90,6 +93,22 @@ const DEVTOOLS_PORT_ALLOCATION_GUARD = util.getLockFileGuard(path.resolve(os.tmp
   tryRecovery: true,
 });
 
+/** What these helpers need from the driver. */
+type ContextHost = Pick<
+  BaseDriver<AndroidDriverConstraints>,
+  'log' | 'opts' | 'basePath' | 'isFeatureEnabled' | 'findElOrEls'
+> & {
+  adb: ADB;
+  click(elementId: string): Promise<void>;
+  curContext: string;
+  chromedriver?: Chromedriver;
+  proxyCommand?: ExternalDriver['proxyCommand'];
+  proxyReqRes?: (...args: any) => any;
+  _chromedriverCapsCache: LRUCache<string, StringRecord>;
+  _bidiProxyUrl: string | null;
+  getCurrentActivity(): Promise<string>;
+};
+
 // #region Exported Functions
 
 /**
@@ -116,7 +135,7 @@ export function getChromePkg(
  * @returns An array of webview context names
  */
 export function parseWebviewNames(
-  this: AndroidDriver,
+  this: ContextHost,
   webviewsMapping: WebviewsMapping[],
   options: GetWebviewsOpts & {isChromeSession?: boolean} = {},
 ): string[] {
@@ -155,7 +174,7 @@ export function parseWebviewNames(
  * @param opts - Options for webview discovery including device socket, port, and collection settings
  * @returns An array of webview mapping objects
  */
-export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsOpts = {}): Promise<WebviewsMapping[]> {
+export async function getWebViewsMapping(this: ContextHost, opts: GetWebviewsOpts = {}): Promise<WebviewsMapping[]> {
   const {
     androidDeviceSocket = null,
     ensureWebviewsHavePages = true,
@@ -253,7 +272,7 @@ export async function getWebViewsMapping(this: AndroidDriver, opts: GetWebviewsO
  * @returns A configured Chromedriver instance
  */
 export async function setupNewChromedriver(
-  this: AndroidDriver,
+  this: ContextHost,
   opts: AndroidDriverOpts & Record<string, any>,
   curDeviceId: string,
   context?: string,
@@ -346,7 +365,7 @@ export async function setupNewChromedriver(
  * @returns The Chromedriver instance (possibly restarted)
  */
 export async function setupExistingChromedriver<T extends Chromedriver>(
-  this: AndroidDriver,
+  this: ContextHost,
   chromedriver: T,
   context: string,
 ): Promise<T> {
@@ -372,7 +391,7 @@ export async function setupExistingChromedriver<T extends Chromedriver>(
  *
  * @returns True if the '--no-first-run' argument is present in chromeOptions
  */
-export function shouldDismissChromeWelcome(this: AndroidDriver): boolean {
+export function shouldDismissChromeWelcome(this: ContextHost): boolean {
   return (
     !!this.opts.chromeOptions &&
     Array.isArray(this.opts.chromeOptions.args) &&
@@ -384,7 +403,7 @@ export function shouldDismissChromeWelcome(this: AndroidDriver): boolean {
  * Dismisses the Chrome welcome dialog if it appears.
  * Handles both the terms acceptance and sign-in dialog.
  */
-export async function dismissChromeWelcome(this: AndroidDriver): Promise<void> {
+export async function dismissChromeWelcome(this: ContextHost): Promise<void> {
   this.log.info('Trying to dismiss Chrome welcome');
   const activity = await this.getCurrentActivity();
   if (activity !== 'org.chromium.chrome.browser.firstrun.FirstRunActivity') {
@@ -487,7 +506,7 @@ async function reinitializeSession(cd: Chromedriver): ReturnType<Chromedriver['s
  * @returns `true` if the session is usable again
  */
 async function restoreChromedriver(
-  this: AndroidDriver,
+  this: ContextHost,
   cd: Chromedriver,
   failedSessionId: string | null,
 ): Promise<boolean> {
@@ -603,7 +622,7 @@ function isSafeToReplay(url?: string, method?: string): boolean {
  * A previous restore might have timed out and left Chromedriver offline (or a restore might be in progress).
  * Try to bring it back before sending the next command to it.
  */
-async function recoverIfOffline(this: AndroidDriver, cd: Chromedriver): Promise<void> {
+async function recoverIfOffline(this: ContextHost, cd: Chromedriver): Promise<void> {
   if (cd.state === Chromedriver.STATE_RESTARTING) {
     await restoreChromedriver.bind(this)(cd, cd.jwproxy.sessionId);
   }
@@ -613,7 +632,7 @@ async function recoverIfOffline(this: AndroidDriver, cd: Chromedriver): Promise<
  * Sends a command to the active Chromedriver through the recovery-aware proxy.
  */
 export async function proxyChromedriverCommand(
-  this: AndroidDriver,
+  this: ContextHost,
   ...args: Parameters<Chromedriver['jwproxy']['command']>
 ): Promise<any> {
   if (!this.proxyCommand) {
@@ -628,7 +647,7 @@ export async function proxyChromedriverCommand(
  * to repeat are then retried once, and the outcome of the retry is returned to the caller.
  * The failure of any other command is returned as is, so the caller can decide whether to repeat it.
  */
-export function bindChromedriverProxy(this: AndroidDriver, cd: Chromedriver): void {
+export function bindChromedriverProxy(this: ContextHost, cd: Chromedriver): void {
   this.chromedriver = cd;
   this.proxyReqRes = async (req: any, res: any) => {
     await recoverIfOffline.bind(this)(cd);
@@ -668,7 +687,7 @@ export function bindChromedriverProxy(this: AndroidDriver, cd: Chromedriver): vo
  * Creates Chromedriver capabilities based on the provided Appium capabilities.
  */
 function createChromedriverCaps(
-  this: AndroidDriver,
+  this: ContextHost,
   opts: any,
   deviceId: string,
   webViewDetails?: WebViewDetails | null,
@@ -771,7 +790,7 @@ function createChromedriverCaps(
  * @throws {Error} If there was an error while allocating the local port
  */
 async function allocateDevtoolsChannel(
-  this: AndroidDriver,
+  this: ContextHost,
   socketName: string,
   webviewDevtoolsPort: number | null = null,
 ): Promise<[string, number]> {
@@ -817,7 +836,7 @@ async function allocateDevtoolsChannel(
  *               properties are falsy then no details collection is performed
  */
 async function collectWebviewsDetails(
-  this: AndroidDriver,
+  this: ContextHost,
   webviewsMapping: WebviewProps[],
   opts: DetailCollectionOptions = {},
   stalledProcs: ReadonlySet<string> = new Set(),
@@ -893,7 +912,7 @@ async function collectWebviewsDetails(
  * Takes a webview name like WEBVIEW_4296 and uses 'adb shell ps' to figure out
  * which app package is associated with that webview.
  */
-async function procFromWebview(this: AndroidDriver, webview: string): Promise<string> {
+async function procFromWebview(this: ContextHost, webview: string): Promise<string> {
   const pidMatch = WEBVIEW_PID_PATTERN.exec(webview);
   if (!pidMatch) {
     throw new Error(`Could not find PID for webview '${webview}'`);
@@ -915,7 +934,7 @@ async function procFromWebview(this: AndroidDriver, webview: string): Promise<st
  * `stalled` holds the sockets whose queued connections are not accepted (e.g. a frozen owner).
  */
 async function getPotentialWebviewProcs(
-  this: AndroidDriver,
+  this: ContextHost,
   detectStalled = true,
 ): Promise<{names: string[]; stalled: Set<string>}> {
   const first = await readUnixSockets.bind(this)();
@@ -948,7 +967,7 @@ async function getPotentialWebviewProcs(
  * as an extra entry with the same path in the connecting state.
  */
 async function readUnixSockets(
-  this: AndroidDriver,
+  this: ContextHost,
 ): Promise<{names: string[]; queued: Set<string>; allMatches: string[]}> {
   const out = await this.adb.shell(['cat', '/proc/net/unix']);
   const names: string[] = [];
@@ -991,7 +1010,7 @@ async function readUnixSockets(
  * @returns The webview process objects with proc and webview properties, and the sockets with unaccepted connections
  */
 async function webviewsFromProcs(
-  this: AndroidDriver,
+  this: ContextHost,
   deviceSocket: string | null = null,
   detectStalled = true,
 ): Promise<{webviews: WebviewProc[]; stalled: Set<string>}> {
@@ -1032,7 +1051,7 @@ async function webviewsFromProcs(
  * Finds a free port for Chromedriver based on the provided port specification.
  * If no specification is provided, finds any available free port.
  */
-async function getChromedriverPort(this: AndroidDriver, portSpec?: PortSpec): Promise<number> {
+async function getChromedriverPort(this: ContextHost, portSpec?: PortSpec): Promise<number> {
   // if the user didn't give us any specific information about chromedriver
   // port ranges, just find any free port
   if (!portSpec) {
@@ -1072,7 +1091,7 @@ async function getChromedriverPort(this: AndroidDriver, portSpec?: PortSpec): Pr
   return foundPort;
 }
 
-function isChromedriverAutodownloadEnabled(this: AndroidDriver): boolean {
+function isChromedriverAutodownloadEnabled(this: ContextHost): boolean {
   if (this.isFeatureEnabled(CHROMEDRIVER_AUTODOWNLOAD_FEATURE)) {
     return true;
   }
@@ -1083,7 +1102,7 @@ function isChromedriverAutodownloadEnabled(this: AndroidDriver): boolean {
   return false;
 }
 
-function cacheChromedriverCaps(this: AndroidDriver, sessionCaps: Record<string, any>, context?: string): void {
+function cacheChromedriverCaps(this: ContextHost, sessionCaps: Record<string, any>, context?: string): void {
   if (!context) {
     return;
   }

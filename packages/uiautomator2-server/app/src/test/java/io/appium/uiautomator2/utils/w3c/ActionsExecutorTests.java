@@ -19,6 +19,7 @@ package io.appium.uiautomator2.utils.w3c;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -34,7 +35,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.stubbing.Answer;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.shadows.ShadowSystemClock;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -71,9 +74,11 @@ public class ActionsExecutorTests {
     public final StaticMocks staticMocks = new StaticMocks();
 
     private final List<String> events = new ArrayList<>();
+    private final List<Long> motionDownTimes = new ArrayList<>();
     private final List<Integer> buttonStates = new ArrayList<>();
     private final List<Integer> motionModifiers = new ArrayList<>();
     private final List<KeyEvent> keyEvents = new ArrayList<>();
+    private final List<Integer> motionSources = new ArrayList<>();
     private final List<Float> pressures = new ArrayList<>();
     private final List<Float> sizes = new ArrayList<>();
     private final TouchState touches = new TouchState();
@@ -108,8 +113,10 @@ public class ActionsExecutorTests {
             for (int i = 0; i < event.getPointerCount(); i++) {
                 description.append(" ").append(event.getPointerId(i)).append("@").append((int) event.getX(i));
             }
+            motionDownTimes.add(event.getDownTime());
             buttonStates.add(event.getButtonState());
             motionModifiers.add(event.getMetaState());
+            motionSources.add(event.getSource());
             pressures.add(event.getPressure());
             sizes.add(event.getSize());
             events.add(description.toString());
@@ -259,6 +266,22 @@ public class ActionsExecutorTests {
         assertTrue(touches.release());
         assertEquals(Arrays.asList("ACTION_POINTER_UP(1) 0@10 1@30", "keyUp", "ACTION_UP 0@10", "keyUp"), events);
         assertEquals(LEFT_SHIFT, keyEvents.get(2).getMetaState());
+        assertEquals(0, keyEvents.get(3).getMetaState());
+    }
+
+    @Test
+    public void releaseLiftsThePenBetweenTheKeysPressedAroundIt() {
+        assertTrue(perform(keySource("k", SHIFT_DOWN)));
+        assertTrue(perform(pen(move(10), DOWN)));
+        assertTrue(perform(pen(move(30))));
+        assertTrue(perform(keySource("k", A_DOWN)));
+        events.clear();
+
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("keyUp", "ACTION_UP 0@30", "keyUp"), events);
+        assertEquals(Arrays.asList(LEFT_SHIFT, LEFT_SHIFT, LEFT_SHIFT), motionModifiers);
+        assertEquals(InputDevice.SOURCE_STYLUS, (int) motionSources.get(2));
         assertEquals(0, keyEvents.get(3).getMetaState());
     }
 
@@ -480,6 +503,198 @@ public class ActionsExecutorTests {
         }
     }
 
+    private static String pen(String... actions) {
+        return finger("stylus", actions).replace("touch", "pen");
+    }
+
+    @Test
+    public void penDragContinuesAcrossCommandsAndOnlyItsOwnerCanLiftIt() {
+        assertTrue(perform(pen(move(10))));
+        assertTrue(perform(pen(DOWN)));
+        assertTrue(perform(finger("other", UP).replace("touch", "pen")));
+        ShadowSystemClock.advanceBy(Duration.ofMillis(50));
+        assertTrue(perform(pen(DOWN, move(30))));
+        assertTrue(perform(pen(UP, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
+        long downTime = motionDownTimes.get(0);
+        assertEquals(Arrays.asList(downTime, downTime, downTime), motionDownTimes);
+        assertEquals(Arrays.asList(0, 0, 0), buttonStates);
+    }
+
+    @Test
+    public void penBarrelButtonStaysPressedAcrossCommandsUntilUp() {
+        assertTrue(perform(pen(move(10), "{\"type\":\"pointerDown\",\"button\":2}")));
+        assertTrue(perform(pen(move(30), "{\"type\":\"pointerUp\",\"button\":2}")));
+        assertEquals(Arrays.asList(MotionEvent.BUTTON_STYLUS_PRIMARY,
+                MotionEvent.BUTTON_STYLUS_PRIMARY, 0), buttonStates);
+    }
+
+    @Test
+    public void mouseOnlyButtonsDoNotSetStylusBits() {
+        for (int button : new int[]{1, 3, 4}) {
+            assertTrue(perform(pen(move(10), "{\"type\":\"pointerDown\",\"button\":" + button + "}",
+                    "{\"type\":\"pointerUp\",\"button\":" + button + "}")));
+        }
+        assertEquals(Arrays.asList(0, 0, 0, 0, 0, 0), buttonStates);
+    }
+
+    @Test
+    public void rejectedKeyReleaseStillLiftsHeldPenOnce() {
+        List<KeyEvent> keys = captureKeys();
+        String down = "{\"type\":\"keyDown\",\"value\":\"a\"}";
+        assertTrue(perform(pen(move(10), DOWN)));
+        assertTrue(perform(keySource("k", down, down)));
+        rejectKeys = true;
+        assertFalse(touches.release());
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+        assertEquals(3, keys.size());
+        assertEquals(KeyEvent.ACTION_UP, keys.get(2).getAction());
+        assertEquals(keys.get(0).getDownTime(), keys.get(2).getDownTime());
+    }
+
+    @Test
+    public void penReleaseLiftsOnceAtLastPositionAndClearsTheSource() {
+        assertTrue(perform(pen(move(10), DOWN)));
+        assertTrue(perform(pen(move(30))));
+        assertTrue(touches.release());
+        assertTrue(touches.release());
+        assertThrows(ActionsParseException.class, () -> perform(pen(DOWN)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
+    }
+
+    @Test
+    public void failedPenMoveCancelsThePressAndAllowsAnotherStroke() {
+        assertTrue(perform(pen(move(10), DOWN)));
+        rejectedAction = MotionEvent.ACTION_MOVE;
+        assertFalse(perform(pen(move(20))));
+        assertTrue(perform(pen(move(30), DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@20", "ACTION_CANCEL 0@10",
+                "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
+        assertEquals(0, (int) buttonStates.get(2));
+    }
+
+    @Test
+    public void stationaryTimedMovesKeepSamplingAfterAnExplicitDownPressure() {
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
+        String samePressure = move(10, 100).replace("}", ",\"pressure\":0.5}");
+        assertTrue(performWithClock(finger("a", move(10), down, samePressure, move(10, 100), UP)));
+        assertEquals(12, pressures.size());
+        for (int i = 0; i < pressures.size(); i++) {
+            assertEquals(i < 6 ? 0.5f : 1f, pressures.get(i), 0f);
+        }
+    }
+
+    @Test
+    public void downPressureDoesNotCarryOverToTheNextStrokeWithoutAMove() {
+        String position = move(10).replace("}", ",\"pressure\":0.25}");
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
+        assertTrue(perform(pen(position, down, UP, DOWN, UP)));
+        assertTrue(perform(mouse(position, down)));
+        assertTrue(perform(mouse(UP, DOWN, UP)));
+        assertTrue(perform(finger("a", position, down, UP, DOWN, UP)));
+        assertEquals(Arrays.asList(0.5f, 0.5f, 0.25f, 0.25f,
+                0.5f, 0.5f, 0.25f, 0.25f,
+                0.5f, 0.5f, 0.25f, 0.25f), pressures);
+    }
+
+    @Test
+    public void repeatedTouchDownAcrossRequestsKeepsTheOriginalPressure() {
+        String position = move(10).replace("}", ",\"pressure\":0.25}");
+        String down = DOWN.replace("}", ",\"pressure\":0.5}");
+        for (String repeat : new String[]{DOWN, DOWN.replace("}", ",\"pressure\":0.75}")}) {
+            assertTrue(perform(finger("a", position, down)));
+            assertTrue(perform(finger("a", repeat, UP, DOWN, UP)));
+        }
+        assertEquals(Arrays.asList(0.5f, 0.5f, 0.25f, 0.25f, 0.5f, 0.5f, 0.25f, 0.25f), pressures);
+    }
+
+    @Test
+    public void timedPenHoverUsesStylusSourceAndZeroPressureUntilContact() {
+        String hover = move(40, 60).replace("}", ",\"pressure\":0.25}");
+        String drag = move(70, 60).replace("}", ",\"pressure\":0.5}");
+        assertTrue(perform(pen(move(10), hover)));
+        assertEquals(Arrays.asList("ACTION_HOVER_ENTER 0@10", "ACTION_HOVER_MOVE 0@30",
+                "ACTION_HOVER_EXIT 0@40"), events);
+        assertEquals(Arrays.asList(InputDevice.SOURCE_STYLUS, InputDevice.SOURCE_STYLUS,
+                InputDevice.SOURCE_STYLUS), motionSources);
+        assertTrue(perform(pen(DOWN, drag, UP)));
+        assertEquals(Arrays.asList(0f, 0f, 0f, 0.25f, 0.5f, 0.5f, 0.5f), pressures);
+    }
+
+    @Test
+    public void mouseHoverDoesNotSendDefaultContactPressure() {
+        assertTrue(perform(mouse(move(10), move(40, 60), DOWN, UP)));
+        assertEquals(Arrays.asList(0f, 0f, 0f, 1f, 1f), pressures);
+    }
+
+    @Test
+    public void explicitPressureOverridesTheMoveForEachButtonAction() {
+        String position = "{\"type\":\"pointerMove\",\"duration\":0,\"x\":10,\"y\":20,\"pressure\":0.25}";
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}";
+        String up = "{\"type\":\"pointerUp\",\"button\":0,\"pressure\":0}";
+        assertTrue(perform(finger("a", position, down, up)));
+        assertTrue(perform(pen(position, down, up)));
+        assertTrue(perform(mouse(position, down, up)));
+        assertEquals(Arrays.asList(0.5f, 0f, 0.5f, 0f, 0.5f, 0f), pressures);
+    }
+
+    @Test
+    public void invalidPressureDoesNotDispatchOrChangeAPreviousPosition() {
+        assertTrue(perform(pen(move(10))));
+        assertThrows(ActionsParseException.class, () -> perform(pen(
+                "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":1.1}")));
+        assertTrue(perform(pen(DOWN, UP)));
+        assertEquals(Arrays.asList(1f, 1f), pressures);
+    }
+
+    @Test
+    public void penPressureUsesTheResolvedElementPositionWithoutChangingTheStoredMove() {
+        ElementsCache cache = mockElementCache();
+        AndroidElement element = mock(AndroidElement.class);
+        when(cache.get("target")).thenReturn(element);
+        when(element.getBounds()).thenReturn(new Rect(50, 10, 70, 30));
+        String target = move(0).replace("}", ",\"origin\":\"target\",\"pressure\":0.25}");
+        assertTrue(perform(pen(target, "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.5}",
+                "{\"type\":\"pointerUp\",\"button\":0,\"pressure\":0}")));
+        assertTrue(perform(pen(DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@60", "ACTION_UP 0@60",
+                "ACTION_DOWN 0@60", "ACTION_UP 0@60"), events);
+        assertEquals(Arrays.asList(0.5f, 0f, 0.25f, 0.25f), pressures);
+    }
+
+    @Test
+    public void penCancelAfterAnUnrelatedReleaseClearsTheButtonAndPreventsAnUp() {
+        assertTrue(perform(pen(move(10), "{\"type\":\"pointerDown\",\"button\":2}")));
+        assertTrue(perform(pen(UP)));
+        assertTrue(perform(pen("{\"type\":\"pointerCancel\"}")));
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+        assertEquals(Arrays.asList(MotionEvent.BUTTON_STYLUS_PRIMARY, 0), buttonStates);
+    }
+
+    @Test
+    public void rejectedPointerUpUsesExplicitPressureButCancelsOnlyTheRemainingFinger() {
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"pressure\":0.25}";
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), down)));
+        rejectedAction = MotionEvent.ACTION_POINTER_UP;
+        events.clear();
+        pressures.clear();
+        assertFalse(perform(finger("a", "{\"type\":\"pointerUp\",\"button\":0,\"pressure\":0}")));
+        assertEquals(Arrays.asList("ACTION_POINTER_UP(0) 0@10 1@20", "ACTION_CANCEL 1@20"), events);
+        assertEquals(Arrays.asList(0f, 0.25f), pressures);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void rejectedLiftDoesNotLeakUpPressureIntoCancel() {
+        assertTrue(perform(finger("a", move(10), DOWN)));
+        rejectedAction = MotionEvent.ACTION_UP;
+        assertFalse(perform(finger("a", "{\"type\":\"pointerUp\",\"button\":0,\"pressure\":0}")));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_CANCEL 0@10"), events);
+        assertEquals(Arrays.asList(1f, 0f, 1f), pressures);
+    }
+
     @Test
     public void stylusUsesActualDownTimeForEachStrokeAfterInjectionLag() {
         List<Long> downTimes = new ArrayList<>();
@@ -511,7 +726,8 @@ public class ActionsExecutorTests {
                 + "{\"type\":\"keyUp\",\"value\":\"\\uE007\"}]}";
         assertTrue(perform(keys, finger("pen", move(10), DOWN, "{\"type\":\"pointerCancel\"}",
                 move(30), DOWN, UP).replace("touch", "pen")));
-        assertEquals(Arrays.asList("keyDown", "keyUp", "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10", "keyDown", "keyUp",
+                "ACTION_DOWN 0@30", "ACTION_UP 0@30"), events);
     }
 
     @Test
@@ -1756,6 +1972,20 @@ public class ActionsExecutorTests {
         assertTrue(touches.release());
         assertTrue(touches.release());
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
+    }
+
+    @Test
+    public void pauseDoesNotAllowAnotherButtonOnAHeldFinger() {
+        String down = DOWN.replace("}", ",\"pressure\":0.5}");
+        assertTrue(perform(finger("a", move(10), down)));
+
+        ActionsParseException error = assertThrows(ActionsParseException.class,
+                () -> perform(finger("a", PAUSE, "{\"type\":\"pointerDown\",\"button\":1}")));
+        assertTrue(error.getMessage().contains("button 1 while button 0 is already held by 'a'"));
+
+        assertTrue(perform(finger("a", UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+        assertEquals(Arrays.asList(0.5f, 0.5f), pressures);
     }
 
     @Test

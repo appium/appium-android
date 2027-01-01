@@ -5,6 +5,7 @@ import type {NetOptions, HttpUploadOptions} from '@appium/support';
 import type {HTTPMethod, StringRecord} from '@appium/types';
 import type {ADB} from 'appium-adb';
 import dayjs from 'dayjs';
+import {SETTINGS_HELPER_ID} from 'io.appium.settings';
 
 import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
@@ -29,6 +30,15 @@ const DEFAULT_EXT = '.mp4';
 const MIN_API_LEVEL = 29;
 const DEFAULT_FILENAME_FORMAT = 'YYYY-MM-DDTHH-mm-ss';
 
+// The external files directory used by io.appium.settings' MediaProjectionRecorder.
+const RECORDINGS_ROOT = `/storage/emulated/0/Android/data/${SETTINGS_HELPER_ID}/files`;
+interface SessionRecordings {
+  readonly starts: Set<Promise<boolean>>;
+  readonly files: Set<string>;
+  latest?: string;
+}
+const recordings = new WeakMap<AndroidDriver, SessionRecordings>();
+
 interface UploadOptions {
   user?: string;
   pass?: string;
@@ -41,6 +51,8 @@ interface UploadOptions {
 
 /**
  * Starts media projection-based screen recording on the Android device.
+ *
+ * Retrieve the recording before the session ends. Session teardown discards its device copy.
  *
  * @param resolution Maximum supported resolution on-device (Detected automatically by the app
  * itself), which usually equals to Full HD 1920x1080 on most phones however
@@ -64,22 +76,72 @@ export async function mobileStartMediaProjectionRecording(
   maxDurationSec?: number,
   filename?: string,
 ): Promise<boolean> {
+  const sessionId = this.sessionId;
   await verifyMediaProjectionRecordingIsSupported(this.adb);
+  if (sessionId !== this.sessionId) {
+    throw new Error('The media projection recording was not started because the session has ended');
+  }
 
   const recorder = this.settingsApp.makeMediaProjectionRecorder();
   const fname = adjustMediaExtension(filename || dayjs().format(DEFAULT_FILENAME_FORMAT));
-  const didStart = await recorder.start({
+  if (fname.includes('/')) {
+    throw new Error('The recording filename must not contain a path separator');
+  }
+  const state: SessionRecordings = recordings.get(this) ?? {starts: new Set(), files: new Set()};
+  recordings.set(this, state);
+  const start = recorder.start({
     resolution,
     priority,
     maxDurationSec,
     filename: fname,
   });
+  state.starts.add(start);
+  let didStart: boolean;
+  try {
+    didStart = await start;
+  } finally {
+    state.starts.delete(start);
+  }
   if (didStart) {
+    state.latest = `${RECORDINGS_ROOT}/${fname}`;
+    state.files.add(state.latest);
     this.log.info(`A new media projection recording '${fname}' has been successfully started`);
   } else {
     this.log.info('Another media projection recording is already in progress. There is nothing to start');
   }
   return didStart;
+}
+
+/**
+ * Discards this session's recording without pulling it, even if it reached its duration limit.
+ * @internal
+ */
+export async function discardMediaProjectionRecording(this: AndroidDriver): Promise<void> {
+  const state = recordings.get(this);
+  if (!state) {
+    return;
+  }
+  recordings.delete(this);
+  await Promise.allSettled(state.starts);
+  if (!state.latest) {
+    return;
+  }
+
+  // A later recording may have replaced ours. Never clear the entire Settings directory.
+  // Use full paths and NUL separators to preserve hidden names and leading whitespace.
+  const listing = await this.adb.shell(['find', RECORDINGS_ROOT, '-maxdepth', '1', '-type', 'f', '-print0']);
+  const files = listing.split('\0').filter(Boolean);
+  if (
+    files.includes(state.latest) &&
+    files.every((file) => state.files.has(file) || path.posix.basename(file).startsWith('.'))
+  ) {
+    await this.settingsApp.makeMediaProjectionRecorder().stop();
+  }
+  for (const file of files) {
+    if (state.files.has(file)) {
+      await this.adb.shell(['rm', '-f', file], {quoteArgs: true});
+    }
+  }
 }
 
 /**
