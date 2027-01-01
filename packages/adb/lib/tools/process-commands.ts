@@ -173,9 +173,11 @@ export async function processExists(this: ADB, processName: string): Promise<boo
 /**
  * Extracts the process name from a split `ps` output row.
  * When the header includes the `S` column (toybox `ps -A`), join all trailing
- * tokens starting at `nameIndex` so names containing spaces (for example
- * `[irq/20-KRYO L3-]`) stay intact. When `S` is absent from the header (legacy
- * toolbox `ps`), index from the end to tolerate the unlabeled state column.
+ * tokens starting at `nameIndex` (or `nameIndex - 1` when an empty `WCHAN` cell
+ * shifts `S` and `NAME` left by one column) so names containing spaces (for
+ * example `[irq/20-KRYO L3-]`) stay intact. When `S` is absent from the header
+ * (legacy toolbox `ps`), index from the end to tolerate the unlabeled state
+ * column.
  */
 function extractProcessName(items: string[], allTitles: string[], nameIndex: number): string | undefined {
   if (nameIndex < 0) {
@@ -187,14 +189,16 @@ function extractProcessName(items: string[], allTitles: string[], nameIndex: num
   }
   const stateIndex = allTitles.indexOf(STATE_COLUMN_TITLE);
   if (stateIndex >= 0) {
-    // toybox `ps` prints an empty WCHAN cell as padding only, shifting `S` and `NAME` left by one column.
-    if (stateIndex === nameIndex - 1) {
-      if (stateIndex + 1 < items.length && PS_STATE_TOKEN_PATTERN.test(items[stateIndex])) {
-        return items.slice(stateIndex + 1).join(' ');
-      }
-      if (stateIndex - 1 >= 0 && stateIndex < items.length && PS_STATE_TOKEN_PATTERN.test(items[stateIndex - 1])) {
-        return items.slice(stateIndex).join(' ');
-      }
+    // Test the shifted layout first: on a filled row items[stateIndex - 1] is the numeric ADDR,
+    // whereas on a blank-WCHAN row it is the state letter so a single-letter first word of NAME
+    // is not mistaken for `S`.
+    if (
+      stateIndex === nameIndex - 1 &&
+      stateIndex - 1 >= 0 &&
+      stateIndex < items.length &&
+      PS_STATE_TOKEN_PATTERN.test(items[stateIndex - 1])
+    ) {
+      return items.slice(stateIndex).join(' ');
     }
     return nameIndex < items.length ? items.slice(nameIndex).join(' ') : undefined;
   }

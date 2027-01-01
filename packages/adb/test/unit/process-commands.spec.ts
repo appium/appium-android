@@ -87,13 +87,15 @@ root           203     2          0      0 0                   0 S [irq/192-smp2
       assert.strictEqual(await adb.getProcessNameById(192), '[irq/20-KRYO L3-]');
     });
     it('should parse process names when WCHAN column is blank with S header', async function () {
-      mocks.adb.expects('listProcessStatus').twice().returns(`
+      mocks.adb.expects('listProcessStatus').thrice().returns(`
 USER           PID  PPID        VSZ    RSS WCHAN            ADDR S NAME
 u0_a1         4296   600       1000    200                     0 R com.example.app
 root           192     2          0      0                     0 S [irq/20-KRYO L3-]
+root           193     2          0      0                     0 S a worker
       `);
       assert.strictEqual(await adb.getProcessNameById(4296), 'com.example.app');
       assert.strictEqual(await adb.getProcessNameById(192), '[irq/20-KRYO L3-]');
+      assert.strictEqual(await adb.getProcessNameById(193), 'a worker');
     });
     it('should fail if no PID could be found in the name', async function () {
       await assert.rejects(adb.getProcessNameById('bla'), /valid number/);
