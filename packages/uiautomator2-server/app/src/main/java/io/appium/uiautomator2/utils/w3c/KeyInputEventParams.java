@@ -17,11 +17,13 @@
 package io.appium.uiautomator2.utils.w3c;
 
 public class KeyInputEventParams extends InputEventParams {
+    final String sourceId;
     public int keyAction;
     public int keyCode;
 
-    public KeyInputEventParams(long startDelta, int keyAction, int keyCode) {
+    public KeyInputEventParams(String sourceId, long startDelta, int keyAction, int keyCode) {
         super();
+        this.sourceId = sourceId;
         this.startDelta = startDelta;
         this.keyAction = keyAction;
         this.keyCode = keyCode;
