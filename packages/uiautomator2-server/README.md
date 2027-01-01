@@ -6,39 +6,7 @@
 
 A netty server that runs on the device listening for commands and executes using UiAutomator V2.
 
-## Repeated W3C touch taps
-
-The server schedules at least two synchronized taps in one Actions command.
-Start with no pointers down. Each tap uses a zero-duration viewport move,
-primary button down, hold pause and up. Corresponding pauses on tapping
-fingers must match and last 40–250 ms. An empty pause has no duration or zero.
-
-- **All fingers tap.** Separate taps with a gap pause and end on the last up.
-- **Some fingers stay down.** Stationary fingers start with a zero-duration
-  viewport move and down, pause through the taps, then lift together. Their
-  pauses must be empty or match a simultaneous tap pause. Tapping fingers
-  start with two empty pauses and a 40–250 ms lead-in, include a gap after
-  every tap (even the last), then pause for the stationary lift with an empty
-  pause. Timing starts at the first independent tap in the active window.
-
-The server schedules presses at the requested millisecond offsets and
-resolves the next target window during the gap. Android synchronizes windows
-before the first finger goes down and after the last finger lifts. To leave
-room for this work, the server estimates the cost of a lift from recent
-synchronous dispatch times, with 25% headroom. When that cost would leave
-less than 40 ms of rest, it starts the lift up to 20 ms earlier. This can
-shorten individual holds. With stationary fingers, the advance is also
-limited to half the amount by which the hold exceeds the gap, so equal
-holds and gaps get no advance. The last tap and stationary lift never
-advance.
-
-After synchronous injection of the last finger returns, the server always
-waits at least 20 ms before lifting and at least 40 ms after the last lift
-before pressing again. After a late press, the scheduler recovers at most
-2 ms per tap. If a tick starts more than 20 ms late, later deadlines
-shift by that delay. On a slow device these safeguards
-can extend the sequence. Android may deliver individual fingers and app
-callbacks at different times.
+[Repeated W3C touch taps and timing limits](docs/repeated-taps.md)
 
 ## building project
 
