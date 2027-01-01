@@ -44,6 +44,7 @@ final class RepeatedTaps {
             ACTION_ITEM_TYPE_POINTER_UP, ACTION_ITEM_TYPE_PAUSE
     };
 
+    private static final int FIRST_TAP = 3; // Initial move, press and lead-in pause
     private static final long MIN_TAP_PAUSE_MS = 2 * EVENT_INJECTION_DELAY_MS;
     private static final long MAX_TAP_PAUSE_MS = 250;
 
@@ -73,6 +74,9 @@ final class RepeatedTaps {
             return false;
         }
         List<W3CGestureModel> ticks = items.get(0).actions;
+        if (matchesHeldTaps(items, ticks.size())) {
+            return true;
+        }
         int cycle = TAP_CYCLE.length;
         if (ticks.size() < 2 * cycle - 1 || (ticks.size() + 1) % cycle != 0) {
             return false;
@@ -92,6 +96,78 @@ final class RepeatedTaps {
         return true;
     }
 
+    // The stationary sources press before the first tap and release after
+    // the last gap. A separate group taps in lockstep between these boundaries.
+    private static boolean matchesHeldTaps(List<W3CItemModel> items, int size) {
+        int count = size - FIRST_TAP - 1;
+        if (items.size() < 2 || count < 2 * TAP_CYCLE.length || count % TAP_CYCLE.length != 0) {
+            return false;
+        }
+        List<W3CGestureModel> taps = null;
+        for (W3CItemModel item : items) {
+            if (!ACTION_TYPE_POINTER.equals(item.type)
+                    || ActionsTokenizer.actionToToolType(item) != MotionEvent.TOOL_TYPE_FINGER
+                    || item.actions.size() != size) {
+                return false;
+            }
+            if (ACTION_ITEM_TYPE_PAUSE.equals(item.actions.get(0).type)) {
+                taps = item.actions;
+            }
+        }
+        if (taps == null) {
+            return false;
+        }
+        boolean held = false;
+        for (W3CItemModel item : items) {
+            List<W3CGestureModel> actions = item.actions;
+            if (ACTION_ITEM_TYPE_POINTER_MOVE.equals(actions.get(0).type)) {
+                if (!isStationaryContact(actions, taps)) {
+                    return false;
+                }
+                held = true;
+            } else if (!matchesInnerTaps(actions, taps)) {
+                return false;
+            }
+        }
+        return held;
+    }
+
+    private static boolean isStationaryContact(List<W3CGestureModel> actions, List<W3CGestureModel> taps) {
+        int last = actions.size() - 1;
+        if (!matchesTick(actions.get(0), ACTION_ITEM_TYPE_POINTER_MOVE, null)
+                || !matchesTick(actions.get(1), ACTION_ITEM_TYPE_POINTER_DOWN, null)
+                || !matchesTick(actions.get(last), ACTION_ITEM_TYPE_POINTER_UP, null)) {
+            return false;
+        }
+        for (int i = 2; i < last; i++) {
+            if (!waitsFor(actions.get(i), taps.get(i).duration)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesInnerTaps(List<W3CGestureModel> actions, List<W3CGestureModel> taps) {
+        int last = actions.size() - 1;
+        if (!waitsFor(actions.get(0), null) || !waitsFor(actions.get(1), null)
+                || !matchesTick(actions.get(2), ACTION_ITEM_TYPE_PAUSE, taps.get(2).duration)
+                || !waitsFor(actions.get(last), null)) {
+            return false;
+        }
+        for (int i = FIRST_TAP; i < last; i++) {
+            String expected = TAP_CYCLE[(i - FIRST_TAP) % TAP_CYCLE.length];
+            if (!matchesTick(actions.get(i), expected, taps.get(i).duration)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean waitsFor(W3CGestureModel action, @Nullable Long duration) {
+        return ACTION_ITEM_TYPE_PAUSE.equals(action.type)
+                && (action.duration == null || action.duration == 0 || action.duration.equals(duration));
+    }
+
     private static boolean matchesTick(W3CGestureModel action, String type, @Nullable Long duration) {
         if (!type.equals(action.type)) {
             return false;
@@ -109,7 +185,7 @@ final class RepeatedTaps {
     }
 
     boolean dispatch(ActionTokens tokens) {
-        Schedule schedule = new Schedule();
+        Schedule schedule = new Schedule(false);
         for (int i = 0; i < tokens.size(); i++) {
             List<MotionInputEventParams> events = new ArrayList<>();
             for (InputEventParams event : tokens.eventsAtIndex(i)) {
@@ -125,7 +201,7 @@ final class RepeatedTaps {
                 schedule.startAt(deadline);
             } else {
                 deadline = schedule.deadline(tokens, i, offset, press);
-                if (press) {
+                if (press && !touches.hasPressedPointers()) {
                     if (!await(deadline - LOOKAHEAD_NS)) {
                         return false;
                     }
@@ -139,6 +215,12 @@ final class RepeatedTaps {
             if (!touches.dispatch(events, tokens.getPointerSources(), 0, true)) {
                 return false;
             }
+            // Two consecutive presses mark the stationary group and the
+            // first independent tap. Keep setup latency out of the tap clock.
+            if (i == 1 && press) {
+                schedule = new Schedule(true);
+                schedule.startAt(start - offset);
+            }
             schedule.record(press, offset, start, now.getAsLong());
         }
         return true;
@@ -146,10 +228,15 @@ final class RepeatedTaps {
 
     /** One timeline per command. All times are monotonic nanoseconds. */
     private static final class Schedule {
+        private final boolean overHolds;
         private long epoch;
         private long earliest;
         private long remainingDelay;
         private long peakCost;
+
+        Schedule(boolean overHolds) {
+            this.overHolds = overHolds;
+        }
 
         void startAt(long firstPress) {
             epoch = firstPress;
@@ -157,9 +244,18 @@ final class RepeatedTaps {
 
         long deadline(ActionTokens tokens, int index, long offset, boolean press) {
             long target = epoch + offset + remainingDelay;
-            if (!press && index + 1 < tokens.size()) {
+            // With held fingers the last event releases the stationary group.
+            int lastTapLift = tokens.size() - (overHolds ? 2 : 1);
+            if (!press && index < lastTapLift) {
                 long gap = MILLISECONDS.toNanos(tokens.timeDeltaAt(index + 1)) - offset;
-                target -= liftAdvance(gap);
+                long advance = liftAdvance(gap);
+                if (overHolds) {
+                    // Keep at least half the cycle for the press when it is longer
+                    // than the gap. The last tap has no following press to protect.
+                    long hold = offset - MILLISECONDS.toNanos(tokens.timeDeltaAt(index - 1));
+                    advance = Math.min(advance, Math.max(0L, (hold - gap) / 2));
+                }
+                target -= advance;
             }
             return earliest - target > 0 ? earliest : target;
         }
@@ -173,7 +269,7 @@ final class RepeatedTaps {
 
         void record(boolean press, long offset, long start, long end) {
             // The minimum pause starts only after every finger returns.
-            earliest = end + (press ? MIN_HOLD_NS : MIN_GAP_NS);
+            earliest = end + (press && !overHolds ? MIN_HOLD_NS : MIN_GAP_NS);
 
             long late = start - (epoch + offset);
             if (late > REBASE_THRESHOLD_NS) {

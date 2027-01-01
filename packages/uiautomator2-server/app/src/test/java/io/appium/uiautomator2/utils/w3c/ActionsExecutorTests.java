@@ -407,6 +407,36 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void repeatedTapsWithAStationaryContactUseOneTimeline() {
+        String wait = "{\"type\":\"pause\"}";
+        String hold = "{\"type\":\"pause\",\"duration\":60}";
+        String gap = "{\"type\":\"pause\",\"duration\":40}";
+        String anchor = finger("held", move(10), DOWN, wait, wait, wait, wait, wait, wait,
+                wait, wait, wait, wait, wait, UP);
+        String tap = finger("tap", wait, wait, hold, move(20), DOWN, hold, UP, gap,
+                move(30), DOWN, hold, UP, gap, wait);
+        assertTrue(plan(tap, anchor).usesExactOffsets());
+        assertFalse(plan(tap).usesExactOffsets());
+        assertFalse(RepeatedTaps.matches(parseSources(anchor.replaceFirst("pause", "pointerUp"), tap), touches));
+        assertFalse(plan(anchor, tap.replace(move(30), move(30, 20))).usesExactOffsets());
+
+        injectionDelayNs = 6_000_000L;
+        assertTrue(performWithClock(anchor, tap));
+        assertEquals(6, events.size());
+        assertEquals(100_000_000L, injectionStarts.get(3) - injectionStarts.get(1));
+        // The final pause precedes the stationary release, not another tap.
+        assertEquals(60_000_000L, injectionStarts.get(4) - injectionStarts.get(3));
+        assertTrue(events.get(3).contains("0@10"));
+        assertFalse(touches.hasPressedPointers());
+
+        // When dispatch takes 18 ms the old 20 ms floor could lift at 40 ms.
+        injectionStarts.clear();
+        injectionDelayNs = 18_000_000L;
+        assertTrue(performWithClock(anchor, tap));
+        assertTrue(injectionStarts.get(2) - injectionStarts.get(1) >= 58_000_000L);
+    }
+
+    @Test
     public void repeatedTapsKeepExactDeadlinesAcrossAllSources() {
         ActionTokens tokens = plan(taps("a", 10, 101, 55), taps("b", 20, 101, 55), taps("c", 30, 101, 55));
         assertTrue(tokens.usesExactOffsets());
