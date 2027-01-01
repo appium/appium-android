@@ -135,7 +135,10 @@ final class RepeatedTaps {
             return false;
         }
         for (int i = 2; i < last; i++) {
-            if (!waitsFor(actions.get(i), taps.get(i).duration)) {
+            W3CGestureModel tap = taps.get(i);
+            // DOWN and UP have no W3C duration, even if the client supplied one.
+            Long pause = ACTION_ITEM_TYPE_PAUSE.equals(tap.type) ? tap.duration : null;
+            if (!waitsFor(actions.get(i), pause)) {
                 return false;
             }
         }
@@ -269,7 +272,7 @@ final class RepeatedTaps {
 
         void record(boolean press, long offset, long start, long end) {
             // The minimum pause starts only after every finger returns.
-            earliest = end + (press && !overHolds ? MIN_HOLD_NS : MIN_GAP_NS);
+            earliest = end + (press ? MIN_HOLD_NS : MIN_GAP_NS);
 
             long late = start - (epoch + offset);
             if (late > REBASE_THRESHOLD_NS) {
