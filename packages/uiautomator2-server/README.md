@@ -6,6 +6,30 @@
 
 A netty server that runs on the device listening for commands and executes using UiAutomator V2.
 
+## Repeated W3C touch taps
+
+Within one Actions command, the server schedules short synchronized taps from
+the first press. Each touch source must repeat an explicit zero-duration
+viewport move, primary button down, pause and up, with one pause between
+taps. Holds and gaps must match across sources and last 40–250 ms. The
+command must start without a held pointer and end on the last lift.
+
+The server schedules presses at the requested millisecond offsets and
+resolves the next target window during the gap. Android synchronizes windows
+before the first finger goes down and after the last finger lifts. To leave
+room for this work, the server estimates the cost of a lift from recent
+synchronous dispatch times, with 25% headroom. When that cost would leave
+less than 40 ms of rest, it starts the lift up to 20 ms earlier. This can
+shorten individual holds. The final lift has no such adjustment.
+
+After synchronous injection of the last finger returns, the server always
+waits at least 20 ms before lifting and at least 40 ms after the last lift
+before pressing again. After a late press, the scheduler recovers at most
+2 ms per tap. If a tick starts more than 20 ms late, later deadlines
+shift by that delay. On a slow device these safeguards
+can extend the sequence. Android may deliver individual fingers and app
+callbacks at different times.
+
 ## building project
 
 build the android project using below commands

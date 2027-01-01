@@ -81,6 +81,9 @@ public class ActionsExecutorTests {
     private long nowNs;
     private long earlyWakeNs;
     private long injectionDelayNs;
+    private long liftDelayNs;
+    private final List<Long> injectionStarts = new ArrayList<>();
+    private Runnable onWait;
 
     @Before
     public void setUp() {
@@ -88,6 +91,10 @@ public class ActionsExecutorTests {
         when(device.getDisplaySize(anyInt())).thenReturn(new Point(1080, 2400));
         Answer<Boolean> inject = call -> {
             MotionEvent event = call.getArgument(0);
+            injectionStarts.add(nowNs);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                nowNs += liftDelayNs;
+            }
             if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
                 nowNs += injectionDelayNs;
             }
@@ -335,6 +342,213 @@ public class ActionsExecutorTests {
         assertTrue(performWithClock(finger("a", move(10), DOWN, move(50, 60), PAUSE, UP)));
         assertEquals(2, times.size());
         assertEquals(20_000_000L, times.get(1) - times.get(0));
+    }
+
+    private static String taps(String id, int x, int count, int gap) {
+        List<String> actions = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                actions.add("{\"type\":\"pause\",\"duration\":" + gap + "}");
+            }
+            actions.add(move(x));
+            actions.add(DOWN);
+            actions.add("{\"type\":\"pause\",\"duration\":70}");
+            actions.add(UP);
+        }
+        return finger(id, actions.toArray(new String[0]));
+    }
+
+    private ActionTokens plan(String... fingers) {
+        return new ActionsTokenizer(touches).tokenize(new ActionsPreprocessor().preprocess(parseSources(fingers)));
+    }
+
+    @Test
+    public void synchronousInjectionDoesNotAccumulateAcrossTaps() {
+        injectionDelayNs = 12_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 3, 55), taps("b", 20, 3, 55)));
+        assertEquals(12, events.size());
+        assertEquals(320_000_000L, nowNs);
+    }
+
+    @Test
+    public void aStallKeepsTheGapBeforeTheNextTap() {
+        injectionDelayNs = 100_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 55), taps("b", 20, 2, 55)));
+        // Each 100 ms press still gets 20 ms of overlap and a full 55 ms gap.
+        assertEquals(295_000_000L, nowNs);
+    }
+
+    @Test
+    public void slowPressStillLeavesTimeWithAllFingersDown() {
+        // Two secondary fingers cost 42 ms each, 14 ms beyond the requested hold.
+        injectionDelayNs = 42_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 55), taps("b", 20, 2, 55), taps("c", 30, 2, 55)));
+        assertEquals(104_000_000L, injectionStarts.get(3).longValue());
+    }
+
+    @Test
+    public void minimumGapStartsAfterTheLastLiftReturns() {
+        liftDelayNs = 1_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 40), taps("b", 20, 2, 40)));
+        assertEquals(111_000_000L, injectionStarts.get(4).longValue());
+    }
+
+    @Test
+    public void reserveOnlyTheMissingPartOfTheGapForDispatch() {
+        injectionDelayNs = 20_000_000L;
+        liftDelayNs = 20_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 3, 55), taps("b", 20, 3, 55)));
+        // Budget 25 ms for a 20 ms dispatch. Only 15 ms fits in the 55 ms gap.
+        assertEquals(60_000_000L, injectionStarts.get(2).longValue());
+        assertEquals(125_000_000L, injectionStarts.get(4).longValue());
+        assertEquals(250_000_000L, injectionStarts.get(8).longValue());
+        // The final lift has no following gap.
+        assertEquals(320_000_000L, injectionStarts.get(10).longValue());
+    }
+
+    @Test
+    public void unexpectedLiftCostStillGetsTheFullMinimumGap() {
+        liftDelayNs = 45_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 3, 55)));
+        assertEquals(70_000_000L, injectionStarts.get(1).longValue());
+        assertEquals(155_000_000L, injectionStarts.get(2).longValue());
+        // Even after a stall, do not advance a scheduled lift by more than 20 ms.
+        assertEquals(205_000_000L, injectionStarts.get(3).longValue());
+        assertEquals(290_000_000L, injectionStarts.get(4).longValue());
+    }
+
+    @Test
+    public void recoverSmallDelaysAcrossSeveralTaps() {
+        liftDelayNs = 22_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 6, 55)));
+        // The first lift runs 7 ms over budget. Recover at most 2 ms per interval.
+        assertEquals(132_000_000L, injectionStarts.get(2).longValue());
+        assertEquals(255_000_000L, injectionStarts.get(4).longValue());
+        assertEquals(378_000_000L, injectionStarts.get(6).longValue());
+        assertEquals(501_000_000L, injectionStarts.get(8).longValue());
+        assertEquals(625_000_000L, injectionStarts.get(10).longValue());
+    }
+
+    @Test
+    public void anIsolatedSlowPressDoesNotShortenEveryHold() {
+        injectionDelayNs = 20_000_000L;
+        onWait = () -> injectionDelayNs = 0;
+        assertTrue(performWithClock(taps("a", 10, 10, 55), taps("b", 20, 10, 55)));
+        assertEquals(60_000_000L, injectionStarts.get(2).longValue());
+        // After eight taps the estimate fits in the gap, even with headroom.
+        assertEquals(1_070_000_000L, injectionStarts.get(8 * 4 + 2).longValue());
+    }
+
+    @Test
+    public void aLongGapDoesNotShortenTheHold() {
+        injectionDelayNs = 32_000_000L;
+        assertTrue(performWithClock(taps("a", 10, 2, 90), taps("b", 20, 2, 90)));
+        assertEquals(70_000_000L, injectionStarts.get(2).longValue());
+        assertEquals(160_000_000L, injectionStarts.get(4).longValue());
+    }
+
+    @Test
+    public void closingWhileWaitingCancelsThePress() {
+        onWait = touches::close;
+        assertFalse(performWithClock(taps("a", 10, 2, 55)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void interruptionWhileWaitingCancelsWithoutSwallowingTheInterrupt() {
+        onWait = Thread.currentThread()::interrupt;
+        try {
+            assertFalse(performWithClock(taps("a", 10, 2, 55)));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void aHeldPointerRequiresOrdinaryDispatch() {
+        assertTrue(perform(finger("held", move(20), DOWN)));
+        assertFalse(plan(taps("a", 10, 2, 55)).usesExactOffsets());
+        assertTrue(perform(finger("held", UP)));
+    }
+
+    @Test
+    public void exactOffsetsRequireOnlyPrimaryViewportTouchTaps() {
+        String series = taps("a", 10, 2, 55);
+        assertFalse(plan(series.replace("touch", "mouse")).usesExactOffsets());
+        assertFalse(plan(series.replace("touch", "pen")).usesExactOffsets());
+        assertFalse(plan(series.replace("\"button\":0", "\"button\":1")).usesExactOffsets());
+        assertFalse(plan(series.replace("\"duration\":0,", "")).usesExactOffsets());
+        assertFalse(plan(series, "{\"type\":\"key\",\"id\":\"k\",\"actions\":[" + PAUSE + "]}").usesExactOffsets());
+        assertFalse(plan(series, "{\"type\":\"wheel\",\"id\":\"w\",\"actions\":[" + PAUSE + "]}").usesExactOffsets());
+        String element = series.replace("\"x\":10", "\"origin\":{\"element-6066-11e4-a52e-4f735466cecf\":\"e\"},\"x\":10");
+        // Check eligibility before tokenization needs a live element.
+        assertFalse(RepeatedTaps.matches(parseSources(element), touches));
+    }
+
+    @Test
+    public void repeatedTapsWithAStationaryContactUseOneTimeline() {
+        String wait = "{\"type\":\"pause\"}";
+        String hold = "{\"type\":\"pause\",\"duration\":60}";
+        String gap = "{\"type\":\"pause\",\"duration\":40}";
+        String anchor = finger("held", move(10), DOWN, wait, wait, wait, wait, wait, wait,
+                wait, wait, wait, wait, wait, UP);
+        String tap = finger("tap", wait, wait, hold, move(20), DOWN, hold, UP, gap,
+                move(30), DOWN, hold, UP, gap, wait);
+        assertTrue(plan(tap, anchor).usesExactOffsets());
+        assertFalse(plan(tap).usesExactOffsets());
+        assertFalse(RepeatedTaps.matches(parseSources(anchor.replaceFirst("pause", "pointerUp"), tap), touches));
+        assertFalse(plan(anchor, tap.replace(move(30), move(30, 20))).usesExactOffsets());
+
+        injectionDelayNs = 6_000_000L;
+        assertTrue(performWithClock(anchor, tap));
+        assertEquals(6, events.size());
+        assertEquals(100_000_000L, injectionStarts.get(3) - injectionStarts.get(1));
+        // The final pause precedes the stationary release, not another tap.
+        assertEquals(60_000_000L, injectionStarts.get(4) - injectionStarts.get(3));
+        assertTrue(events.get(3).contains("0@10"));
+        assertFalse(touches.hasPressedPointers());
+
+        // When dispatch takes 18 ms the old 20 ms floor could lift at 40 ms.
+        injectionStarts.clear();
+        injectionDelayNs = 18_000_000L;
+        assertTrue(performWithClock(anchor, tap));
+        assertTrue(injectionStarts.get(2) - injectionStarts.get(1) >= 58_000_000L);
+    }
+
+    @Test
+    public void repeatedTapsKeepExactDeadlinesAcrossAllSources() {
+        ActionTokens tokens = plan(taps("a", 10, 101, 55), taps("b", 20, 101, 55), taps("c", 30, 101, 55));
+        assertTrue(tokens.usesExactOffsets());
+        assertEquals(202, tokens.size());
+        for (int i = 0; i < tokens.size(); i++) {
+            assertEquals(i / 2 * 125L + i % 2 * 70L, tokens.timeDeltaAt(i));
+            assertEquals(3, tokens.eventsAtIndex(i).size());
+        }
+    }
+
+    @Test
+    public void unrelatedTicksKeepTheNormalDispatcher() {
+        assertFalse(plan(taps("a", 10, 1, 55)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 55), taps("b", 20, 2, 60)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 0)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 39)).usesExactOffsets());
+        assertTrue(plan(taps("a", 10, 2, 40)).usesExactOffsets());
+        assertTrue(plan(taps("a", 10, 2, 250)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 251)).usesExactOffsets());
+        assertFalse(plan(taps("a", 10, 2, 55).replace(move(10), move(10, 20))).usesExactOffsets());
+    }
+
+    @Test
+    public void failedTimedTapCancelsWithoutReplaying() {
+        rejectedAction = MotionEvent.ACTION_DOWN;
+        assertFalse(perform(taps("a", 10, 2, 55)));
+        assertEquals(2, events.size());
+        assertTrue(events.get(1).startsWith("ACTION_CANCEL"));
+        assertFalse(touches.hasPressedPointers());
     }
 
     @Test
@@ -672,9 +886,7 @@ public class ActionsExecutorTests {
     }
 
     private boolean performWithClock(String... sources) {
-        List<W3CItemModel> items = new ActionsPreprocessor().preprocess(parseSources(sources));
-        ActionTokens tokens = new ActionsTokenizer().tokenize(items);
-        return new ActionsExecutor(tokens, touches) {
+        return new ActionsExecutor(plan(sources), touches) {
             @Override
             long nanoTime() {
                 return nowNs;
@@ -685,6 +897,9 @@ public class ActionsExecutorTests {
                 deadlineNs -= earlyWakeNs;
                 earlyWakeNs = 0;
                 nowNs = Math.max(nowNs, deadlineNs);
+                if (onWait != null) {
+                    onWait.run();
+                }
             }
         }.execute();
     }
