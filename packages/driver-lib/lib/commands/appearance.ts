@@ -1,4 +1,4 @@
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 
 declare module '../driver.js' {

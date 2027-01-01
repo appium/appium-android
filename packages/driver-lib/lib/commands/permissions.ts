@@ -1,7 +1,7 @@
 import {util} from '@appium/support';
 import {errors} from 'appium/driver.js';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import {ADB_SHELL_FEATURE} from '../utils.js';
 

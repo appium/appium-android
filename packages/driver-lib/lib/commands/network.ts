@@ -3,7 +3,7 @@ import type {WifiState} from 'appium-adb';
 import {errors} from 'appium/driver.js';
 import {ConditionUnmetError, waitForCondition} from 'asyncbox';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {ServiceType, GetConnectivityResult} from './types.js';
 

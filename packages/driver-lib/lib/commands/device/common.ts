@@ -5,7 +5,7 @@ import {retryInterval} from 'asyncbox';
 import {SETTINGS_HELPER_ID} from 'io.appium.settings';
 import * as semver from 'semver';
 
-import type {AndroidDriverConstraints} from '../../constraints.js';
+import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
 import type {AndroidDriver} from '../../driver.js';
 import {GET_SERVER_LOGS_FEATURE, nativeLogEntryToSeleniumEntry} from '../../utils.js';
 import {makeLogcatLevelTransformer} from '../bidi/logcat-level.js';

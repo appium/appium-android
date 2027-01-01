@@ -6,7 +6,7 @@ import type {timing} from '@appium/support';
 import type {HTTPMethod, StringRecord} from '@appium/types';
 import type {SubProcess} from 'teen_process';
 
-import type {AndroidDriverCaps} from '../driver.js';
+import type {AndroidDriverCaps} from '../capabilities/types.js';
 
 /**
  * @privateRemarks probably better defined in `appium-adb`

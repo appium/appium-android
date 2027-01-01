@@ -14,13 +14,9 @@ model {
       description 'The BiDi events the driver can emit, declared for the Appium server.'
       metadata { paths 'lib/bidi-event-map.ts' }
     }
-    capability-validators = component 'capability-validators.ts' {
-      description 'Checks of capability values that the constraints cannot express. Knows nothing about the driver class.'
-      metadata { paths 'lib/capability-validators.ts' }
-    }
-    constraints = component 'constraints.ts' {
-      description 'Capability constraints of the driver and the types derived from them.'
-      metadata { paths 'lib/constraints.ts' }
+    capabilities = component 'capabilities' {
+      description 'Capability constraints and types, and the session and unlock capability checks. Knows nothing about the driver class or its commands.'
+      metadata { paths 'lib/capabilities/**' }
     }
     method-map = component 'method-map.ts' {
       description 'The WebDriver routes the driver adds on top of the base protocol.'
@@ -44,20 +40,18 @@ model {
     }
   }
 
-  appium-android-driver.capability-validators -> appium-android-driver.constraints
-  appium-android-driver.capability-validators -> appium-android-driver.utils
-  appium-android-driver.commands -> appium-android-driver.constraints
+  appium-android-driver.capabilities -> appium-android-driver.utils
+  appium-android-driver.commands -> appium-android-driver.capabilities
   appium-android-driver.commands -> appium-android-driver.driver
   appium-android-driver.commands -> appium-android-driver.utils
   appium-android-driver.driver -> appium-android-driver.bidi-event-map
-  appium-android-driver.driver -> appium-android-driver.capability-validators
+  appium-android-driver.driver -> appium-android-driver.capabilities
   appium-android-driver.driver -> appium-android-driver.commands
-  appium-android-driver.driver -> appium-android-driver.constraints
   appium-android-driver.driver -> appium-android-driver.execute-method-map
   appium-android-driver.driver -> appium-android-driver.method-map
   appium-android-driver.driver -> appium-android-driver.utils
+  appium-android-driver.index -> appium-android-driver.capabilities
   appium-android-driver.index -> appium-android-driver.commands
-  appium-android-driver.index -> appium-android-driver.constraints
   appium-android-driver.index -> appium-android-driver.doctor
   appium-android-driver.index -> appium-android-driver.driver
   appium-android-driver.index -> appium-android-driver.utils

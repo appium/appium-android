@@ -6,7 +6,7 @@ import type {HTTPMethod, StringRecord} from '@appium/types';
 import type {ADB} from 'appium-adb';
 import dayjs from 'dayjs';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 import type {FormFields} from './types.js';
 
