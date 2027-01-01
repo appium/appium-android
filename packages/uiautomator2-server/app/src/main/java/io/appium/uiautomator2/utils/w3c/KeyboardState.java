@@ -35,7 +35,7 @@ final class KeyboardState {
         final int code;
         final long downTime;
         final int modifier;
-        int repeats;
+        int successfulDowns;
 
         HeldKey(KeyInputEventParams input, int code, long downTime) {
             this.source = input.sourceId;
@@ -55,7 +55,7 @@ final class KeyboardState {
 
         KeyEvent event(int action, long now, int metaState, int flags) {
             return new KeyEvent(downTime, now, action, code,
-                    action == KeyEvent.ACTION_DOWN ? repeats : 0, metaState,
+                    action == KeyEvent.ACTION_DOWN ? successfulDowns : 0, metaState,
                     KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags);
         }
     }
@@ -103,8 +103,6 @@ final class KeyboardState {
                 return true;
             }
             held.add(new HeldKey(input, code, now));
-        } else if (input.keyAction == KeyEvent.ACTION_DOWN) {
-            held.get(index).repeats++;
         }
         HeldKey key = held.get(index);
         boolean up = input.keyAction == KeyEvent.ACTION_UP;
@@ -115,6 +113,7 @@ final class KeyboardState {
             if (up) {
                 forget(key);
             } else {
+                key.successfulDowns++;
                 cancelList.add(key, () -> release(key, false));
             }
         }
