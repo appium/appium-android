@@ -18,8 +18,8 @@ package io.appium.uiautomator2.utils.w3c;
 
 public class KeyInputEventParams extends InputEventParams {
     final String sourceId;
-    public int keyAction;
-    public int keyCode;
+    public final int keyAction;
+    public final int keyCode;
 
     public KeyInputEventParams(String sourceId, long startDelta, int keyAction, int keyCode) {
         super();
