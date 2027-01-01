@@ -37,11 +37,9 @@ import io.appium.uiautomator2.utils.Logger;
 import io.appium.uiautomator2.utils.PositionHelper;
 
 import static io.appium.uiautomator2.core.AxNodeInfoExtractor.toAxNodeInfo;
-import static io.appium.uiautomator2.core.AxNodeInfoExtractor.toReadableAxNodeInfo;
 import static io.appium.uiautomator2.model.AccessibleUiObject.toAccessibleUiObject;
 import static io.appium.uiautomator2.model.AccessibleUiObject.toAccessibleUiObjects;
 import static io.appium.uiautomator2.utils.ElementHelpers.generateNoAttributeException;
-import static io.appium.uiautomator2.utils.StringHelpers.charSequenceToNullableString;
 
 public class UiObject2Element extends BaseElement {
     private final UiObject2 element;
@@ -58,7 +56,7 @@ public class UiObject2Element extends BaseElement {
 
     @Override
     public String getName() {
-        return charSequenceToNullableString(toReadableAxNodeInfo(element).getContentDescription());
+        return element.getContentDescription();
     }
 
     @Override
@@ -88,7 +86,7 @@ public class UiObject2Element extends BaseElement {
                 result = getContentDesc();
                 break;
             case CLASS:
-                result = charSequenceToNullableString(toReadableAxNodeInfo(element).getClassName());
+                result = element.getClassName();
                 break;
             case RESOURCE_ID:
                 result = AxNodeInfoHelper.getResourceId(toAxNodeInfo(element));
@@ -124,7 +122,7 @@ public class UiObject2Element extends BaseElement {
                 result = element.isSelected();
                 break;
             case DISPLAYED:
-                result = AxNodeInfoHelper.isVisible(toReadableAxNodeInfo(element));
+                result = AxNodeInfoHelper.isVisible(toAxNodeInfo(element));
                 break;
             case PASSWORD:
                 result = AxNodeInfoHelper.isPassword(toAxNodeInfo(element));
@@ -133,7 +131,7 @@ public class UiObject2Element extends BaseElement {
                 result = getBounds().toShortString();
                 break;
             case PACKAGE:
-                result = AxNodeInfoHelper.getPackageName(toReadableAxNodeInfo(element));
+                result = AxNodeInfoHelper.getPackageName(toAxNodeInfo(element));
                 break;
             case HINT:
                 result = AxNodeInfoHelper.getHint(toAxNodeInfo(element));

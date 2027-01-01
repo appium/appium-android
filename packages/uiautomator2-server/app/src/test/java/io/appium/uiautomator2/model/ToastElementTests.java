@@ -35,17 +35,23 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 
 import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.StaleElementReferenceException;
 import io.appium.uiautomator2.core.AxNodeInfoHelper;
+import io.appium.uiautomator2.model.settings.ElementResponseAttributes;
+import io.appium.uiautomator2.model.settings.Settings;
+import io.appium.uiautomator2.model.settings.ShouldUseCompactResponses;
 import io.appium.uiautomator2.utils.Attribute;
-import io.appium.uiautomator2.utils.ElementHelpers;
 
 import static io.appium.uiautomator2.utils.ReflectionUtils.setField;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -69,6 +75,7 @@ public class ToastElementTests {
     public void setup() {
         NotificationListener listener = mock(NotificationListener.class);
         when(listener.getToastMessage()).thenReturn(shownToasts);
+        when(listener.isToastShown(any())).thenCallRealMethod();
         staticMocks.mock(NotificationListener.class)
                 .when(NotificationListener::getInstance).thenReturn(listener);
         UiElementSnapshot tree = UiElementSnapshot.take(new AccessibilityNodeInfo[0], shownToasts,
@@ -83,18 +90,19 @@ public class ToastElementTests {
         for (AccessibilityNodeInfo node : toastNodes) {
             AxNodeInfoHelper.recycleSafely(node);
         }
+        Settings.get(ShouldUseCompactResponses.class).reset();
+        Settings.get(ElementResponseAttributes.class).reset();
     }
 
     /** The same object as CustomUiDevice builds for a node matched by XPath */
     private static UiObject2 toUiObject2(AccessibilityNodeInfo node) throws Exception {
-        UiObject2 result = mock(UiObject2.class);
+        // The real object fails like this on every call, because the node cannot be refreshed
+        UiObject2 result = mock(UiObject2.class, invocation -> {
+            throw new StaleObjectException();
+        });
         Field cachedNode = UiObject2.class.getDeclaredField("mCachedNode");
         cachedNode.setAccessible(true);
         cachedNode.set(result, node);
-        // The real object fails like this, because the node cannot be refreshed
-        when(result.getAccessibilityNodeInfo()).thenThrow(new StaleObjectException());
-        when(result.getContentDescription()).thenThrow(new StaleObjectException());
-        when(result.getClassName()).thenThrow(new StaleObjectException());
         return result;
     }
 
@@ -123,7 +131,34 @@ public class ToastElementTests {
         assertEquals("android.widget.Toast", toast.getAttribute("class"));
         assertEquals("com.android.settings", toast.getAttribute("package"));
         assertEquals("Saved", toast.getAttribute("text"));
-        assertEquals("Saved", ElementHelpers.getText(toast.getUiObject()));
+    }
+
+    @Test
+    public void toastHasNoContentDescription() throws Exception {
+        AndroidElement toast = cache.get(cacheToast(0, true).getId());
+        assertNull(toast.getContentDesc());
+        assertNull(toast.getAttribute("content-desc"));
+    }
+
+    @Test
+    public void toastIsFoundWithFullResponses() throws Exception {
+        Settings.get(ShouldUseCompactResponses.class).update(false);
+        Map<?, ?> model = (Map<?, ?>) cacheToast(0, true).toModel();
+        assertEquals("Saved", model.get("text"));
+        assertTrue(model.containsKey("name"));
+        assertNull(model.get("name"));
+    }
+
+    @Test
+    public void toastThatExpiresRightAfterLookupDoesNotFailIt() throws Exception {
+        Settings.get(ShouldUseCompactResponses.class).update(false);
+        Settings.get(ElementResponseAttributes.class).update("text,name");
+        AndroidElement toast = cacheToast(0, false);
+        shownToasts.clear();
+        Map<?, ?> model = (Map<?, ?>) toast.toModel();
+        assertEquals("Saved", model.get("text"));
+        assertTrue(model.containsKey("name"));
+        assertThrows(StaleElementReferenceException.class, () -> cache.get(toast.getId()));
     }
 
     @Test
@@ -131,6 +166,8 @@ public class ToastElementTests {
         AndroidElement toast = cacheToast(0, true);
         assertThrows(StaleObjectException.class, toast::getBounds);
         assertThrows(StaleObjectException.class, toast::click);
+        assertThrows(StaleObjectException.class, () -> toast.getAttribute("bounds"));
+        assertThrows(StaleObjectException.class, () -> toast.getAttribute("enabled"));
     }
 
     @Test
@@ -160,6 +197,5 @@ public class ToastElementTests {
         AndroidElement toast = cacheToast(0, false);
         shownToasts.clear();
         assertThrows(StaleElementReferenceException.class, () -> cache.get(toast.getId()));
-        assertThrows(StaleElementReferenceException.class, toast::getText);
     }
 }

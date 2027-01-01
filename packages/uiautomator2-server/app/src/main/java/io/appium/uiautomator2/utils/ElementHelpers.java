@@ -93,7 +93,7 @@ public abstract class ElementHelpers {
 
     @Nullable
     public static String getText(Object element, boolean replaceNull) {
-        return AxNodeInfoHelper.getText(AxNodeInfoExtractor.toReadableAxNodeInfo(element), replaceNull);
+        return AxNodeInfoHelper.getText(AxNodeInfoExtractor.toAxNodeInfo(element), replaceNull);
     }
 
 }

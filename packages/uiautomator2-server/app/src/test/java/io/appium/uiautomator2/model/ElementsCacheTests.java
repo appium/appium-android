@@ -191,11 +191,7 @@ public class ElementsCacheTests {
     private static List<AccessibleUiObject> matches(int count) {
         List<AccessibleUiObject> result = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            AccessibilityNodeInfo node = AccessibilityNodeInfo.obtain();
-            UiObject2 object = mock(UiObject2.class);
-            // The cache reads the node to tell if an element is still there
-            when(object.getAccessibilityNodeInfo()).thenReturn(node);
-            result.add(new AccessibleUiObject(object, node));
+            result.add(new AccessibleUiObject(mock(UiObject2.class), AccessibilityNodeInfo.obtain()));
         }
         return result;
     }

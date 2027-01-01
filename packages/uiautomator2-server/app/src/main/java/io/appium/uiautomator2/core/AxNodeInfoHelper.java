@@ -26,7 +26,6 @@ import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 import android.view.accessibility.AccessibilityWindowInfo;
-import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 import androidx.test.uiautomator.Direction;
@@ -99,16 +98,6 @@ public class AxNodeInfoHelper {
 
     public static boolean isPassword(@Nullable AccessibilityNodeInfo nodeInfo) {
         return nodeInfo != null && nodeInfo.isPassword();
-    }
-
-    /**
-     * @return true if the node was built from a toast message for the page source.
-     * Such a node has no place in a window, unlike a view that reports the toast class.
-     */
-    static boolean isToast(@Nullable AccessibilityNodeInfo nodeInfo) {
-        return nodeInfo != null
-                && Toast.class.getName().contentEquals(charSequenceToString(nodeInfo.getClassName(), true))
-                && toUuid(nodeInfo) == null;
     }
 
     public static boolean isVisible(@Nullable AccessibilityNodeInfo nodeInfo) {

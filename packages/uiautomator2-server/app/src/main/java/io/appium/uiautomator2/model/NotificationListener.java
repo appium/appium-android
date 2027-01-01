@@ -19,14 +19,17 @@ package io.appium.uiautomator2.model;
 import android.view.accessibility.AccessibilityEvent;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import io.appium.uiautomator2.core.UiAutomation;
 import io.appium.uiautomator2.utils.Logger;
 
 import static android.app.UiAutomation.OnAccessibilityEventListener;
+import static io.appium.uiautomator2.utils.StringHelpers.charSequenceToNullableString;
 import static java.lang.System.currentTimeMillis;
 
 public class NotificationListener implements OnAccessibilityEventListener {
@@ -153,6 +156,15 @@ public class NotificationListener implements OnAccessibilityEventListener {
             toastMessage.clear();
         }
         return toastMessage;
+    }
+
+    /**
+     * @return true if a toast with the given message is still reported
+     */
+    boolean isToastShown(@Nullable CharSequence message) {
+        String text = charSequenceToNullableString(message);
+        return getToastMessage().stream()
+                .anyMatch(shown -> Objects.equals(text, charSequenceToNullableString(shown)));
     }
 
     protected void setToastMessage(@NonNull List<CharSequence> text) {

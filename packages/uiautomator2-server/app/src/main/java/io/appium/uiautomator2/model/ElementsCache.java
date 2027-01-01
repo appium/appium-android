@@ -64,8 +64,10 @@ public class ElementsCache {
                                                    @Nullable String id) {
         String cacheId = id == null ? AxNodeInfoHelper.toUuid(element.getInfo()) : id;
         if (element.getValue() instanceof UiObject2) {
-            UiObject2Element result = new UiObject2Element(
-                    (UiObject2) element.getValue(), isSingleMatch, by, contextId);
+            UiObject2 uiObject2 = (UiObject2) element.getValue();
+            UiObject2Element result = ToastElement.isToast(element.getInfo())
+                    ? new ToastElement(uiObject2, element.getInfo(), isSingleMatch, by, contextId)
+                    : new UiObject2Element(uiObject2, isSingleMatch, by, contextId);
             return cacheId == null ? result : result.withId(cacheId);
         } else if (element.getValue() instanceof UiObject) {
             UiObjectElement result = new UiObjectElement(
