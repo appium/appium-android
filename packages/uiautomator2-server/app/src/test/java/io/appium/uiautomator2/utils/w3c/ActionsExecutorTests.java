@@ -529,6 +529,7 @@ public class ActionsExecutorTests {
     private static final String RIGHT_SHIFT_UP = RIGHT_SHIFT_DOWN.replace("Down", "Up");
     private static final String A_DOWN = "{\"type\":\"keyDown\",\"value\":\"a\"}";
     private static final String A_UP = A_DOWN.replace("Down", "Up");
+    private static final String B_DOWN = "{\"type\":\"keyDown\",\"value\":\"b\"}";
 
     @Test
     public void repeatedKeysKeepTheirFirstDownTimeWithTouchAndAcrossRequests() {
@@ -1286,6 +1287,28 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_POINTER_DOWN(1) 0@10 1@20",
                 "ACTION_MOVE 0@12 1@22", "ACTION_MOVE 0@14 1@24",
                 "ACTION_POINTER_UP(0) 0@14 1@24", "ACTION_UP 1@24"), events);
+    }
+
+    @Test
+    public void unpressedPointerDoesNotSplitSimultaneousFingerMoves() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("c", move(30), DOWN)));
+        events.clear();
+
+        assertTrue(perform(finger("a", move(12)), finger("b", move(50)), finger("c", move(32))));
+
+        assertEquals(Collections.singletonList("ACTION_MOVE 0@12 1@32"), events);
+    }
+
+    @Test
+    public void secondPointerBoundsFailureDispatchesTheFirstMoveBeforeCancel() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN)));
+        events.clear();
+
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(
+                finger("a", move(12)), finger("b", move(-1)), keySource("later", A_DOWN)));
+
+        assertEquals(Arrays.asList("ACTION_MOVE 0@12 1@20", "ACTION_CANCEL 0@12 1@20"), events);
+        assertFalse(touches.hasPressedPointers());
     }
 
     @Test
@@ -2226,6 +2249,23 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void shortMouseHoverKeepsTheNextTickInSourceOrder() {
+        assertTrue(perform(mouse(move(10))));
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            keyEvents.add(call.getArgument(0));
+            return true;
+        }).when(device).injectInputEventAsync(any(KeyEvent.class));
+
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(
+                mouse(move(30, 20), move(-1)), keySource("later", PAUSE, B_DOWN)));
+
+        assertEquals(Arrays.asList("ACTION_HOVER_ENTER 0@10", "ACTION_HOVER_MOVE 0@23",
+                "ACTION_HOVER_EXIT 0@30"), events);
+        assertTrue(keyEvents.isEmpty());
+    }
+
+    @Test
     public void aHeldMouseIsCancelledOnSessionTeardown() {
         assertTrue(perform(mouse(move(10), DOWN)));
         touches.close();
@@ -2233,29 +2273,80 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
     }
 
-    private static ActionsExecutor executorOfWheelItems(String items) {
-        final String json = "[ {\"type\": \"wheel\", \"id\": \"wheel\", \"actions\": [" + items + "]} ]";
-        final List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
-        TouchState state = new TouchState();
-        ActionTokens tokens = new ActionsTokenizer(state).tokenize(new ActionsPreprocessor().preprocess(models));
-        return new ActionsExecutor(tokens, state);
-    }
-
     @Test
-    public void wheelScrollOutsideOfDisplayFailsBeforeAnyActionIsPerformed() {
+    public void wheelScrollRejectsPositionsOutsideTheDisplay() {
         for (String position : new String[]{"\"x\": -1, \"y\": 300", "\"x\": 300, \"y\": -1",
                 "\"x\": 1080, \"y\": 300", "\"x\": 300, \"y\": 2400"}) {
-            final ActionsExecutor executor = executorOfWheelItems(
-                    "{\"type\": \"scroll\", " + position + ", \"deltaX\": 0, \"deltaY\": 100}");
-            assertThrows(position, MoveTargetOutOfBoundsException.class, executor::execute);
+            String scroll = "{\"type\":\"scroll\", " + position + ", \"deltaX\":0, \"deltaY\":100}";
+            assertThrows(position, MoveTargetOutOfBoundsException.class, () -> perform(wheelSource(scroll)));
+            assertTrue(position, events.isEmpty());
         }
     }
 
     @Test
     public void zeroWheelScrollOutsideOfDisplayStillFails() {
-        final ActionsExecutor executor = executorOfWheelItems(
-                "{\"type\": \"scroll\", \"x\": -1, \"y\": 300, \"deltaX\": 0, \"deltaY\": 0}");
-        assertThrows(MoveTargetOutOfBoundsException.class, executor::execute);
+        String scroll = "{\"type\":\"scroll\",\"x\":-1,\"y\":300,\"deltaX\":0,\"deltaY\":0}";
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(wheelSource(scroll)));
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void wheelBoundsFailureKeepsEarlierKeyDispatchAndSkipsLaterKey() {
+        assertBoundsFailureAfterA(keySource("earlier", A_DOWN), wheelSource(scrollAt(-1, 0)),
+                keySource("later", B_DOWN));
+    }
+
+    @Test
+    public void wheelBoundsFailureSkipsFollowingKey() {
+        assertThrows(MoveTargetOutOfBoundsException.class,
+                () -> perform(wheelSource(scrollAt(-1, 0)), keySource("later", A_DOWN)));
+
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void wheelBoundsFailureKeepsEarlierTicksAndSkipsLaterTicks() {
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(
+                wheelSource(PAUSE, PAUSE, scrollAt(-1, 0)),
+                keySource("keys", A_DOWN, A_UP, B_DOWN, A_DOWN)));
+
+        assertEquals(Arrays.asList("keyDown", "keyUp"), events);
+        assertEquals(KeyEvent.KEYCODE_A, keyEvents.get(0).getKeyCode());
+        assertEquals(KeyEvent.KEYCODE_A, keyEvents.get(1).getKeyCode());
+    }
+
+    @Test
+    public void pointerBoundsFailureKeepsEarlierKeyDispatchAndSkipsLaterKey() {
+        assertBoundsFailureAfterA(keySource("earlier", A_DOWN), finger("p", move(-1)),
+                keySource("later", B_DOWN));
+    }
+
+    @Test
+    public void timedWheelBoundsFailureKeepsEarlierKeyDispatchAndSkipsLaterKey() {
+        assertBoundsFailureAfterA(keySource("earlier", A_DOWN), wheelSource(scrollAt(-1, 60)),
+                keySource("later", B_DOWN));
+    }
+
+    @Test
+    public void wheelBoundsFailureCancelsAnEarlierSameTickPointerPress() {
+        assertTrue(perform(finger("p", move(10))));
+
+        assertThrows(MoveTargetOutOfBoundsException.class,
+                () -> perform(finger("p", DOWN), wheelSource(scrollAt(-1, 0))));
+
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void wheelBoundsFailureSkipsAFollowingSameTickMousePress() {
+        assertTrue(perform(mouse(move(10))));
+
+        assertThrows(MoveTargetOutOfBoundsException.class,
+                () -> perform(wheelSource(scrollAt(-1, 0)), mouse(DOWN)));
+
+        assertTrue(events.isEmpty());
+        assertFalse(touches.hasPressedPointers());
     }
 
     @Test
@@ -2265,5 +2356,35 @@ public class ActionsExecutorTests {
         assertTrue(ActionsExecutor.toAxisValue(Integer.MAX_VALUE, 16f) > 0);
         assertTrue(ActionsExecutor.toAxisValue(-1, 16f) < 0);
         assertTrue(ActionsExecutor.toAxisValue(1, 16f) > 0);
+    }
+
+    private static String wheelSource(String... actions) {
+        return "{\"type\":\"wheel\",\"id\":\"w\",\"actions\":[" + String.join(",", actions) + "]}";
+    }
+
+    private static String scrollAt(int x, int duration) {
+        return "{\"type\":\"scroll\",\"x\":" + x
+                + ",\"y\":20,\"deltaX\":0,\"deltaY\":100,\"duration\":" + duration + "}";
+    }
+
+    private void assertBoundsFailureAfterA(String... sources) {
+        List<KeyEvent> cancelledKeys = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            cancelledKeys.add(call.getArgument(0));
+            events.add("asyncKeyUp");
+            return true;
+        }).when(device).injectInputEventAsync(any(KeyEvent.class));
+
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(sources));
+
+        assertEquals(Arrays.asList("keyDown", "asyncKeyUp"), events);
+        assertEquals(KeyEvent.ACTION_DOWN, keyEvents.get(0).getAction());
+        assertEquals(KeyEvent.KEYCODE_A, keyEvents.get(0).getKeyCode());
+        assertEquals(1, cancelledKeys.size());
+        KeyEvent cancelled = cancelledKeys.get(0);
+        assertEquals(KeyEvent.ACTION_UP, cancelled.getAction());
+        assertEquals(KeyEvent.KEYCODE_A, cancelled.getKeyCode());
+        assertTrue(cancelled.isCanceled());
     }
 }

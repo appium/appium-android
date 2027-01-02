@@ -67,8 +67,16 @@ The server also accepts legacy `ELEMENT` references and bare element UUIDs.
 At each move tick, the server checks the resolved target against the selected
 Android display in pixels. Both limits are inclusive (`0 ≤ x ≤ width` and
 `0 ≤ y ≤ height`). An out-of-range move returns `move target out of bounds`
-and stops later ticks. Earlier actions may already have run. Android may
-receive a cancellation to close an active contact after an error.
+and stops later actions in that tick and all subsequent ticks.
+
+The server validates the request structure before dispatch. It checks pointer
+and wheel bounds when it reaches each action in input source order. For example,
+if a key press precedes an out-of-range scroll in one tick, the key press can
+reach the app. A key press after that scroll is skipped. Android may receive a
+canceled key release or touch cancellation during cleanup. The server stores
+move targets for future requests only after the command succeeds. Re-establish
+the intended position after a failure. Replaying an entire request can repeat
+side effects.
 
 Run the [accepted WebDriver Actions corpus](test/conformance/actions/README.md) directly against the server on a disposable Android emulator.
 
