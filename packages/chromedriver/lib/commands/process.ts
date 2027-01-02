@@ -1,11 +1,12 @@
-import {system, util} from '@appium/support';
+import {net, system, util} from '@appium/support';
 import {retryInterval} from 'asyncbox';
-import {exec} from 'teen_process';
+import {exec, type ExecError} from 'teen_process';
 
 import {CHROMEDRIVER_STATES} from '../constants.js';
 import type {ChromedriverCommandContext} from './types.js';
 
 const VERSION_PATTERN = /([\d.]+)/;
+const WINDOWS_CLEANUP_TIMEOUT_MS = 20000;
 
 /**
  * Builds command-line arguments for the Chromedriver subprocess.
@@ -71,16 +72,17 @@ export async function waitForOnline(this: ChromedriverCommandContext): Promise<v
  * Cleans up stale Chromedriver processes and leftover adb forwarded ports.
  */
 export async function killAll(this: ChromedriverCommandContext): Promise<void> {
-  const cmd = system.isWindows() ? 'wmic' : 'pkill';
-  const args = system.isWindows()
-    ? ['process', 'where', `commandline like '%chromedriver.exe%--port=${this.proxyPort}%'`, 'delete']
-    : ['-15', '-f', `${this.chromedriver}.*--port=${this.proxyPort}`];
-  this.log.debug(`Killing any old chromedrivers, running: ${cmd} ${args.join(' ')}`);
-  try {
-    await exec(cmd, args);
-    this.log.debug('Successfully cleaned up old chromedrivers');
-  } catch {
-    this.log.info('No old chromedrivers seem to exist');
+  if (system.isWindows()) {
+    await killOldWindowsDrivers.call(this);
+  } else {
+    const args = ['-15', '-f', `${this.chromedriver}.*--port=${this.proxyPort}`];
+    this.log.debug(`Killing any old chromedrivers, running: pkill ${args.join(' ')}`);
+    try {
+      await exec('pkill', args);
+      this.log.debug('Successfully cleaned up old chromedrivers');
+    } catch {
+      this.log.info('No old chromedrivers seem to exist');
+    }
   }
 
   if (this.adb) {
@@ -106,5 +108,35 @@ export async function killAll(this: ChromedriverCommandContext): Promise<void> {
       const err = e as Error;
       this.log.warn(`Unable to clean forwarded ports. Error: '${err.message}'. Continuing.`);
     }
+  }
+}
+
+/**
+ * Kills old Chromedriver processes that still occupy the port on Windows.
+ */
+async function killOldWindowsDrivers(this: ChromedriverCommandContext): Promise<void> {
+  try {
+    // PowerShell might take seconds to start, so only run it if the port is in use
+    if ((await net.checkPortStatus(this.proxyPort)) === 'closed') {
+      this.log.debug(`No old chromedrivers use the port ${this.proxyPort}`);
+      return;
+    }
+    // There are always more arguments after the port, see buildChromedriverArgs
+    const filter = `Name LIKE '%chromedriver%.exe' AND CommandLine LIKE '%--port=${this.proxyPort} %'`;
+    const script = `Get-CimInstance Win32_Process -Filter "${filter}" | Invoke-CimMethod -MethodName Terminate`;
+    this.log.debug(`The port ${this.proxyPort} is in use. Killing any old chromedrivers, running: ${script}`);
+    const {stdout} = await exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      timeout: WINDOWS_CLEANUP_TIMEOUT_MS,
+    });
+    const result = stdout.trim();
+    if (result) {
+      // A refused termination is only visible in ReturnValue, 0 means success
+      this.log.debug(`Old chromedrivers cleanup result:\n${result}`);
+    } else {
+      this.log.info(`No old chromedrivers were found, although the port ${this.proxyPort} is in use`);
+    }
+  } catch (e) {
+    const err = e as ExecError;
+    this.log.warn(`Cannot clean up old chromedrivers. Original error: ${err.stderr || err.message}`);
   }
 }
