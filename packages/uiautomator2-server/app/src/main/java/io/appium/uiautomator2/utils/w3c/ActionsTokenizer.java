@@ -334,24 +334,12 @@ public class ActionsTokenizer {
 
     private static int extractWheelDelta(final String actionId, final W3CGestureModel gesture,
                                          final Double delta, final String key) {
-        if (delta == null || delta.isNaN() || delta.isInfinite()) {
-            throw new ActionsParseException(
-                String.format(
-                    "A finite number must be set as %s for action item '%s' of action with id '%s'",
-                    key, gesture.type, actionId
-                )
-            );
+        if (delta == null || delta != delta.intValue()) {
+            throw new ActionsParseException(String.format(
+                    "%s must be a signed 32-bit integer for action item '%s' of action with id '%s'",
+                    key, gesture.type, actionId));
         }
-        final long rounded = Math.round(delta);
-        if (rounded < Integer.MIN_VALUE || rounded > Integer.MAX_VALUE) {
-            throw new ActionsParseException(
-                String.format(
-                    "%s value %s is out of the supported range for action item '%s' of action with id '%s'",
-                    key, delta, gesture.type, actionId
-                )
-            );
-        }
-        return (int) rounded;
+        return delta.intValue();
     }
 
     private static WheelTarget extractWheelTarget(final String actionId, final W3CGestureModel gesture) {

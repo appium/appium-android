@@ -29,9 +29,8 @@ The same distinction applies to `pointerType`, `button` and move offsets.
 | Multiple sources | The draft [processes each source](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-an-input-source-action-sequence) without a request-wide tool restriction. | Use distinct IDs within a request and one effective pointer type. Only touch supports multiple pointers. |
 | Multiple buttons on one pointer | [Pointer down](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-a-pointerdown-action) adds a button to a set of pressed buttons. | Pressing another button while one is held on the same pointer returns `invalid argument`. Release the first button before switching. |
 | `pointerCancel` during multi-touch | [Cancel the specified pointer](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-a-pointercancel-action). | Canceling an active finger cancels the entire Android touch gesture, including the other fingers. |
-| Wheel deltas | [Scroll processing](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-wheel-action) requires integer deltas. | Accept numeric fractions. Round each total once with Java `Math.round` before distributing it over the scroll. For example, `1.5` becomes `2` and `-1.5` becomes `-1`. |
 | Wheel duration | The draft sets no 60-second cap. | Reject wheel scrolls over 60,000 ms, including inherited tick durations. The cap does not apply to `pointerMove`. |
-| Numeric ranges | [WebDriver integers](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-integer) extend to the JavaScript safe integer limits. | Rounded wheel deltas must fit a signed 32-bit integer. Button numbers must be between 0 and 2,147,483,647. |
+| Numeric ranges | [WebDriver integers](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-integer) extend to the JavaScript safe integer limits. | Wheel deltas must fit a signed 32-bit integer. Button numbers must be between 0 and 2,147,483,647. |
 
 ## Input validation and dispatch
 
@@ -39,9 +38,12 @@ The server checks the `actions` array, source objects and pointer parameters
 before dispatch. An unsupported pointer type such as `stylus` returns
 `invalid argument`. Use `pen` for a stylus.
 
-Wheel `scroll` requires integer `x` and `y` and numeric `deltaX` and `deltaY`.
-Numeric strings are invalid. If both deltas round to zero, the server still
-checks the target but sends no scroll event. Omit `origin`
+Wheel `scroll` requires [integer values](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-wheel-action)
+for `x`, `y`, `deltaX` and `deltaY`. Fractions such as `1.5` and `-1.5`
+and numeric strings return `invalid argument` before any input is dispatched.
+Choose the intended whole-pixel delta on the client. An integral JSON number
+such as `2.0` is valid. If both deltas are zero, the server still checks the
+target but sends no scroll event. Omit `origin`
 for the viewport or specify `"viewport"` or an element. Both `null` and
 `"pointer"` are invalid wheel origins. For an element-relative pointer move,
 an unknown element ID can fail before dispatch even though the server checks

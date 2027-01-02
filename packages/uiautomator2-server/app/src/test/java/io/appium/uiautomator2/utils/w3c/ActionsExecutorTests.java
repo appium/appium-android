@@ -217,6 +217,16 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void fractionalWheelDeltaRejectsTheWholeRequestBeforeDispatch() {
+        String session = AppiumUIA2Driver.getInstance()
+                .initializeSession(Collections.emptyMap());
+        String tap = finger("tap", move(10), DOWN, UP);
+        String scroll = wheelSource("{\"type\":\"scroll\",\"x\":10,\"y\":20,\"deltaX\":1.1,\"deltaY\":-3}");
+        assertInvalidActions(session, "{\"actions\":[" + tap + "," + scroll + "]}");
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
     public void honorsExplicitPointerTypesAndRejectsMixedTypes() {
         AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
         String mouse = finger("m", move(10), DOWN, UP).replace("\"touch\"", "\"mouse\"");

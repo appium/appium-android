@@ -111,9 +111,8 @@ public final class ActionsPayload {
                 validateOrigin(item.get("origin"), false);
                 requireInteger(item, "x", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
                 requireInteger(item, "y", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
-                // Native clients can send fractional deltas. The tokenizer rounds each total once.
-                requireNumber(item, "deltaX", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
-                requireNumber(item, "deltaY", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
+                requireInteger(item, "deltaX", Integer.MIN_VALUE, Integer.MAX_VALUE);
+                requireInteger(item, "deltaY", Integer.MIN_VALUE, Integer.MAX_VALUE);
                 validateDuration(item);
                 break;
             case ACTION_ITEM_TYPE_PAUSE:
