@@ -91,6 +91,12 @@ public class ElementsCache {
                     "Cached elements '%s' do not exist in DOM anymore", by));
         }
 
+        // A toast has no UUID, so another toast matched by the same locator would pass for this one
+        if (element instanceof ToastElement) {
+            throw new StaleElementReferenceException(String.format(
+                    "The toast '%s' is not shown anymore", by));
+        }
+
         Logger.debug(String.format("Trying to restore the cached element '%s'", by));
         // Avoid infinite recursion: if context is the same as this element, do not resolve it
         final String contextId = element.getContextId();
@@ -157,7 +163,8 @@ public class ElementsCache {
             String currentId = id;
             while (currentId != null && visited.add(currentId)) {
                 AndroidElement element = cache.get(currentId);
-                if (element == null || element.getBy() == null || !element.isSingleMatch()) {
+                if (element == null || element.getBy() == null || !element.isSingleMatch()
+                        || element instanceof ToastElement) {
                     return false;
                 }
                 currentId = element.getContextId();

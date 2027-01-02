@@ -40,18 +40,23 @@ import java.util.Map;
 import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.StaleElementReferenceException;
 import io.appium.uiautomator2.core.AxNodeInfoHelper;
+import io.appium.uiautomator2.model.internal.CustomUiDevice;
 import io.appium.uiautomator2.model.settings.ElementResponseAttributes;
 import io.appium.uiautomator2.model.settings.Settings;
 import io.appium.uiautomator2.model.settings.ShouldUseCompactResponses;
 import io.appium.uiautomator2.utils.Attribute;
+import io.appium.uiautomator2.utils.ElementLocationHelpers;
+import io.appium.uiautomator2.utils.NodeInfoList;
 
 import static io.appium.uiautomator2.utils.ReflectionUtils.setField;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -197,5 +202,25 @@ public class ToastElementTests {
         AndroidElement toast = cacheToast(0, false);
         shownToasts.clear();
         assertThrows(StaleElementReferenceException.class, () -> cache.get(toast.getId()));
+    }
+
+    @Test
+    public void expiredToastIsNotReplacedByAnotherOne() throws Exception {
+        AndroidElement first = cacheToast(0, true);
+        shownToasts.remove("Saved");
+        AccessibilityNodeInfo otherNode = toastNodes.get(1);
+        AccessibleUiObject other = new AccessibleUiObject(toUiObject2(otherNode), otherNode);
+        NodeInfoList matches = new NodeInfoList();
+        matches.add(otherNode);
+        staticMocks.mock(ElementLocationHelpers.class)
+                .when(() -> ElementLocationHelpers.getXPathNodeMatch(any(), any(), anyBoolean()))
+                .thenReturn(matches);
+        CustomUiDevice device = mock(CustomUiDevice.class);
+        when(device.findObject(any())).thenReturn(other);
+        staticMocks.mock(CustomUiDevice.class)
+                .when(CustomUiDevice::getInstance).thenReturn(device);
+
+        assertThrows(StaleElementReferenceException.class, () -> cache.get(first.getId()));
+        assertFalse(cache.isRestorable(first.getId()));
     }
 }
