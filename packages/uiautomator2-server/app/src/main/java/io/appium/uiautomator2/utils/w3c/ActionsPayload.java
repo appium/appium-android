@@ -30,6 +30,8 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_ITEM_TYPE
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_ITEM_TYPE_KEY_UP;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_ITEM_TYPE_PAUSE;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_ITEM_TYPE_SCROLL;
+import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_TYPE_POINTER;
+import static io.appium.uiautomator2.utils.w3c.ActionsConstants.PARAMETERS_KEY_POINTER_TYPE;
 
 /** Checks wire values that would lose their original type during Gson model binding. */
 public final class ActionsPayload {
@@ -43,6 +45,12 @@ public final class ActionsPayload {
         for (JsonElement entry : actionsOf(payload)) {
             JsonObject source = requireObject(entry);
             requireString(source, "id");
+            if (ACTION_TYPE_POINTER.equals(requireString(source, "type")) && source.has("parameters")) {
+                JsonObject parameters = requireObject(source.get("parameters"), "'parameters'");
+                if (parameters.has(PARAMETERS_KEY_POINTER_TYPE)) {
+                    requireString(parameters, PARAMETERS_KEY_POINTER_TYPE);
+                }
+            }
             for (JsonElement item : actionsOf(source)) {
                 validateItem(requireObject(item));
             }
@@ -52,8 +60,12 @@ public final class ActionsPayload {
     }
 
     private static JsonObject requireObject(JsonElement value) {
+        return requireObject(value, "the actions payload");
+    }
+
+    private static JsonObject requireObject(JsonElement value, String field) {
         if (!value.isJsonObject()) {
-            throw new ActionsParseException("Expected an object in the actions payload");
+            throw new ActionsParseException("Expected an object for " + field);
         }
         return value.getAsJsonObject();
     }

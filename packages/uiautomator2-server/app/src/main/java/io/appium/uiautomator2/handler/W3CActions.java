@@ -23,6 +23,7 @@ import io.appium.uiautomator2.handler.request.SafeRequestHandler;
 import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
+import io.appium.uiautomator2.model.Session;
 import io.appium.uiautomator2.model.api.actions.W3CActionsModel;
 import io.appium.uiautomator2.utils.w3c.ActionsPayload;
 import io.appium.uiautomator2.utils.w3c.SessionActions;
@@ -66,9 +67,9 @@ public class W3CActions extends SafeRequestHandler {
     @Override
     protected AppiumResponse safeHandle(IHttpRequest request) {
         W3CActionsModel payload = ActionsPayload.parse(request.body());
-        SessionActions sessionActions = new SessionActions(
-                AppiumUIA2Driver.getInstance().getSessionOrThrow().getTouchState());
-        if (sessionActions.perform(payload.actions)) {
+        Session session = AppiumUIA2Driver.getInstance().getSessionOrThrow();
+        SessionActions sessionActions = new SessionActions(session.getTouchState());
+        if (sessionActions.perform(payload.actions, session.usesNativePointerTypes())) {
             return new AppiumResponse(getSessionId(request));
         }
         throw new InvalidElementStateException(

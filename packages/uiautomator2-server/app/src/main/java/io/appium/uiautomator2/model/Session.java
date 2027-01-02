@@ -60,6 +60,11 @@ public class Session {
         return touches;
     }
 
+    /** Whether Actions should honor the pointer types supplied by the client. */
+    public boolean usesNativePointerTypes() {
+        return !Boolean.FALSE.equals(getCapability("useNativePointerTypes", true));
+    }
+
     private void setCapability(String name, Object value) {
         capabilities.put(name, value);
     }

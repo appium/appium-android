@@ -34,7 +34,12 @@ public final class SessionActions {
 
     /** Validate a complete request before changing any held pointers. */
     public boolean perform(List<W3CItemModel> actions) {
-        List<W3CItemModel> items = new ActionsPreprocessor().preprocess(actions);
+        return perform(actions, true);
+    }
+
+    /** Apply the session pointer policy to a validated request before dispatch. */
+    public boolean perform(List<W3CItemModel> actions, boolean useNativePointerTypes) {
+        List<W3CItemModel> items = new ActionsPreprocessor().preprocess(actions, useNativePointerTypes);
         synchronized (touches) {
             if (touches.isClosed()) {
                 return false;

@@ -42,19 +42,25 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
 import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
+import io.appium.uiautomator2.handler.W3CActions;
+import io.appium.uiautomator2.http.AppiumResponse;
+import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AndroidElement;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 import io.appium.uiautomator2.model.ElementsCache;
 import io.appium.uiautomator2.model.Session;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
+import io.appium.uiautomator2.server.AppiumServlet;
 import io.appium.uiautomator2.utils.AXWindowHelpers;
 import io.appium.uiautomator2.utils.Device;
+import io.netty.handler.codec.http.HttpResponseStatus;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -170,6 +176,79 @@ public class ActionsExecutorTests {
 
     private boolean perform(String... fingers) {
         return new SessionActions(touches).perform(parseSources(fingers));
+    }
+
+    @Test
+    public void invalidActionsAreRejectedBeforeTouchConversionAndDispatch() {
+        String session = AppiumUIA2Driver.getInstance()
+                .initializeSession(Collections.singletonMap("useNativePointerTypes", false));
+        String valid = finger("mouse", move(10), DOWN, UP).replace("\"touch\"", "\"mouse\"");
+        for (String invalidActions : new String[]{
+                "null", "{}", "\"actions\"", "1", "[null]", "[false]", "[[]]", "[" + valid + ",null]"
+        }) {
+            assertInvalidActions(session, "{\"actions\":" + invalidActions + "}");
+        }
+        for (String invalidParameters : new String[]{
+                "false", "null", "[]", "\"mouse\"", "{\"pointerType\":null}", "{\"pointerType\":\"stylus\"}",
+                "{\"pointerType\":true}", "{\"pointerType\":1}", "{\"pointerType\":[]}", "{\"pointerType\":{}}"
+        }) {
+            String invalid = finger("invalid").replace("{\"pointerType\":\"touch\"}", invalidParameters);
+            assertInvalidActions(session, "{\"actions\":[" + valid + "," + invalid + "]}");
+        }
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void pointerPolicyFollowsTheSessionAndAppliesBeforeMixedTypeValidation() {
+        AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
+        String mouse = finger("m", move(10), DOWN, UP).replace("\"touch\"", "\"mouse\"");
+        String pen = finger("p", move(20), DOWN, UP).replace("\"touch\"", "\"pen\"");
+        String touch = finger("t", move(30), DOWN, UP);
+        String noParameters = touch.replace("\"parameters\":{\"pointerType\":\"touch\"},", "");
+        String noPointerType = touch.replace("{\"pointerType\":\"touch\"}", "{}");
+        String mixedTypes = "[" + mouse + "," + pen + "," + noParameters + "]";
+        String touchSession = driver.initializeSession(Collections.singletonMap("useNativePointerTypes", false));
+        AppiumResponse mixed = postActions(touchSession, "{\"actions\":" + mixedTypes + "}");
+        assertEquals(HttpResponseStatus.OK, mixed.getHttpStatus());
+        assertFalse(motionSources.isEmpty());
+        assertTrue(motionSources.stream().allMatch(source -> source == InputDevice.SOURCE_TOUCHSCREEN));
+
+        for (Map<String, Object> caps : Arrays.asList(
+                Collections.<String, Object>singletonMap("useNativePointerTypes", true),
+                Collections.<String, Object>emptyMap())) {
+            String session = driver.initializeSession(caps);
+            assertPointerSource(session, mouse, InputDevice.SOURCE_MOUSE);
+            assertPointerSource(session, pen, InputDevice.SOURCE_STYLUS);
+            assertPointerSource(session, touch, InputDevice.SOURCE_TOUCHSCREEN);
+            assertPointerSource(session, noParameters, InputDevice.SOURCE_TOUCHSCREEN);
+            assertPointerSource(session, noPointerType, InputDevice.SOURCE_TOUCHSCREEN);
+            int eventCount = events.size();
+            assertInvalidActions(session, "{\"actions\":" + mixedTypes + "}");
+            assertInvalidActions(session, "{\"actions\":[" + mouse + "," + noParameters + "]}");
+            assertEquals(eventCount, events.size());
+        }
+    }
+
+    private void assertPointerSource(String session, String source, int expectedSource) {
+        int eventCount = motionSources.size();
+        AppiumResponse response = postActions(session, "{\"actions\":[" + source + "]}");
+        assertEquals(HttpResponseStatus.OK, response.getHttpStatus());
+        assertTrue(motionSources.size() > eventCount);
+        assertTrue(motionSources.subList(eventCount, motionSources.size()).stream()
+                .allMatch(value -> value == expectedSource));
+    }
+
+    private static void assertInvalidActions(String session, String body) {
+        AppiumResponse response = postActions(session, body);
+        assertEquals(body, HttpResponseStatus.BAD_REQUEST, response.getHttpStatus());
+        assertEquals(body, "invalid argument", ((InvalidArgumentException) response.getValue()).getError());
+    }
+
+    private static AppiumResponse postActions(String session, String body) {
+        IHttpRequest request = mock(IHttpRequest.class);
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, session));
+        when(request.body()).thenReturn(body);
+        return new W3CActions("/session/:sessionId/actions").handle(request);
     }
 
     @Test
