@@ -47,6 +47,7 @@ import java.util.List;
 
 import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
+import io.appium.uiautomator2.common.exceptions.ElementNotInteractableException;
 import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
 import io.appium.uiautomator2.common.exceptions.NoSuchDriverException;
@@ -75,6 +76,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @RunWith(RobolectricTestRunner.class)
@@ -88,6 +91,7 @@ public class ActionsExecutorTests {
     private final List<Integer> motionModifiers = new ArrayList<>();
     private final List<KeyEvent> keyEvents = new ArrayList<>();
     private final List<Integer> motionSources = new ArrayList<>();
+    private final List<MotionEvent.PointerCoords> samples = new ArrayList<>();
     private final List<Float> pressures = new ArrayList<>();
     private final List<Float> sizes = new ArrayList<>();
     private final TouchState touches = new TouchState();
@@ -126,6 +130,9 @@ public class ActionsExecutorTests {
             buttonStates.add(event.getButtonState());
             motionModifiers.add(event.getMetaState());
             motionSources.add(event.getSource());
+            MotionEvent.PointerCoords sample = new MotionEvent.PointerCoords();
+            event.getPointerCoords(0, sample);
+            samples.add(sample);
             pressures.add(event.getPressure());
             sizes.add(event.getSize());
             events.add(description.toString());
@@ -1127,6 +1134,27 @@ public class ActionsExecutorTests {
         assertTrue(perform(taps("p", 10, 2, 55)));
         assertEquals(Arrays.asList(LEFT_SHIFT, LEFT_SHIFT, LEFT_SHIFT, LEFT_SHIFT,
                 0, 0, 0, 0), motionModifiers);
+    }
+
+    @Test
+    public void boundsExplicitAndInheritedMoveDurationsBeforeSampling() {
+        String hover = finger("m", move(10, 60_001)).replace("touch", "mouse");
+        assertThrows(ActionsParseException.class, () -> plan(hover));
+        String inherited = hover.replace("\"duration\":60001,", "");
+        String wait = "{\"type\":\"none\",\"id\":\"wait\",\"actions\":["
+                + "{\"type\":\"pause\",\"duration\":60001}]}";
+        assertThrows(ActionsParseException.class, () -> plan(inherited, wait));
+        plan(finger("a", move(10, 60_000)));
+    }
+
+    @Test
+    public void unpressedMoveFailureLeavesTheOtherFingerHeld() {
+        assertTrue(perform(finger("held", move(10), DOWN)));
+        assertThrows(MoveTargetOutOfBoundsException.class, () ->
+                perform(finger("other", move(20, 20), move(1100))));
+        assertEquals(Collections.singletonList("ACTION_DOWN 0@10"), events);
+        assertTrue(touches.release());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
     }
 
     @Test
@@ -2287,6 +2315,98 @@ public class ActionsExecutorTests {
         assertTrue(touches.release());
         assertTrue(perform(keySource("p", A_DOWN, A_UP)));
         assertThrows(ActionsParseException.class, () -> perform(finger("p", move(30))));
+    }
+
+    @Test
+    public void stylusAnglesAndContactDimensionsReachInjectedSamples() {
+        String contact = move(10).replace("}", ",\"width\":6,\"height\":4,\"tiltX\":45,\"tiltY\":0}");
+        String drag = move(40, 80).replace("}", ",\"altitudeAngle\":0.5,\"azimuthAngle\":1.0}");
+        String lift = UP.replace("}", ",\"tiltY\":-90,\"twist\":270,\"tangentialPressure\":0.4}");
+        assertTrue(perform(pen(contact, DOWN, PAUSE, drag, lift)));
+        MotionEvent.PointerCoords down = samples.get(0);
+        assertEquals(6f, down.touchMajor, 0.01f);
+        assertEquals(4f, down.touchMinor, 0.01f);
+        assertEquals(Math.PI / 4, down.getAxisValue(MotionEvent.AXIS_TILT), 0.01);
+        assertEquals(Math.PI / 2, down.orientation, 0.01);
+        assertTrue(samples.size() > 3);
+        for (int i = 1; i < samples.size() - 1; i++) {
+            assertEquals(Math.PI / 2 - 0.5, samples.get(i).getAxisValue(MotionEvent.AXIS_TILT), 0.01);
+            assertEquals(Math.PI / 2 + 1, samples.get(i).orientation, 0.01);
+        }
+        MotionEvent.PointerCoords up = samples.get(samples.size() - 1);
+        assertEquals(Math.PI / 2, up.getAxisValue(MotionEvent.AXIS_TILT), 0.01);
+        assertEquals(0, up.orientation, 0.01);
+    }
+
+    @Test
+    public void scrollIntoViewSkipsVisibleTargetsUnlessRequested() {
+        AccessibilityNodeInfo node = scrollTarget();
+        when(node.isVisibleToUser()).thenReturn(true);
+        int show = AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId();
+        assertTrue(perform(scrollIntoView("")));
+        verify(node, never()).performAction(anyInt());
+        assertTrue(perform(scrollIntoView(",\"onlyIfNecessary\":false,\"block\":\"center\"")));
+        verify(node).performAction(show);
+    }
+
+    @Test
+    public void failedRevealSkipsLaterActionsInTheTick() {
+        AccessibilityNodeInfo node = scrollTarget();
+        assertThrows(ElementNotInteractableException.class, () ->
+                perform(scrollIntoView(""), keySource("later", A_DOWN)));
+        assertTrue(events.isEmpty());
+        when(node.performAction(anyInt())).thenReturn(true);
+        assertTrue(perform(scrollIntoView("")));
+    }
+
+    private AccessibilityNodeInfo scrollTarget() {
+        ElementsCache cache = mockElementCache();
+        AndroidElement element = mock(AndroidElement.class);
+        AccessibilityNodeInfo node = mock(AccessibilityNodeInfo.class);
+        when(cache.get("target")).thenReturn(element);
+        when(element.getUiObject()).thenReturn(node);
+        doAnswer(call -> {
+            Rect bounds = call.getArgument(0);
+            bounds.set(10, 10, 20, 20);
+            return null;
+        }).when(node).getBoundsInScreen(any(Rect.class));
+        return node;
+    }
+
+    private static String scrollIntoView(String options) {
+        return "{\"type\":\"none\",\"id\":\"n\",\"actions\":[{\"type\":\"scrollIntoView\","
+                + "\"element\":{\"element-6066-11e4-a52e-4f735466cecf\":\"target\"}" + options + "}]}";
+    }
+
+    @Test
+    public void rejectsMissingOrInvalidScrollTargets() {
+        for (String bad : new String[]{"", ",\"element\":null", ",\"element\":{}",
+                ",\"element\":{\"element-6066-11e4-a52e-4f735466cecf\":1}"}) {
+            String source = "{\"type\":\"none\",\"id\":\"n\",\"actions\":["
+                    + "{\"type\":\"scrollIntoView\"" + bad + "}]}";
+            assertThrows(ActionsParseException.class, () ->
+                    ActionsPayload.parse("{\"actions\":[" + source + "]}"));
+        }
+        AccessibilityNodeInfo node = scrollTarget();
+        doAnswer(invocation -> {
+            ((Rect) invocation.getArgument(0)).setEmpty();
+            return null;
+        }).when(node).getBoundsInScreen(any(Rect.class));
+        assertThrows(ElementNotInteractableException.class, () -> perform(scrollIntoView("")));
+        verify(node, never()).performAction(anyInt());
+    }
+
+    @Test
+    public void validatesScrollOptionsBeforeProcessingAnySources() {
+        for (String bad : new String[]{"\"inline\":false", "\"block\":\"left\"", "\"inline\":null",
+                "\"onlyIfNecessary\":\"true\"", "\"onlyIfNecessary\":null"}) {
+            assertThrows(ActionsParseException.class, () ->
+                    ActionsPayload.parse("{\"actions\":[" + scrollIntoView("," + bad) + "]}"));
+        }
+        for (String alignment : new String[]{"start", "end", "center", "nearest"}) {
+            String options = ",\"inline\":\"" + alignment + "\",\"block\":\"" + alignment + "\"";
+            ActionsPayload.parse("{\"actions\":[" + scrollIntoView(options) + "]}");
+        }
     }
 
     @Test

@@ -81,6 +81,34 @@ move targets for future requests only after the command succeeds. Re-establish
 the intended position after a failure. Replaying an entire request can repeat
 side effects.
 
+A new pointer starts at (0, 0). Each source ID keeps its type and each pointer
+keeps its tool type across commands until Release Actions clears the sources.
+Wheel targets use the same inclusive display bounds as pointer moves.
+Use viewport or element origins for wheel input. Explicit null is invalid.
+Pointer moves and wheel scrolls have a native duration limit of 60 seconds
+per action, including inherited durations, to bound the number of samples.
+Split longer movements into shorter actions.
+
+### Native mappings and limits
+
+The reference is the [23 December 2026 WebDriver Actions draft](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#actions).
+Android display pixels stand in for CSS viewport coordinates. Contact width
+and height map to Android touch major and minor axes. For a pen, altitude
+and azimuth take precedence over tiltX and tiltY. Barrel rotation requires a
+framework twist axis. Tangential pressure is validated only. See the
+[Android motion axes](https://developer.android.com/reference/android/view/MotionEvent).
+Hardware, the input dispatcher and the app can change which values are observable.
+
+A none source can request `scrollIntoView` with a WebDriver `element` reference.
+The server skips a visible node unless `onlyIfNecessary` is false. It asks
+the view to [show the node](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo.AccessibilityAction#ACTION_SHOW_ON_SCREEN).
+The view controls alignment and animation. The server validates `block` and
+`inline` but cannot force CSS alignment or guarantee visibility after a request.
+
+For a multi-code-point key such as a letter with a combining accent, the
+server uses a focused editable field when Android cannot represent the cluster
+as a key. The field can receive text without a matching physical key event.
+
 ## Native input recorder tests
 
 The connected E2E task installs ApiDemos 6.2.0. CI runs `InputEventsTest` by default.

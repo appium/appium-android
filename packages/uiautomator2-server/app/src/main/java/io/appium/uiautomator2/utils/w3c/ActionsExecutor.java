@@ -632,6 +632,8 @@ public class ActionsExecutor {
                 if (!injectKeyEvent((KeyInputEventParams) event)) {
                     return false;
                 }
+            } else if (event instanceof ScrollIntoView) {
+                ((ScrollIntoView) event).dispatch();
             } else if (event instanceof WheelInputEventParams
                     && !executeWheelEvent((WheelInputEventParams) event, startTimestampMs)) {
                 return false;

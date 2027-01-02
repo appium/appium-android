@@ -75,7 +75,7 @@ public final class ActionsPayload {
     }
 
     private static JsonObject requireObject(JsonElement value, String field) {
-        if (!value.isJsonObject()) {
+        if (value == null || !value.isJsonObject()) {
             throw new ActionsParseException("Expected an object for " + field);
         }
         return value.getAsJsonObject();
@@ -104,7 +104,11 @@ public final class ActionsPayload {
             case ACTION_ITEM_TYPE_KEY_UP:
                 validateKey(item, type);
                 break;
+            case ActionsConstants.ACTION_ITEM_TYPE_SCROLL_INTO_VIEW:
+                validateScrollIntoView(item);
+                break;
             case ACTION_ITEM_TYPE_SCROLL:
+                validateOrigin(item.get("origin"), false);
                 for (String field : new String[]{"x", "y", "deltaX", "deltaY"}) {
                     requireInteger(item, field, -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
                 }
@@ -115,7 +119,7 @@ public final class ActionsPayload {
                 break;
             case ACTION_ITEM_TYPE_POINTER_MOVE:
                 validateDuration(item);
-                validatePointerOrigin(item.get("origin"));
+                validateOrigin(item.get("origin"), true);
                 requireNumber(item, "x", -Double.MAX_VALUE, Double.MAX_VALUE);
                 requireNumber(item, "y", -Double.MAX_VALUE, Double.MAX_VALUE);
                 validatePointerProperties(item);
@@ -128,6 +132,30 @@ public final class ActionsPayload {
             default:
                 // The preprocessor checks which action types each source supports.
                 break;
+        }
+    }
+
+    private static void validateScrollIntoView(JsonObject item) {
+        JsonObject element = requireObject(item.get("element"), "'element'");
+        if (!isElementId(element.get(W3C_ELEMENT_ID_KEY_NAME))) {
+            throw new ActionsParseException("Expected a WebDriver element reference for 'element'");
+        }
+        JsonElement flag = item.get("onlyIfNecessary");
+        if (flag != null && !(flag.isJsonPrimitive() && flag.getAsJsonPrimitive().isBoolean())) {
+            throw new ActionsParseException("Expected a boolean for 'onlyIfNecessary'");
+        }
+        for (String key : new String[]{"block", "inline"}) {
+            if (item.has(key)) {
+                switch (requireString(item, key)) {
+                    case "start":
+                    case "center":
+                    case "end":
+                    case "nearest":
+                        break;
+                    default:
+                        throw new ActionsParseException("Invalid scroll alignment for '" + key + "'");
+                }
+            }
         }
     }
 
@@ -156,14 +184,14 @@ public final class ActionsPayload {
         validateOptionalNumber(item, "azimuthAngle", 0, 2 * Math.PI);
     }
 
-    private static void validatePointerOrigin(JsonElement origin) {
+    private static void validateOrigin(JsonElement origin, boolean allowPointer) {
         if (origin == null) {
             return;
         }
         if (isString(origin)) {
             String value = origin.getAsString();
             // The native server also accepts a bare element ID.
-            if (ACTION_ITEM_ORIGIN_VIEWPORT.equals(value) || ACTION_ITEM_ORIGIN_POINTER.equals(value)
+            if (ACTION_ITEM_ORIGIN_VIEWPORT.equals(value) || (allowPointer && ACTION_ITEM_ORIGIN_POINTER.equals(value))
                     || ELEMENT_UUID.matcher(value).matches()) {
                 return;
             }
@@ -174,7 +202,9 @@ public final class ActionsPayload {
                 return;
             }
         }
-        throw new ActionsParseException("Expected 'viewport', 'pointer' or an element for 'origin'");
+        throw new ActionsParseException(allowPointer
+                ? "Expected 'viewport', 'pointer' or an element for 'origin'"
+                : "Expected 'viewport' or an element for wheel 'origin'");
     }
 
     private static boolean isElementId(JsonElement value) {

@@ -60,8 +60,8 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_PEN
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_TOUCH;
 
 public class ActionsTokenizer {
-    // Each 20ms of a scroll is tokenized separately, so keep the number of steps reasonable
-    private static final long MAX_WHEEL_SCROLL_DURATION_MS = 60_000;
+    // Each 20ms of a scroll or pointer move is tokenized separately, so keep the number of steps reasonable
+    private static final long MAX_SAMPLED_DURATION_MS = 60_000;
     private final TouchState touches;
     private ActionTokens tokenizedActions;
     private long[] tickStarts;
@@ -259,6 +259,12 @@ public class ActionsTokenizer {
         for (int tick = 0; tick < gestures.size(); tick++) {
             W3CGestureModel gesture = gestures.get(tick);
             timeDelta = alignToTick(timeDelta, tick);
+            if (ActionsConstants.ACTION_ITEM_TYPE_SCROLL_INTO_VIEW.equals(gesture.type)) {
+                String elementId = extractElementId(item.id, gesture, gesture.element);
+                recordEventParams(timeDelta, new ScrollIntoView(tick, elementId,
+                        !Boolean.FALSE.equals(gesture.onlyIfNecessary)));
+                continue;
+            }
             if (!ACTION_ITEM_TYPE_PAUSE.equals(gesture.type)) {
                 throw new ActionsParseException(
                     String.format(
@@ -428,11 +434,11 @@ public class ActionsTokenizer {
                     final WheelTarget target = extractWheelTarget(item.id, gesture);
                     // The effective duration may be inherited from the tick
                     final long rawDuration = gesture.duration == null ? duration : gesture.duration;
-                    if (rawDuration > MAX_WHEEL_SCROLL_DURATION_MS) {
+                    if (rawDuration > MAX_SAMPLED_DURATION_MS) {
                         throw new ActionsParseException(
                             String.format(
                                 "The scroll duration %sms cannot exceed %sms for action item '%s' of action with id '%s'",
-                                rawDuration, MAX_WHEEL_SCROLL_DURATION_MS, gesture.type, item.id
+                                rawDuration, MAX_SAMPLED_DURATION_MS, gesture.type, item.id
                             )
                         );
                     }
@@ -657,11 +663,8 @@ public class ActionsTokenizer {
         private MotionEvent.PointerCoords buttonCoordinates(W3CGestureModel gesture,
                                                             @Nullable MotionEvent.PointerCoords base) {
             MotionEvent.PointerCoords current = requirePosition(actionId, base);
-            if (gesture.pressure == null) {
-                return current;
-            }
             MotionEvent.PointerCoords result = copyPosition(current);
-            result.pressure = gesture.pressure.floatValue();
+            PointerAttributes.apply(gesture, result, props.toolType);
             return result;
         }
 
@@ -679,6 +682,10 @@ public class ActionsTokenizer {
 
         private void handlePointerMove(W3CGestureModel gesture, int tick) {
             long duration = durationForTick(item, gesture, tick);
+            if (duration > MAX_SAMPLED_DURATION_MS) {
+                throw new ActionsParseException("Pointer move duration cannot exceed "
+                        + MAX_SAMPLED_DURATION_MS + "ms for source '" + actionId + "'");
+            }
             final MotionEvent.PointerCoords previous = position;
             boolean elementOrigin = !isViewportOrigin(gesture) && !ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin);
             if (elementOrigin) {
@@ -697,11 +704,15 @@ public class ActionsTokenizer {
             tokenizedActions.addPointerMoveAt(timeDelta, target);
             previousMove = target;
             final MotionEvent.PointerCoords endCoordinates = target.coordinates();
+            PointerAttributes.apply(gesture, endCoordinates, props.toolType);
             lastMove = endCoordinates;
             position = endCoordinates;
-            if (otherPointerHeld) {
-                timeDelta += duration;
-                recordEventParams(timeDelta, null);
+            // An unpressed finger moves logically without dispatching a native contact.
+            if (otherPointerHeld || (touch && !isPointerDown)) {
+                if (duration > 0) {
+                    timeDelta += duration;
+                    recordEventParams(timeDelta, null);
+                }
                 return;
             }
             if (duration < EVENT_INJECTION_DELAY_MS) {
@@ -739,8 +750,9 @@ public class ActionsTokenizer {
             final MotionEvent.PointerCoords startCoordinates = copyPosition(previous);
             // The target action supplies the contact properties for every sample.
             // Never mutate the previous request's stored position before injection succeeds.
-            startCoordinates.pressure = endCoordinates.pressure;
-            startCoordinates.size = endCoordinates.size;
+            startCoordinates.copyFrom(endCoordinates);
+            startCoordinates.x = previous.x;
+            startCoordinates.y = previous.y;
             final long startDelta = timeDelta;
             final long firstActionDelta = recentDownDelta == startDelta || recentUpDelta == startDelta
                     ? startDelta + EVENT_INJECTION_DELAY_MS : startDelta;

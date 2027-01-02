@@ -8,6 +8,8 @@ public class W3CGestureModel extends BaseModel {
     public String type;
     public Long duration;
     public Object origin;
+    public Object element;
+    public Boolean onlyIfNecessary;
     public Double x;
     public Double y;
     public Double deltaX;
@@ -16,6 +18,14 @@ public class W3CGestureModel extends BaseModel {
     public String value;
     public Double size;
     public Double pressure;
+    public Double width;
+    public Double height;
+    public Integer tiltX;
+    public Integer tiltY;
+    public Double altitudeAngle;
+    public Double azimuthAngle;
+    public Integer twist;
+    public Double tangentialPressure;
 
     public W3CGestureModel() {}
 }

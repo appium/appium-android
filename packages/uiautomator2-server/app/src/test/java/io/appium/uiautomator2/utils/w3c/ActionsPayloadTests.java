@@ -30,6 +30,15 @@ import static org.junit.Assert.assertThrows;
 
 public class ActionsPayloadTests {
     @Test
+    public void rejectsInvalidWheelOriginsBeforeDispatch() {
+        for (String origin : new String[]{"null", "true", "{}", "\"pointer\"", "\"invalid\"",
+                "{\"" + W3C_ELEMENT_ID_KEY_NAME + "\":1}"}) {
+            rejects("wheel", "{\"type\":\"scroll\",\"x\":1,\"y\":1,\"deltaX\":1,\"deltaY\":1,"
+                    + "\"origin\":" + origin + "}");
+        }
+    }
+
+    @Test
     public void rejectsMalformedListsAndNonStringIds() {
         for (String body : new String[]{"null", "{}", "{\"actions\":[null]}",
                 "{\"actions\":[{\"id\":4,\"type\":\"key\",\"actions\":[]}]}",

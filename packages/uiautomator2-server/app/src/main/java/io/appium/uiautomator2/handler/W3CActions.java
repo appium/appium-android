@@ -34,9 +34,9 @@ public class W3CActions extends SafeRequestHandler {
     }
 
     /**
-     * Android handler for <a href="https://github.com/jlipps/simple-wd-spec#perform-actions">W3C actions endpoint</a>
+     * Android handler for <a href="https://www.w3.org/TR/2026/WD-webdriver2-20261223/#perform-actions">W3C actions endpoint</a>
      * <p>
-     * All input source types are supported as well as multi-touch gestures.
+     * The <b>none</b> source supports pause and scrollIntoView using the Android accessibility node.
      * <p>
      * The following additional item options are supported for <b>pointer</b> source:
      * <ul>
