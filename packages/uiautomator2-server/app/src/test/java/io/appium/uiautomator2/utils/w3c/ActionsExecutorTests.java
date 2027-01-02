@@ -48,6 +48,7 @@ import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
 import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
+import io.appium.uiautomator2.common.exceptions.NoSuchDriverException;
 import io.appium.uiautomator2.handler.W3CActions;
 import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
@@ -227,6 +228,24 @@ public class ActionsExecutorTests {
             assertInvalidActions(session, "{\"actions\":[" + mouse + "," + noParameters + "]}");
             assertEquals(eventCount, events.size());
         }
+    }
+
+    @Test
+    public void rejectsAnActionsRequestWhenItsSessionIsReplacedDuringParsing() {
+        AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
+        String sessionId = driver.initializeSession(Collections.singletonMap("useNativePointerTypes", false));
+        String mouse = finger("m", move(10), DOWN, UP).replace("\"touch\"", "\"mouse\"");
+        IHttpRequest request = mock(IHttpRequest.class);
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, sessionId));
+        when(request.body()).thenAnswer(call -> {
+            driver.initializeSession(Collections.singletonMap("useNativePointerTypes", true));
+            return "{\"actions\":[" + mouse + "]}";
+        });
+
+        AppiumResponse response = new W3CActions("/session/:sessionId/actions").handle(request);
+        assertTrue(events.toString(), events.isEmpty());
+        assertEquals(HttpResponseStatus.NOT_FOUND, response.getHttpStatus());
+        assertEquals("invalid session id", ((NoSuchDriverException) response.getValue()).getError());
     }
 
     private void assertPointerSource(String session, String source, int expectedSource) {
