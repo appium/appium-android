@@ -74,15 +74,28 @@ public class ActionsPayloadTests {
     }
 
     @Test
-    public void checksScrollCoordinatesAndDeltasWithoutRounding() {
+    public void scrollRequiresIntegerCoordinatesAndNumericDeltas() {
         String scroll = "{\"type\":\"scroll\",\"x\":1,\"y\":1,\"deltaX\":1,\"deltaY\":1}";
         for (String field : new String[]{"x", "y", "deltaX", "deltaY"}) {
-            for (String value : new String[]{"null", "\"1\"", "1.1", "-9007199254740992"}) {
+            for (String value : new String[]{"null", "\"1\"", "true", "-9007199254740992"}) {
                 rejects("wheel", scroll.replace(field + "\":1", field + "\":" + value));
             }
         }
+        for (String field : new String[]{"x", "y"}) {
+            rejects("wheel", scroll.replace(field + "\":1", field + "\":1.1"));
+        }
         ActionsPayload.parse(payload("wheel", scroll.replace(":1", ":-1.0")));
         ActionsPayload.parse(payload("pointer", "{\"type\":\"pointerMove\",\"x\":1.5,\"y\":0}"));
+    }
+
+    @Test
+    public void fractionalWheelDeltasKeepNativeRounding() {
+        String scroll = "{\"type\":\"scroll\",\"x\":1,\"y\":2,\"deltaX\":-1.5,\"deltaY\":1.5}";
+        ActionTokens tokens = new ActionsTokenizer(new TouchState()).tokenize(
+                new ActionsPreprocessor().preprocess(ActionsPayload.parse(payload("wheel", scroll)).actions));
+        WheelInputEventParams wheel = (WheelInputEventParams) tokens.eventsAt(0).get(0);
+        assertEquals(-1, wheel.deltaX);
+        assertEquals(2, wheel.deltaY);
     }
 
     @Test

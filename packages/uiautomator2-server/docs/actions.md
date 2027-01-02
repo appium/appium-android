@@ -29,8 +29,9 @@ The same distinction applies to `pointerType`, `button` and move offsets.
 | Multiple sources | The draft [processes each source](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-an-input-source-action-sequence) without a request-wide tool restriction. | Use distinct IDs within a request and one effective pointer type. Only touch supports multiple pointers. |
 | Multiple buttons on one pointer | [Pointer down](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-a-pointerdown-action) adds a button to a set of pressed buttons. | Pressing another button while one is held on the same pointer returns `invalid argument`. Release the first button before switching. |
 | `pointerCancel` during multi-touch | [Cancel the specified pointer](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-a-pointercancel-action). | Canceling an active finger cancels the entire Android touch gesture, including the other fingers. |
-| `pointerMove` and wheel `scroll` durations | [Move](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-pointer-move-action) and [scroll](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-wheel-action) processing impose no 60-second limit. | Reject durations above 60,000 ms per action, including inherited tick durations, to bound the number of samples. Split longer movements. |
-| Numeric ranges | [WebDriver integers](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-integer) extend to the JavaScript safe integer limits. | Wheel deltas must fit a signed 32-bit integer. Button numbers must be between 0 and 2,147,483,647. |
+| Wheel deltas | [Scroll processing](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-wheel-action) requires integer deltas. | Accept numeric fractions. Round each total once with Java `Math.round` before distributing it over the scroll. For example, `1.5` becomes `2` and `-1.5` becomes `-1`. |
+| Wheel duration | The draft sets no 60-second cap. | Reject wheel scrolls over 60,000 ms, including inherited tick durations. The cap does not apply to `pointerMove`. |
+| Numeric ranges | [WebDriver integers](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-integer) extend to the JavaScript safe integer limits. | Rounded wheel deltas must fit a signed 32-bit integer. Button numbers must be between 0 and 2,147,483,647. |
 
 ## Input validation and dispatch
 
@@ -38,7 +39,9 @@ The server checks the `actions` array, source objects and pointer parameters
 before dispatch. An unsupported pointer type such as `stylus` returns
 `invalid argument`. Use `pen` for a stylus.
 
-Wheel `scroll` requires integer `x`, `y`, `deltaX` and `deltaY`. Omit `origin`
+Wheel `scroll` requires integer `x` and `y` and numeric `deltaX` and `deltaY`.
+Numeric strings are invalid. If both deltas round to zero, the server still
+checks the target but sends no scroll event. Omit `origin`
 for the viewport or specify `"viewport"` or an element. Both `null` and
 `"pointer"` are invalid wheel origins. For an element-relative pointer move,
 an unknown element ID can fail before dispatch even though the server checks
@@ -54,6 +57,12 @@ Android hit testing excludes the right and bottom edges. For wheel input
 only, the server maps an exact width or height to the last pixel on that axis
 when injecting the event. On a 1080 × 2400 display, a scroll at `(1080, 2400)`
 reaches Android at `(1079, 2399)`. A scroll at `(1081, 2400)` fails.
+
+A `pointerMove` can last longer than 60 seconds, either explicitly or by
+inheriting a tick duration. The server generates intermediate samples during
+dispatch. If a wheel scroll shares a 61-second move's tick, give the scroll
+its own duration, such as `0`. Otherwise it inherits 61 seconds and the server
+rejects the request before dispatch.
 
 See [repeated touch taps](repeated-taps.md) for the timing requirements
 of synchronized taps.

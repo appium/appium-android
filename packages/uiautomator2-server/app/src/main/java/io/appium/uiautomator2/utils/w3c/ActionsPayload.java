@@ -109,9 +109,11 @@ public final class ActionsPayload {
                 break;
             case ACTION_ITEM_TYPE_SCROLL:
                 validateOrigin(item.get("origin"), false);
-                for (String field : new String[]{"x", "y", "deltaX", "deltaY"}) {
-                    requireInteger(item, field, -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
-                }
+                requireInteger(item, "x", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
+                requireInteger(item, "y", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
+                // Native clients can send fractional deltas. The tokenizer rounds each total once.
+                requireNumber(item, "deltaX", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
+                requireNumber(item, "deltaY", -MAX_SAFE_INTEGER, MAX_SAFE_INTEGER);
                 validateDuration(item);
                 break;
             case ACTION_ITEM_TYPE_PAUSE:

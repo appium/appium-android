@@ -60,8 +60,8 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_PEN
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_TOUCH;
 
 public class ActionsTokenizer {
-    // Each 20ms of a scroll or pointer move is tokenized separately, so keep the number of steps reasonable
-    private static final long MAX_SAMPLED_DURATION_MS = 60_000;
+    // Wheel scrolls allocate one token per sampling interval.
+    private static final long MAX_WHEEL_SCROLL_DURATION_MS = 60_000;
     private final TouchState touches;
     private ActionTokens tokenizedActions;
     private long[] tickStarts;
@@ -434,11 +434,11 @@ public class ActionsTokenizer {
                     final WheelTarget target = extractWheelTarget(item.id, gesture);
                     // The effective duration may be inherited from the tick
                     final long rawDuration = gesture.duration == null ? duration : gesture.duration;
-                    if (rawDuration > MAX_SAMPLED_DURATION_MS) {
+                    if (rawDuration > MAX_WHEEL_SCROLL_DURATION_MS) {
                         throw new ActionsParseException(
                             String.format(
                                 "The scroll duration %sms cannot exceed %sms for action item '%s' of action with id '%s'",
-                                rawDuration, MAX_SAMPLED_DURATION_MS, gesture.type, item.id
+                                rawDuration, MAX_WHEEL_SCROLL_DURATION_MS, gesture.type, item.id
                             )
                         );
                     }
@@ -676,10 +676,6 @@ public class ActionsTokenizer {
 
         private void handlePointerMove(W3CGestureModel gesture, int tick) {
             long duration = durationForTick(item, gesture, tick);
-            if (duration > MAX_SAMPLED_DURATION_MS) {
-                throw new ActionsParseException("Pointer move duration cannot exceed "
-                        + MAX_SAMPLED_DURATION_MS + "ms for source '" + actionId + "'");
-            }
             final MotionEvent.PointerCoords previous = position;
             boolean elementOrigin = !isViewportOrigin(gesture) && !ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin);
             if (elementOrigin) {
@@ -723,17 +719,17 @@ public class ActionsTokenizer {
                 TimedTouchMove path = new TimedTouchMove(timeDelta, requestedMs, previous,
                         new MotionInputEventParams(chainEntryPointDelta, MotionEvent.ACTION_MOVE,
                                 endCoordinates, recentButton, props, tick));
-                for (long offset = 0; offset <= duration; offset += EVENT_INJECTION_DELAY_MS) {
-                    recordEventParams(timeDelta + offset, path);
-                }
+                recordEventParams(timeDelta, path);
+                tokenizedActions.addMoveSamples(sourceIndex, timeDelta + EVENT_INJECTION_DELAY_MS,
+                        timeDelta + duration, slot -> path);
                 timeDelta += duration;
                 return;
             }
-            interpolateMove(tick, duration, previous, endCoordinates, target);
+            interpolateMove(tick, duration, previous, endCoordinates);
         }
 
         private void interpolateMove(int tick, long duration, MotionEvent.PointerCoords previous,
-                                     MotionEvent.PointerCoords target, PointerPreparation preparation) {
+                                     MotionEvent.PointerCoords target) {
             boolean hover = !isPointerDown && !touch;
             // Hover has no contact. Keep the move's pressure for a subsequent DOWN.
             final MotionEvent.PointerCoords endCoordinates = hover ? copyPosition(target) : target;
@@ -766,21 +762,26 @@ public class ActionsTokenizer {
             }
             timeDelta = firstActionDelta + EVENT_INJECTION_DELAY_MS;
 
-            for (long step = 2; step <= stepsCount; step++) {
-                final MotionEvent.PointerCoords currentCoordinates = new MotionEvent.PointerCoords(endCoordinates);
-                final float fraction = (float) step / stepsCount;
-                preparation.add(() -> {
-                    currentCoordinates.x = startCoordinates.x + (endCoordinates.x - startCoordinates.x) * fraction;
-                    currentCoordinates.y = startCoordinates.y + (endCoordinates.y - startCoordinates.y) * fraction;
-                });
-                if (step == stepsCount && hover) {
-                    recordEventParams(timeDelta, new MotionInputEventParams(
-                            firstActionDelta, MotionEvent.ACTION_HOVER_EXIT, endCoordinates, 0, props, tick));
-                } else {
-                    recordEventParams(timeDelta, new MotionInputEventParams(
-                            chainEntryPointDelta, actionCode, currentCoordinates, recentButton, props, tick));
+            if (stepsCount > 1) {
+                long lastDelta = firstActionDelta + (stepsCount - 1) * EVENT_INJECTION_DELAY_MS;
+                if (stepsCount > 2) {
+                    final long steps = stepsCount;
+                    final long down = chainEntryPointDelta;
+                    final int button = recentButton;
+                    tokenizedActions.addMoveSamples(sourceIndex, timeDelta, lastDelta - EVENT_INJECTION_DELAY_MS,
+                            slot -> {
+                                long step = (slot - firstActionDelta) / EVENT_INJECTION_DELAY_MS + 1;
+                                float fraction = (float) step / steps;
+                                MotionEvent.PointerCoords point = new MotionEvent.PointerCoords(endCoordinates);
+                                point.x = startCoordinates.x + (endCoordinates.x - startCoordinates.x) * fraction;
+                                point.y = startCoordinates.y + (endCoordinates.y - startCoordinates.y) * fraction;
+                                return new MotionInputEventParams(down, actionCode, point, button, props, tick);
+                            });
                 }
-                timeDelta += EVENT_INJECTION_DELAY_MS;
+                recordEventParams(lastDelta, new MotionInputEventParams(
+                        hover ? firstActionDelta : chainEntryPointDelta,
+                        hover ? MotionEvent.ACTION_HOVER_EXIT : actionCode,
+                        endCoordinates, hover ? 0 : recentButton, props, tick));
             }
             timeDelta = startDelta + duration;
         }

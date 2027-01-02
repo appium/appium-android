@@ -1145,14 +1145,39 @@ public class ActionsExecutorTests {
     }
 
     @Test
-    public void boundsExplicitAndInheritedMoveDurationsBeforeSampling() {
-        String hover = finger("m", move(10, 60_001)).replace("touch", "mouse");
-        assertThrows(ActionsParseException.class, () -> plan(hover));
-        String inherited = hover.replace("\"duration\":60001,", "");
+    public void movePlansDoNotGrowWithTheNumberOfSamplingIntervals() {
+        for (String tool : new String[]{"touch", "mouse", "pen"}) {
+            String drag = finger("p", move(10), DOWN, move(610, 61_000), UP).replace("touch", tool);
+            ActionTokens shortPlan = plan(drag);
+            ActionTokens longPlan = plan(drag.replace("61000", "610000"));
+            assertEquals(shortPlan.size(), longPlan.size());
+            assertEquals(610_000L, longPlan.dispatchEnd());
+            assertEquals(1, longPlan.eventsAt(305_000).size());
+            assertNull(longPlan.eventsAt(305_001));
+        }
+    }
+
+    @Test
+    public void longDragReachesItsTargetBeforeRelease() {
+        String drag = finger("a", move(10), DOWN, move(610, 61_000), UP);
+        assertTrue(performWithClock(drag));
+        assertEquals("ACTION_DOWN 0@10", events.get(0));
+        assertTrue(events.contains("ACTION_MOVE 0@310"));
+        assertEquals("ACTION_MOVE 0@610", events.get(events.size() - 2));
+        assertEquals("ACTION_UP 0@610", events.get(events.size() - 1));
+        assertTrue(nowNs >= 61_000_000_000L);
+    }
+
+    @Test
+    public void longHoverCanInheritItsDurationFromAnotherSource() {
+        String hover = mouse(move(10), move(610).replace("\"duration\":0,", ""));
         String wait = "{\"type\":\"none\",\"id\":\"wait\",\"actions\":["
-                + "{\"type\":\"pause\",\"duration\":60001}]}";
-        assertThrows(ActionsParseException.class, () -> plan(inherited, wait));
-        plan(finger("a", move(10, 60_000)));
+                + "{\"type\":\"pause\"},{\"type\":\"pause\",\"duration\":61000}]}";
+        assertTrue(performWithClock(hover, wait));
+        assertEquals("ACTION_HOVER_ENTER 0@10", events.get(0));
+        assertTrue(events.contains("ACTION_HOVER_MOVE 0@310"));
+        assertEquals("ACTION_HOVER_EXIT 0@610", events.get(events.size() - 1));
+        assertTrue(nowNs >= 61_000_000_000L);
     }
 
     @Test
