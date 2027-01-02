@@ -990,6 +990,63 @@ package:com.android.chrome`;
       const names = parseLaunchableActivityNames(dumpsysOutput);
       assert.deepStrictEqual(names, []);
     });
+    it('should find LAUNCHER activity when multiple categories are declared before LAUNCHER', function () {
+      const dumpsysOutput = `
+      Activity Resolver Table:
+        Non-Data Actions:
+            android.intent.action.MAIN:
+              e0a7ea1 com.example.app/.MainActivity filter e9328c6
+                Action: "android.intent.action.MAIN"
+                Category: "android.intent.category.DEFAULT"
+                Category: "android.intent.category.LAUNCHER"
+      `;
+      const names = parseLaunchableActivityNames(dumpsysOutput);
+      assert.deepStrictEqual(names, ['com.example.app/.MainActivity']);
+    });
+    it('should find LAUNCHER activity when a single MAIN block lists non-launcher entries before it', function () {
+      const dumpsysOutput = `
+      Activity Resolver Table:
+        Non-Data Actions:
+            android.intent.action.MAIN:
+              e0a7ea1 com.example.app/.OtherActivity filter 1111111
+                Action: "android.intent.action.MAIN"
+                Category: "android.intent.category.DEFAULT"
+              e0a7ea2 com.example.app/.MainActivity filter 2222222
+                Action: "android.intent.action.MAIN"
+                Category: "android.intent.category.DEFAULT"
+                Category: "android.intent.category.LAUNCHER"
+      `;
+      const names = parseLaunchableActivityNames(dumpsysOutput);
+      assert.deepStrictEqual(names, ['com.example.app/.MainActivity']);
+    });
+    it('should prefer LAUNCHER activity over a category-less MAIN entry in the same block', function () {
+      const dumpsysOutput = `
+      Activity Resolver Table:
+        Non-Data Actions:
+            android.intent.action.MAIN:
+              e0a7ea1 com.example.app/.LegacyActivity filter 1111111
+                Action: "android.intent.action.MAIN"
+              e0a7ea2 com.example.app/.MainActivity filter 2222222
+                Action: "android.intent.action.MAIN"
+                Category: "android.intent.category.LAUNCHER"
+      `;
+      const names = parseLaunchableActivityNames(dumpsysOutput);
+      assert.deepStrictEqual(names, ['com.example.app/.MainActivity']);
+    });
+    it('should not fall back to category-less entries when another entry in the block has a non-launcher category', function () {
+      const dumpsysOutput = `
+      Activity Resolver Table:
+        Non-Data Actions:
+            android.intent.action.MAIN:
+              e0a7ea1 com.example.app/.TvMain filter 1111111
+                Action: "android.intent.action.MAIN"
+                Category: "android.intent.category.LEANBACK_LAUNCHER"
+              e0a7ea2 com.example.app/.Internal filter 2222222
+                Action: "android.intent.action.MAIN"
+      `;
+      const names = parseLaunchableActivityNames(dumpsysOutput);
+      assert.deepStrictEqual(names, []);
+    });
   });
   describe('matchComponentName', function () {
     it('test valid activity name', function () {

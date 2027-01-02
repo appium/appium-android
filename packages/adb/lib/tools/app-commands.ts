@@ -912,8 +912,30 @@ export function buildStartCmd(startAppOptions: StartCmdOptions, _apiLevel: numbe
  * in order to determine category names for these.
  */
 export function parseLaunchableActivityNames(dumpsys: string): string[] {
+  const result: string[] = [];
+  for (const block of extractMainActionBlocks(dumpsys)) {
+    const entries = parseMainActionEntries(block);
+    const launcherEntry = entries.find((entry) => entry.isLauncherCategory);
+    if (launcherEntry) {
+      return [launcherEntry.activity];
+    }
+    // On older Android versions the category name might not be listed, so fall back
+    // to all MAIN entries only when no entry in the block lists any category.
+    if (entries.every((entry) => !entry.hasCategory)) {
+      result.push(...entries.map((entry) => entry.activity));
+    }
+  }
+  return result;
+}
+
+interface MainActionEntry {
+  activity: string;
+  hasCategory: boolean;
+  isLauncherCategory: boolean;
+}
+
+function extractMainActionBlocks(dumpsys: string): string[][] {
   const mainActivityNameRe = new RegExp(`^\\s*${util.escapeRegExp(MAIN_ACTION)}:$`);
-  const categoryNameRe = /^\s*Category:\s+"([a-zA-Z0-9._/-]+)"$/;
   const blocks: string[][] = [];
   let blockStartIndent: number | null | undefined;
   let block: string[] = [];
@@ -944,41 +966,46 @@ export function parseLaunchableActivityNames(dumpsys: string): string[] {
   if (!util.isEmpty(block)) {
     blocks.push(block);
   }
+  return blocks;
+}
 
-  const result: string[] = [];
-  for (const item of blocks) {
-    let hasCategory = false;
-    let isLauncherCategory = false;
-    for (const line of item) {
-      const match = categoryNameRe.exec(line);
-      if (!match) {
-        continue;
-      }
-
-      hasCategory = true;
-      isLauncherCategory = match[1] === LAUNCHER_CATEGORY;
-      break;
-    }
-    // On older Android versions the category name
-    // might not be listed, so we just try to fetch
-    // all matches instead
-    if (hasCategory && !isLauncherCategory) {
+function parseMainActionEntries(block: string[]): MainActionEntry[] {
+  const categoryNameRe = /^\s*Category:\s+"([a-zA-Z0-9._/-]+)"$/;
+  const entries: MainActionEntry[] = [];
+  let entryIndent: number | null = null;
+  for (const line of block) {
+    const trimmed = line.trim();
+    if (!trimmed) {
       continue;
     }
-
-    for (const activityNameStr of item.map((x) => x.trim()).filter(Boolean)) {
-      const fqActivityName = activityNameStr.split(/\s+/)[1];
-      if (!matchComponentName(fqActivityName)) {
-        continue;
+    const indent = line.length - line.trimStart().length;
+    if (entryIndent === null) {
+      entryIndent = indent;
+    }
+    if (indent === entryIndent) {
+      const fqActivityName = trimmed.split(/\s+/)[1];
+      if (matchComponentName(fqActivityName)) {
+        entries.push({
+          activity: fqActivityName,
+          hasCategory: false,
+          isLauncherCategory: false,
+        });
       }
-
-      if (isLauncherCategory) {
-        return [fqActivityName];
+      continue;
+    }
+    const currentEntry = entries[entries.length - 1];
+    if (!currentEntry) {
+      continue;
+    }
+    const match = categoryNameRe.exec(line);
+    if (match) {
+      currentEntry.hasCategory = true;
+      if (match[1] === LAUNCHER_CATEGORY) {
+        currentEntry.isLauncherCategory = true;
       }
-      result.push(fqActivityName);
     }
   }
-  return result;
+  return entries;
 }
 
 /**
