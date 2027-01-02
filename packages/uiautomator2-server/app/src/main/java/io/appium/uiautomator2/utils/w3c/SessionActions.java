@@ -16,7 +16,9 @@
 
 package io.appium.uiautomator2.utils.w3c;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import io.appium.uiautomator2.model.api.actions.W3CGestureModel;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
@@ -47,6 +49,17 @@ public final class SessionActions {
                     || (repeatsPress(items) && touches.windowDisappeared()));
             TouchState initial = lost ? touches.positionsOnly() : touches;
             ActionTokens tokens = new ActionsTokenizer(initial).tokenize(items);
+            // Register only after the entire request parses, before any input is injected.
+            Map<String, String> sources = new HashMap<>();
+            for (W3CItemModel item : items) {
+                String type = item.type;
+                if (ActionsConstants.ACTION_TYPE_POINTER.equals(type)) {
+                    type += ":" + (item.parameters == null || item.parameters.pointerType == null
+                            ? ActionsConstants.POINTER_TYPE_TOUCH : item.parameters.pointerType);
+                }
+                sources.put(item.id, type);
+            }
+            touches.registerSources(sources);
             tokens.setCancelPreviousGesture(lost);
             tokens.setEndsPreviousGesture(!lost && ending);
             return new ActionsExecutor(tokens, touches).execute();

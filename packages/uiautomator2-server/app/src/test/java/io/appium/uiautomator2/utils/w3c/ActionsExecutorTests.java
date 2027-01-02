@@ -18,10 +18,12 @@ package io.appium.uiautomator2.utils.w3c;
 
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.test.uiautomator.Configurator;
@@ -718,7 +720,7 @@ public class ActionsExecutorTests {
         assertTrue(perform(pen(move(30))));
         assertTrue(touches.release());
         assertTrue(touches.release());
-        assertThrows(ActionsParseException.class, () -> perform(pen(DOWN)));
+        assertNull(touches.lastMove("stylus"));
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
     }
 
@@ -1610,7 +1612,7 @@ public class ActionsExecutorTests {
         assertTrue(perform(finger("a", DOWN, UP, DOWN, UP)));
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
         assertTrue(touches.release());
-        assertThrows(ActionsParseException.class, () -> perform(finger("a", DOWN)));
+        assertNull(touches.lastMove("a"));
     }
 
     @Test
@@ -1640,7 +1642,7 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
                 "ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_DOWN 0@35", "ACTION_UP 0@35"), events);
         assertTrue(touches.release());
-        assertThrows(ActionsParseException.class, () -> perform(finger("a", DOWN)));
+        assertNull(touches.lastMove("a"));
     }
 
     private void removeWindowWithHeldFinger() {
@@ -2133,7 +2135,7 @@ public class ActionsExecutorTests {
         when(window.getId()).thenReturn(8);
         assertTrue(touches.release());
         assertFalse(touches.hasPressedPointers());
-        assertThrows(ActionsParseException.class, () -> perform(mouse(DOWN)));
+        assertNull(touches.lastMove("m"));
     }
 
     @Test
@@ -2263,9 +2265,65 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void freshPointerStartsAtZeroAndReleaseRestoresThatOrigin() {
+        assertTrue(perform(finger("p", DOWN, UP)));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@0", "ACTION_UP 0@0"), events);
+        assertTrue(perform(finger("p", move(30))));
+        assertTrue(touches.release());
+        String relative = move(5).replace("}", ",\"origin\":\"pointer\"}");
+        assertTrue(perform(finger("p", relative)));
+        assertEquals(5f, touches.lastMove("p").x, 0f);
+        assertEquals(20f, touches.lastMove("p").y, 0f);
+    }
+
+    @Test
+    public void sourceIdentitySurvivesRequestsUntilRelease() {
+        assertTrue(perform(finger("p", move(10))));
+        assertThrows(ActionsParseException.class, () -> perform(keySource("p", A_DOWN)));
+        assertThrows(ActionsParseException.class, () -> perform(mouseSource("p", move(20))));
+        assertTrue(events.isEmpty());
+        assertTrue(perform(finger("p", DOWN, UP)));
+        assertEquals("ACTION_DOWN 0@10", events.get(0));
+        assertTrue(touches.release());
+        assertTrue(perform(keySource("p", A_DOWN, A_UP)));
+        assertThrows(ActionsParseException.class, () -> perform(finger("p", move(30))));
+    }
+
+    @Test
+    public void wheelScrollIncludesTheExactDisplayLimits() {
+        assertTrue(perform(wheelSource(scrollAt(1080, 0).replace("\"y\":20", "\"y\":2400"))));
+        assertEquals(1, motionSources.size());
+    }
+
+    @Test
+    public void insertsAnEntireGraphemeExactlyOnce() {
+        AccessibilityWindowInfo window = mock(AccessibilityWindowInfo.class);
+        AccessibilityNodeInfo root = mock(AccessibilityNodeInfo.class);
+        AccessibilityNodeInfo field = mock(AccessibilityNodeInfo.class);
+        when(window.getRoot()).thenReturn(root);
+        when(root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)).thenReturn(field);
+        when(field.isEditable()).thenReturn(true);
+        when(field.refresh()).thenReturn(true);
+        staticMocks.mock(AXWindowHelpers.class).when(AXWindowHelpers::getWindows)
+                .thenReturn(Collections.singletonList(window));
+        List<String> updates = new ArrayList<>();
+        when(field.getText()).thenAnswer(call -> updates.isEmpty() ? "" : updates.get(0));
+        when(field.performAction(anyInt(), any(Bundle.class))).thenAnswer(call -> {
+            Bundle args = call.getArgument(1);
+            updates.add(args.getString(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE));
+            return true;
+        });
+        String cluster = "e\u0301";
+        assertTrue(perform(keySource("k", A_DOWN.replace("\"a\"", "\"" + cluster + "\""),
+                A_UP.replace("\"a\"", "\"" + cluster + "\""))));
+        assertEquals(Collections.singletonList(cluster), updates);
+        assertTrue(keyEvents.isEmpty());
+    }
+
+    @Test
     public void wheelScrollRejectsPositionsOutsideTheDisplay() {
         for (String position : new String[]{"\"x\": -1, \"y\": 300", "\"x\": 300, \"y\": -1",
-                "\"x\": 1080, \"y\": 300", "\"x\": 300, \"y\": 2400"}) {
+                "\"x\": 1081, \"y\": 300", "\"x\": 300, \"y\": 2401"}) {
             String scroll = "{\"type\":\"scroll\", " + position + ", \"deltaX\":0, \"deltaY\":100}";
             assertThrows(position, MoveTargetOutOfBoundsException.class, () -> perform(wheelSource(scroll)));
             assertTrue(position, events.isEmpty());

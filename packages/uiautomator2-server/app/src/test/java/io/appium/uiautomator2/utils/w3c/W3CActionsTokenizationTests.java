@@ -619,17 +619,13 @@ public class W3CActionsTokenizationTests {
         actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
     }
 
-    @Test(expected = ActionsParseException.class)
-    public void verifyChainCompilationFailsIfNoStaringCoordinatesAreProvided() {
-        final String actionJson = "[ {" +
-                "\"type\": \"pointer\"," +
-                "\"id\": \"mouse1\"," +
-                "\"actions\": [" +
-                "{\"type\": \"pointerDown\", \"button\": 1}," +
-                "{\"type\": \"pointerMove\", \"duration\": 10, \"x\": -50, \"y\": 0}," +
-                "{\"type\": \"pointerUp\", \"button\": 1}]" +
-                "} ]";
-        actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
+    @Test
+    public void newPointerDownUsesTheViewportOrigin() {
+        String json = "[{\"type\":\"pointer\",\"id\":\"p\",\"actions\":[{\"type\":\"pointerDown\",\"button\":0}]}]";
+        ActionTokens tokens = actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(json)));
+        MotionInputEventParams down = (MotionInputEventParams) tokens.eventsAt(0L).get(0);
+        assertThat(down.coordinates.x, equalTo(0f));
+        assertThat(down.coordinates.y, equalTo(0f));
     }
 
     @Test(expected = ActionsParseException.class)

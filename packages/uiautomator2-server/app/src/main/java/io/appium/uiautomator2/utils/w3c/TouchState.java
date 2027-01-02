@@ -61,6 +61,7 @@ public class TouchState {
     private long downTime;
     private long windowLookupTimeNs;
 
+    private final Map<String, String> sourceTypes = new HashMap<>();
     private final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
     private volatile Gesture gesture;
     private volatile boolean closed;
@@ -146,6 +147,17 @@ public class TouchState {
     boolean hasActivityChanged() {
         Gesture current = gesture;
         return current != null && current.activityChanged;
+    }
+
+    void registerSources(Map<String, String> requested) {
+        for (Map.Entry<String, String> source : requested.entrySet()) {
+            String existing = sourceTypes.get(source.getKey());
+            if (existing != null && !existing.equals(source.getValue())) {
+                throw new ActionsParseException("Input source '" + source.getKey()
+                        + "' is already registered as " + existing);
+            }
+        }
+        sourceTypes.putAll(requested);
     }
 
     TouchState positionsOnly() {
@@ -362,6 +374,7 @@ public class TouchState {
     /** Cancel remaining inputs and forget pointer positions. Serialized with perform and release. */
     private synchronized void cancelQuietly() {
         keyboard.cancelAll();
+        sourceTypes.clear();
         positions.clear();
         cancelGesture();
     }

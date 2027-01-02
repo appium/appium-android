@@ -309,7 +309,7 @@ public class ActionsTokenizer {
                             gesture.type.equals(ACTION_ITEM_TYPE_KEY_DOWN)
                                     ? KeyEvent.ACTION_DOWN
                                     : KeyEvent.ACTION_UP,
-                            gesture.value.codePointAt(0)
+                            gesture.value
                     );
                     evtParams.tick = tickIdx;
                     recordEventParams(timeDelta, evtParams);
@@ -547,6 +547,12 @@ public class ActionsTokenizer {
             recentUpDelta = -1;
             recentDownDelta = -1;
             lastMove = touches.lastMove(actionId);
+            if (lastMove == null) {
+                // WebDriver initializes each pointer at (0, 0), including after Release Actions.
+                lastMove = new MotionEvent.PointerCoords();
+                lastMove.size = 1;
+                lastMove.pressure = 1;
+            }
             if (touch) {
                 TouchState.Finger finger = touches.pressedFinger(actionId);
                 otherPointerHeld = false;
@@ -704,12 +710,6 @@ public class ActionsTokenizer {
                             MotionEvent.ACTION_MOVE, endCoordinates,
                             recentButton, props, tick));
                 }
-                return;
-            }
-            // The start position may come from a move-only request.
-            if (previous == null) {
-                timeDelta += duration;
-                recordEventParams(timeDelta, null);
                 return;
             }
             // Keep the short-move path when there is no full intermediate sampling interval.

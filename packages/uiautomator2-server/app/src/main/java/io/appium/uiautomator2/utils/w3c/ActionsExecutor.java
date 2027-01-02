@@ -94,7 +94,7 @@ public class ActionsExecutor {
      */
     private boolean insertCharacter(KeyInputEventParams input) {
         int codePoint = input.keyCode;
-        if (!isTypeableCharacter(codePoint)) {
+        if (!input.value.codePoints().allMatch(ActionsExecutor::isTypeableCharacter)) {
             throw new InvalidArgumentException(String.format(
                     "The code point %s is neither a known W3C special key nor a printable character " +
                     "that could be typed", codePoint));
@@ -106,13 +106,14 @@ public class ActionsExecutor {
         }
         final AccessibilityNodeInfo node = findFocusedEditableNode(codePoint);
         try {
-            return insertCharacterIntoNode(node, codePoint);
+            return insertCharacterIntoNode(node, input.value);
         } finally {
             recycleSafely(node);
         }
     }
 
-    private boolean insertCharacterIntoNode(AccessibilityNodeInfo node, int codePoint) {
+    private boolean insertCharacterIntoNode(AccessibilityNodeInfo node, String inserted) {
+        int codePoint = inserted.codePointAt(0);
         refreshNode(node, hasUnsettledKeyEvents);
         hasUnsettledKeyEvents = false;
 
@@ -133,7 +134,6 @@ public class ActionsExecutor {
         final int start = Math.min(rawStart, rawEnd);
         final int end = Math.max(rawStart, rawEnd);
 
-        final String inserted = new String(Character.toChars(codePoint));
         final int maxLength = node.getMaxTextLength();
         if (maxLength > 0 && text.length() - (end - start) + inserted.length() > maxLength) {
             // Same as regular typing: the new character is dropped, the existing text is kept
@@ -304,6 +304,11 @@ public class ActionsExecutor {
         }
         final int keyAction = eventParam.keyAction;
 
+        // A grapheme can start with a typeable ASCII key. Insert the complete cluster
+        // once, without emitting a physical key for the first code point.
+        if (eventParam.value.length() != Character.charCount(keyCode)) {
+            return keyAction != KeyEvent.ACTION_DOWN || insertCharacter(eventParam);
+        }
         if (eventParam.specialKey == null) {
             if (!Character.isValidCodePoint(keyCode)) {
                 throw new InvalidArgumentException(String.format("'%s' is not a valid code point", keyCode));
@@ -400,7 +405,7 @@ public class ActionsExecutor {
         final float[] position = target.resolve();
         final Point displaySize = CustomUiDevice.getInstance().getDisplaySize(
                 Settings.get(CurrentDisplayId.class).getValue());
-        if (position[0] < 0 || position[1] < 0 || position[0] >= displaySize.x || position[1] >= displaySize.y) {
+        if (position[0] < 0 || position[1] < 0 || position[0] > displaySize.x || position[1] > displaySize.y) {
             throw new MoveTargetOutOfBoundsException(String.format(
                     "The wheel scroll position (%s, %s) is outside of the display bounds %sx%s",
                     position[0], position[1], displaySize.x, displaySize.y));

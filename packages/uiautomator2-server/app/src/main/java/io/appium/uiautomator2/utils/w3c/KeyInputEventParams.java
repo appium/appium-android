@@ -20,16 +20,21 @@ import androidx.annotation.Nullable;
 
 public class KeyInputEventParams extends InputEventParams {
     final String sourceId;
+    final String value;
     @Nullable final W3CKeyCode specialKey;
     public final int keyAction;
     public final int keyCode;
 
     public KeyInputEventParams(String sourceId, long startDelta, int keyAction, int keyCode) {
-        super();
+        this(sourceId, startDelta, keyAction, new String(Character.toChars(keyCode)));
+    }
+
+    KeyInputEventParams(String sourceId, long startDelta, int keyAction, String value) {
+        this.value = value;
         this.sourceId = sourceId;
         this.startDelta = startDelta;
         this.keyAction = keyAction;
-        this.keyCode = keyCode;
+        this.keyCode = value.codePointAt(0);
         this.specialKey = W3CKeyCode.fromCodePoint(keyCode);
     }
 
