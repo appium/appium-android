@@ -5,7 +5,7 @@ import http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import {describe, it, before, after, beforeEach, afterEach} from 'node:test';
+import {describe, it, before, after, beforeEach, afterEach, mock} from 'node:test';
 
 import {fs, system, zip} from '@appium/support';
 
@@ -69,6 +69,7 @@ describe('ChromedriverStorageClient driver retrieval', function () {
   });
 
   afterEach(async function () {
+    mock.restoreAll();
     await fs.rimraf(driversDir);
   });
 
@@ -89,6 +90,36 @@ describe('ChromedriverStorageClient driver retrieval', function () {
     assert.deepStrictEqual(await fs.readdir(driversDir), [path.basename(installed)]);
     // the downloaded binary is trusted locally, in the server-side store rather than the download folder
     await assertKnownChromedriver(installed);
+  });
+
+  it('should replace an existing executable in one step with a trusted one', async function () {
+    const installed = path.join(driversDir, 'driver_v120.0.0.0' + (IS_WIN ? '.exe' : ''));
+    await fs.writeFile(installed, 'outdated');
+    await fs.rimraf(getTrustStoreDir());
+    const originalRename = fs.rename.bind(fs);
+    const rename = mock.method(fs, 'rename', async (src: string, dst: string) => {
+      assert.strictEqual(path.dirname(src), driversDir);
+      await assertKnownChromedriver(src);
+      assert.strictEqual(await fs.readFile(dst, 'utf8'), 'outdated');
+      await originalRename(src, dst);
+    });
+    assert.strictEqual(await makeClient('/driver.zip', archiveMd5).retrieveDriver(DRIVER_KEY, true), true);
+    assert.strictEqual(rename.mock.callCount(), 1);
+    assert.strictEqual(await fs.readFile(installed, 'utf8'), 'binary');
+  });
+
+  it('should only accept an executable which cannot be replaced if it is the same', async function () {
+    const client = makeClient('/driver.zip', archiveMd5);
+    const installed = path.join(driversDir, 'driver_v120.0.0.0' + (IS_WIN ? '.exe' : ''));
+    mock.method(fs, 'rename', async () => {
+      throw new Error('EPERM');
+    });
+    await fs.writeFile(installed, 'binary');
+    assert.strictEqual(await client.retrieveDriver(DRIVER_KEY, true), true);
+    await fs.writeFile(installed, 'outdated');
+    await assert.rejects(() => client.retrieveDriver(DRIVER_KEY, true), /EPERM/);
+    assert.strictEqual(await fs.readFile(installed, 'utf8'), 'outdated');
+    assert.deepStrictEqual(await fs.readdir(driversDir), [path.basename(installed)]);
   });
 
   it('should not verify the checksum if it is unknown', async function () {

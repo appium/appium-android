@@ -3,9 +3,11 @@ import {copyFile, mkdtemp, rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import {fs, zip} from '@appium/support';
+import {fs, logger, zip} from '@appium/support';
 
-import {assertKnownChromedriver, trustChecksumOf} from './checksums.js';
+import {assertKnownChromedriver, sha256File, trustChecksum} from './checksums.js';
+
+const log = logger.getLogger('ChromedriverInstaller');
 
 /**
  * Install a driver from a trusted ZIP stream and register its SHA-256 for future launches.
@@ -41,23 +43,42 @@ export async function installDriverFromArchive(opts: {
     if (!trust) {
       await assertKnownChromedriver(executable);
     }
-    await fs.chmod(executable, 0o755);
-    const destinationDir = path.dirname(destination);
-    await fs.mkdirp(destinationDir);
-    // Publish a complete file even when staging and the destination are on different volumes.
-    const pending = path.join(destinationDir, `.driver-${randomUUID()}`);
-    await copyFile(executable, pending, fs.constants.COPYFILE_EXCL);
-    try {
-      // Keep the previous driver in place if the trust store cannot be updated.
-      if (trust) {
-        await trustChecksumOf(executable);
-      }
-      await fs.rename(pending, destination);
-    } finally {
-      await rm(pending, {force: true});
-    }
+    await publishDriver(executable, destination, trust);
     return destination;
   } finally {
     await fs.rimraf(staging);
+  }
+}
+
+/**
+ * Put an extracted driver in place in one step, so that parallel sessions never see it missing or incomplete.
+ * @param executable - Path to the driver in a private temporary folder.
+ * @param destination - Path at which to publish the driver.
+ * @param trust - Whether to register the SHA-256 as trusted.
+ */
+export async function publishDriver(executable: string, destination: string, trust = true): Promise<void> {
+  const sha256 = await sha256File(executable);
+  await fs.chmod(executable, 0o755);
+  const destinationDir = path.dirname(destination);
+  await fs.mkdirp(destinationDir);
+  // Publish a complete file even when staging and the destination are on different volumes.
+  const pending = path.join(destinationDir, `.driver-${randomUUID()}`);
+  try {
+    await copyFile(executable, pending, fs.constants.COPYFILE_EXCL);
+    // Keep the previous driver in place if the trust store cannot be updated.
+    if (trust) {
+      await trustChecksum(sha256);
+    }
+    try {
+      await fs.rename(pending, destination);
+    } catch (e) {
+      // Windows cannot replace a running driver. That is fine if a parallel session has installed the same one
+      if ((await sha256File(destination).catch(() => null)) !== sha256) {
+        throw e;
+      }
+      log.debug(`The same driver already exists at '${destination}'. Keeping it: ${(e as Error).message}`);
+    }
+  } finally {
+    await rm(pending, {force: true});
   }
 }
