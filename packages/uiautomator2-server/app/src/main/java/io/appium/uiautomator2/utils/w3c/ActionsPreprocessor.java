@@ -36,6 +36,7 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.NONE_ITEM_TYPES;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.PARAMETERS_KEY_POINTER_TYPE;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_ITEM_TYPES;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPES;
+import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_TOUCH;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.WHEEL_ITEM_TYPES;
 
 public class ActionsPreprocessor {
@@ -82,6 +83,10 @@ public class ActionsPreprocessor {
     }
 
     public List<W3CItemModel> preprocess(List<W3CItemModel> items) {
+        return preprocess(items, true);
+    }
+
+    List<W3CItemModel> preprocess(List<W3CItemModel> items, boolean useNativePointerTypes) {
         final Set<String> actionIds = new HashSet<>();
         final Set<String> pointerTypes = new HashSet<>();
         for (final W3CItemModel actionItem : items) {
@@ -125,7 +130,7 @@ public class ActionsPreprocessor {
                 }
             } else if (ACTION_TYPE_POINTER.equals(actionType)) {
                 // Match the tokenizer's default before validating the whole pointer group.
-                pointerTypes.add(ActionsConstants.POINTER_TYPE_TOUCH);
+                pointerTypes.add(POINTER_TYPE_TOUCH);
             }
 
             if (actionItem.actions == null) {
@@ -134,7 +139,14 @@ public class ActionsPreprocessor {
             }
             validateGestures(actionId, actionType, actionItem.actions);
         }
-        if (pointerTypes.size() > 1) {
+        if (!useNativePointerTypes) {
+            // All pointer sources use touch after normalization, including the implicit default.
+            for (W3CItemModel item : items) {
+                if (ACTION_TYPE_POINTER.equals(item.type) && item.parameters != null) {
+                    item.parameters.setPointerType(POINTER_TYPE_TOUCH);
+                }
+            }
+        } else if (pointerTypes.size() > 1) {
             throw new ActionsParseException(String.format(
                     "It is only allowed to use one pointer type simultaneously. And you have %s: %s",
                     pointerTypes.size(), pointerTypes));

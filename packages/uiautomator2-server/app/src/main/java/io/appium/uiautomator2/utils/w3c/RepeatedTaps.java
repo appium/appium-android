@@ -187,7 +187,7 @@ final class RepeatedTaps {
         }
     }
 
-    boolean dispatch(ActionTokens tokens) {
+    boolean dispatch(ActionTokens tokens, LongConsumer prepareMoves) {
         Schedule schedule = new Schedule(false);
         for (int i = 0; i < tokens.size(); i++) {
             List<MotionInputEventParams> events = new ArrayList<>();
@@ -195,7 +195,8 @@ final class RepeatedTaps {
                 events.add((MotionInputEventParams) event);
             }
             boolean press = events.get(0).actionCode == MotionEvent.ACTION_DOWN;
-            long offset = MILLISECONDS.toNanos(tokens.timeDeltaAt(i));
+            long slotMs = tokens.timeDeltaAt(i);
+            long offset = MILLISECONDS.toNanos(slotMs);
             long deadline;
             if (i == 0) {
                 // Exclude initial window lookup from the cadence.
@@ -213,6 +214,10 @@ final class RepeatedTaps {
             }
             if (!await(deadline)) {
                 return false;
+            }
+            // Only viewport moves qualify for this path. Check the display at the tap deadline.
+            if (press) {
+                prepareMoves.accept(slotMs);
             }
             long start = now.getAsLong();
             if (!touches.dispatch(events, tokens.getPointerSources(), touches.keyboard.metaState(), true)) {

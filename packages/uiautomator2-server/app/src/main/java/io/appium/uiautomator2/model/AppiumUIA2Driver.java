@@ -60,5 +60,15 @@ public class AppiumUIA2Driver {
         }
         return session;
     }
+
+    /** Return the active session only if it matches the requested session ID. */
+    @NonNull
+    public Session getSessionOrThrow(@Nullable String sessionId) {
+        Session activeSession = getSession();
+        if (activeSession == null || !activeSession.getSessionId().equals(sessionId)) {
+            throw new NoSuchDriverException("The session identified by " + sessionId + " is not known");
+        }
+        return activeSession;
+    }
 }
 

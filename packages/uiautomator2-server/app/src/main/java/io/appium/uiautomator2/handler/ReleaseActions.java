@@ -21,6 +21,7 @@ import io.appium.uiautomator2.handler.request.SafeRequestHandler;
 import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
+import io.appium.uiautomator2.model.Session;
 
 /**
  * Release held keys and contacts in reverse press order and reset pointer positions.
@@ -33,9 +34,11 @@ public class ReleaseActions extends SafeRequestHandler {
 
     @Override
     protected AppiumResponse safeHandle(IHttpRequest request) {
-        if (!AppiumUIA2Driver.getInstance().getSessionOrThrow().getTouchState().release()) {
+        String sessionId = getSessionId(request);
+        Session session = AppiumUIA2Driver.getInstance().getSessionOrThrow(sessionId);
+        if (!session.getTouchState().release()) {
             throw new InvalidElementStateException("Could not release W3C keys or pointers");
         }
-        return new AppiumResponse(getSessionId(request));
+        return new AppiumResponse(sessionId);
     }
 }
