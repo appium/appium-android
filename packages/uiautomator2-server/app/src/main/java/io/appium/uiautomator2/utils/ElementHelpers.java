@@ -18,15 +18,12 @@ package io.appium.uiautomator2.utils;
 
 import android.os.Bundle;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.test.uiautomator.BySelector;
-import androidx.test.uiautomator.UiObject2;
 
 import java.util.Arrays;
-import java.util.Objects;
 
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
 import io.appium.uiautomator2.common.exceptions.NoSuchAttributeException;
@@ -39,8 +36,6 @@ import io.appium.uiautomator2.model.Session;
 
 import static android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS;
 import static io.appium.uiautomator2.model.internal.CustomUiDevice.getInstance;
-import static io.appium.uiautomator2.utils.ReflectionUtils.getField;
-import static io.appium.uiautomator2.utils.StringHelpers.charSequenceToString;
 import static io.appium.uiautomator2.utils.StringHelpers.toNonNullString;
 
 public abstract class ElementHelpers {
@@ -98,19 +93,6 @@ public abstract class ElementHelpers {
 
     @Nullable
     public static String getText(Object element, boolean replaceNull) {
-        if (element instanceof UiObject2) {
-            /*
-             * If the given element is TOAST element, we can't perform any operation on {@link UiObject2} as it
-             * not formed with valid AccessibilityNodeInfo, Instead we are using custom created AccessibilityNodeInfo of
-             * TOAST Element to retrieve the Text.
-             */
-            AccessibilityNodeInfo nodeInfo = (AccessibilityNodeInfo) getField(UiObject2.class,
-                    "mCachedNode", element);
-            if (nodeInfo != null && Objects.equals(nodeInfo.getClassName(), Toast.class.getName())) {
-                return charSequenceToString(nodeInfo.getText(), replaceNull);
-            }
-        }
-
         return AxNodeInfoHelper.getText(AxNodeInfoExtractor.toAxNodeInfo(element), replaceNull);
     }
 

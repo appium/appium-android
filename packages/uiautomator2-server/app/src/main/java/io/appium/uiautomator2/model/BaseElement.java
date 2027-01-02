@@ -197,6 +197,12 @@ public abstract class BaseElement implements AndroidElement {
         return isSingleMatch;
     }
 
+    @Override
+    public boolean isRestorable() {
+        // A locator that matches multiple items does not tell which one of them it was
+        return getBy() != null && isSingleMatch();
+    }
+
     /**
      * Return the JSON object which Appium returns for an element
      * <p>

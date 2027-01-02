@@ -158,6 +158,17 @@ public class NotificationListenerTests {
     }
 
     @Test
+    public void shouldTellIfToastIsShown() {
+        notificationListener.setToastMessage(toastText);
+        assertTrue(notificationListener.isToastShown(new StringBuilder("toast text")));
+        assertFalse(notificationListener.isToastShown("other text"));
+        assertFalse(notificationListener.isToastShown(null));
+
+        when(notificationListener.getToastClearTimeout()).thenReturn(-1L);
+        assertFalse(notificationListener.isToastShown("toast text"));
+    }
+
+    @Test
     public void verifyClearTimeout() {
         assertEquals(3_500, notificationListener.getToastClearTimeout());
     }

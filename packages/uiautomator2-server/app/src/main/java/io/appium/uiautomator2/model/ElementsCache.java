@@ -64,8 +64,10 @@ public class ElementsCache {
                                                    @Nullable String id) {
         String cacheId = id == null ? AxNodeInfoHelper.toUuid(element.getInfo()) : id;
         if (element.getValue() instanceof UiObject2) {
-            UiObject2Element result = new UiObject2Element(
-                    (UiObject2) element.getValue(), isSingleMatch, by, contextId);
+            UiObject2 uiObject2 = (UiObject2) element.getValue();
+            UiObject2Element result = ToastElement.isToast(element.getInfo())
+                    ? new ToastElement(uiObject2, element.getInfo(), isSingleMatch, by, contextId)
+                    : new UiObject2Element(uiObject2, isSingleMatch, by, contextId);
             return cacheId == null ? result : result.withId(cacheId);
         } else if (element.getValue() instanceof UiObject) {
             UiObjectElement result = new UiObjectElement(
@@ -78,15 +80,10 @@ public class ElementsCache {
 
     private AndroidElement restore(AndroidElement element) {
         final By by = element.getBy();
-        if (by == null) {
+        if (!element.isRestorable()) {
             throw new StaleElementReferenceException(String.format(
-                    "The element '%s' does not exist in DOM anymore", element.getId()));
-        }
-
-        // We cannot restore a single element from a locator that matches multiple items
-        if (!element.isSingleMatch()) {
-            throw new StaleElementReferenceException(String.format(
-                    "Cached elements '%s' do not exist in DOM anymore", by));
+                    "The element '%s' does not exist in DOM anymore",
+                    by == null ? element.getId() : by));
         }
 
         Logger.debug(String.format("Trying to restore the cached element '%s'", by));
@@ -128,7 +125,8 @@ public class ElementsCache {
             Logger.warn(String.format(
                     "An exception happened while restoring the cached element '%s'", by), e);
         }
-        if (accessibleUiObject == null) {
+        // A toast is never the same object, because only views are restored
+        if (accessibleUiObject == null || ToastElement.isToast(accessibleUiObject.getInfo())) {
             throw new StaleElementReferenceException(String.format(
                     "The element '%s' does not exist in DOM anymore", by));
         } else {
@@ -155,7 +153,7 @@ public class ElementsCache {
             String currentId = id;
             while (currentId != null && visited.add(currentId)) {
                 AndroidElement element = cache.get(currentId);
-                if (element == null || element.getBy() == null || !element.isSingleMatch()) {
+                if (element == null || !element.isRestorable()) {
                     return false;
                 }
                 currentId = element.getContextId();
