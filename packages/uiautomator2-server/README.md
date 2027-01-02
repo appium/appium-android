@@ -59,6 +59,17 @@ and uses touch for every pointer source. When the capability is `true` or absent
 the server honors explicit `mouse`, `pen`, and `touch` types and requires a single
 effective pointer type per request. An omitted pointer type defaults to touch.
 
+Send a nonnegative integer `button` on `pointerDown` and `pointerUp`, including
+`button: 0` for a primary touch. Each `pointerMove` needs numeric `x` and `y`
+offsets. Use `viewport`, `pointer`, or an element reference for `origin`.
+The server also accepts legacy `ELEMENT` references and bare element UUIDs.
+
+At each move tick, the server checks the resolved target against the selected
+Android display in pixels. Both limits are inclusive (`0 ≤ x ≤ width` and
+`0 ≤ y ≤ height`). An out-of-range move returns `move target out of bounds`
+and stops later ticks. Earlier actions may already have run. Android may
+receive a cancellation to close an active contact after an error.
+
 Run the [accepted WebDriver Actions corpus](test/conformance/actions/README.md) directly against the server on a disposable Android emulator.
 
 ## Native input recorder tests

@@ -1138,6 +1138,17 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void rejectsAnOutOfBoundsTapWithoutSuppressingThePreviousTap() {
+        String series = taps("a", 1100, 2, 55).replaceFirst("1100", "10");
+        ActionTokens tokens = plan(series);
+        assertTrue(tokens.usesExactOffsets());
+
+        assertThrows(MoveTargetOutOfBoundsException.class, new ActionsExecutor(tokens, touches)::execute);
+
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
     public void repeatedTapsKeepExactDeadlinesAcrossAllSources() {
         ActionTokens tokens = plan(taps("a", 10, 101, 55), taps("b", 20, 101, 55), taps("c", 30, 101, 55));
         assertTrue(tokens.usesExactOffsets());

@@ -74,6 +74,8 @@ public class ActionsExecutor {
 
     private final TouchState touches;
     private boolean dispatchedPointer;
+    private Point pointerDisplaySize;
+    private int pointerDisplayTick = -1;
 
     ActionsExecutor(ActionTokens actionTokens, TouchState touches) {
         this.touches = touches;
@@ -464,7 +466,7 @@ public class ActionsExecutor {
             if (actionTokens.usesExactOffsets()) {
                 dispatchedPointer = true;
                 success = new RepeatedTaps(touches, this::nanoTime, this::sleepTillNextEvent)
-                        .dispatch(actionTokens);
+                        .dispatch(actionTokens, this::prepareTapPositions);
             } else {
                 success = dispatch();
             }
@@ -493,18 +495,14 @@ public class ActionsExecutor {
         final long startTimestampMs = SystemClock.uptimeMillis();
         long nextEventTimestampNs = nanoTime();
         long moveStartNs = nextEventTimestampNs;
-        final long maxDeltaMs = actionTokens.maxTimeDelta();
+        final long maxDeltaMs = actionTokens.dispatchEnd();
         Logger.debug(String.format("Max actions chain time delta: %sms", maxDeltaMs));
         for (long currentDeltaMs = 0; currentDeltaMs <= maxDeltaMs; currentDeltaMs += EVENT_INJECTION_DELAY_MS) {
             if (touches.isClosed()) {
                 return false;
             }
-            List<InputEventParams> events = actionTokens.eventsAt(currentDeltaMs);
+            List<InputEventParams> events = eventsAndPointerMovesAt(currentDeltaMs);
             nextEventTimestampNs += EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
-            // A pause can start between samples, with no event to inject at this timestamp.
-            if (events == null) {
-                events = Collections.emptyList();
-            }
 
             // Different W3C ticks can share a timestamp. Keep source order within a tick.
             if (events.size() > 1) {
@@ -522,9 +520,9 @@ public class ActionsExecutor {
                 boolean startsMove = false;
                 // Time spent resolving a moving element must not shorten the next hold or drag.
                 for (InputEventParams event : tick) {
-                    if (event instanceof PointerPreparation) {
+                    if (event instanceof PointerMoveTarget) {
                         long before = nanoTime();
-                        ((PointerPreparation) event).resolve(touches.hasPressedPointers());
+                        preparePointerMove((PointerMoveTarget) event);
                         nextEventTimestampNs += nanoTime() - before;
                     } else if (event instanceof TimedTouchMove && event.startDelta == currentDeltaMs) {
                         startsMove = true;
@@ -547,6 +545,11 @@ public class ActionsExecutor {
                 }
             }
 
+            // A terminal move with no input sample does not require an injection interval.
+            if (currentDeltaMs == maxDeltaMs && actionTokens.eventsAt(currentDeltaMs) == null) {
+                return true;
+            }
+
             // Start a standalone pause after the previous tick finishes injecting events.
             // A pause concurrent with a move must not extend the move.
             if (actionTokens.startsPauseAt(currentDeltaMs)) {
@@ -557,6 +560,36 @@ public class ActionsExecutor {
             }
         }
         return true;
+    }
+
+    private List<InputEventParams> eventsAndPointerMovesAt(long slotMs) {
+        List<InputEventParams> events = actionTokens.eventsAt(slotMs);
+        List<PointerMoveTarget> moves = actionTokens.pointerMovesAt(slotMs);
+        if (moves.isEmpty()) {
+            return events == null ? Collections.emptyList() : events;
+        }
+        List<InputEventParams> combined = new ArrayList<>(moves);
+        if (events != null) {
+            combined.addAll(events);
+        }
+        return combined;
+    }
+
+    private void prepareTapPositions(long slotMs) {
+        for (PointerMoveTarget move : actionTokens.pointerMovesAt(slotMs)) {
+            preparePointerMove(move);
+        }
+    }
+
+    private void preparePointerMove(PointerMoveTarget move) {
+        move.resolve(touches.hasPressedPointers());
+        // A rotation between ticks can change the display limits mid-command.
+        if (pointerDisplayTick != move.tick) {
+            pointerDisplayTick = move.tick;
+            pointerDisplaySize = CustomUiDevice.getInstance().getDisplaySize(
+                    Settings.get(CurrentDisplayId.class).getValue());
+        }
+        move.validateAndRecord(pointerDisplaySize, actionTokens);
     }
 
     private boolean dispatchTick(List<InputEventParams> events, long startTimestampMs,

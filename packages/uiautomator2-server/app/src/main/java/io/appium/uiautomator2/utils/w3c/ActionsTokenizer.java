@@ -493,41 +493,35 @@ public class ActionsTokenizer {
         return gesture.origin == null || ACTION_ITEM_ORIGIN_VIEWPORT.equals(gesture.origin);
     }
 
-    private static MotionEvent.PointerCoords prepareMoveTarget(
+    private static void prepareMoveTarget(
             String actionId, W3CGestureModel gesture, @Nullable MotionEvent.PointerCoords previous,
-            PointerPreparation preparation) {
-        MotionEvent.PointerCoords target = new MotionEvent.PointerCoords();
-        target.size = gesture.size == null ? 1 : gesture.size.floatValue();
-        target.pressure = gesture.pressure == null ? 1 : gesture.pressure.floatValue();
-
+            @Nullable PointerMoveTarget previousMove, PointerMoveTarget target) {
         if (isViewportOrigin(gesture)) {
             if (gesture.x == null || gesture.y == null) {
                 throw new ActionsParseException("Missing viewport coordinates for '" + actionId + "'");
             }
-            target.x = gesture.x.floatValue();
-            target.y = gesture.y.floatValue();
-            return target;
+            target.setPosition(gesture.x, gesture.y);
+            return;
         }
 
-        float dx = gesture.x == null ? 0 : gesture.x.floatValue();
-        float dy = gesture.y == null ? 0 : gesture.y.floatValue();
+        double dx = gesture.x == null ? 0 : gesture.x;
+        double dy = gesture.y == null ? 0 : gesture.y;
         if (ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin)) {
             MotionEvent.PointerCoords start = requirePosition(actionId, previous);
-            preparation.add(() -> {
-                target.x = start.x + dx;
-                target.y = start.y + dy;
-            });
+            if (previousMove == null) {
+                target.setPosition(start.x + dx, start.y + dy);
+            } else {
+                target.add(() -> target.offsetFrom(previousMove, dx, dy));
+            }
         } else {
             String elementId = extractElementId(actionId, gesture, gesture.origin);
             // Reject unknown ids before injecting any input. Bounds can change until this tick.
             AppiumUIA2Driver.getInstance().getSessionOrThrow().getElementsCache().requireCached(elementId);
-            preparation.add(() -> {
+            target.add(() -> {
                 MotionEvent.PointerCoords center = calculateElementCenter(actionId, gesture.type, elementId);
-                target.x = center.x + dx;
-                target.y = center.y + dy;
+                target.setPosition(center.x + dx, center.y + dy);
             });
         }
-        return target;
     }
 
     private final class PointerChain {
@@ -545,6 +539,7 @@ public class ActionsTokenizer {
         private MotionEvent.PointerCoords lastMove;
         private MotionEvent.PointerCoords position;
         private PointerPreparation deferredMove;
+        private PointerMoveTarget previousMove;
 
         PointerChain(W3CItemModel item, int pointerIndex) {
             this.item = item;
@@ -685,17 +680,18 @@ public class ActionsTokenizer {
             }
             // A later relative move can depend on coordinates resolved at dispatch.
             boolean deferred = elementOrigin || deferredMove != null;
-            PointerPreparation preparation = new PointerPreparation(tick, deferred);
-            final MotionEvent.PointerCoords endCoordinates =
-                    prepareMoveTarget(actionId, gesture, previous, preparation);
+            PointerMoveTarget target = new PointerMoveTarget(tick, actionId, deferred,
+                    gesture.size == null ? 1 : gesture.size.floatValue(),
+                    gesture.pressure == null ? 1 : gesture.pressure.floatValue());
+            prepareMoveTarget(actionId, gesture, previous, previousMove, target);
             if (deferred) {
-                deferredMove = preparation;
-                recordEventParams(timeDelta, preparation);
+                deferredMove = target;
             }
+            tokenizedActions.addPointerMoveAt(timeDelta, target);
+            previousMove = target;
+            final MotionEvent.PointerCoords endCoordinates = target.coordinates();
             lastMove = endCoordinates;
             position = endCoordinates;
-            // Only publish targets once resolved, even if another source owns the stream.
-            preparation.add(() -> tokenizedActions.setPosition(actionId, endCoordinates));
             if (otherPointerHeld) {
                 timeDelta += duration;
                 recordEventParams(timeDelta, null);
@@ -727,7 +723,7 @@ public class ActionsTokenizer {
                 timeDelta += duration;
                 return;
             }
-            interpolateMove(tick, duration, previous, endCoordinates, preparation);
+            interpolateMove(tick, duration, previous, endCoordinates, target);
         }
 
         private void interpolateMove(int tick, long duration, MotionEvent.PointerCoords previous,
