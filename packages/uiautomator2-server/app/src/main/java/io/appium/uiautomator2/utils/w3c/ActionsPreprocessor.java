@@ -16,7 +16,6 @@
 
 package io.appium.uiautomator2.utils.w3c;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,7 +24,6 @@ import io.appium.uiautomator2.model.api.actions.W3CGestureModel;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
 
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_ITEM_TYPE_KEY;
-import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_ITEM_TYPE_POINTER_CANCEL;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_KEY_ID;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_KEY_TYPE;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.ACTION_TYPES;
@@ -83,24 +81,6 @@ public class ActionsPreprocessor {
         }
     }
 
-    // Only the stateless stylus path still drops a cancel and the preceding action.
-    private static List<W3CGestureModel> preprocessPen(List<W3CGestureModel> gestures) {
-        // Preserve the tick slots of suppressed actions so parallel sources stay aligned.
-        List<W3CGestureModel> result = new ArrayList<>(gestures);
-        boolean skipPrevious = false;
-        for (int i = gestures.size() - 1; i >= 0; i--) {
-            boolean cancel = ACTION_ITEM_TYPE_POINTER_CANCEL.equals(gestures.get(i).type);
-            if (cancel || skipPrevious) {
-                W3CGestureModel pause = new W3CGestureModel();
-                pause.type = ActionsConstants.ACTION_ITEM_TYPE_PAUSE;
-                pause.duration = 0L;
-                result.set(i, pause);
-            }
-            skipPrevious = cancel;
-        }
-        return result;
-    }
-
     public List<W3CItemModel> preprocess(List<W3CItemModel> items) {
         final Set<String> actionIds = new HashSet<>();
         final Set<String> pointerTypes = new HashSet<>();
@@ -153,10 +133,6 @@ public class ActionsPreprocessor {
                         "'%s' action should contain at least one item", actionId));
             }
             validateGestures(actionId, actionType, actionItem.actions);
-            if (actionItem.parameters != null
-                    && ActionsConstants.POINTER_TYPE_PEN.equals(actionItem.parameters.pointerType)) {
-                actionItem.actions = preprocessPen(actionItem.actions);
-            }
         }
         if (pointerTypes.size() > 1) {
             throw new ActionsParseException(String.format(

@@ -3,6 +3,79 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.1.6](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.5...appium-android-driver@17.1.6) (2027-01-02)
+
+### Bug Fixes
+
+* **driver-lib:** report the lost connection when a restore starts a new browser ([#333](https://github.com/appium/appium-android/issues/333)) ([eb37bca](https://github.com/appium/appium-android/commit/eb37bcaddf4e062a3220e259c41be6c07d2b4a37))
+
+
+## [17.1.5](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.4...appium-android-driver@17.1.5) (2027-01-02)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [17.1.4](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.3...appium-android-driver@17.1.4) (2027-01-01)
+
+### Bug Fixes
+
+* **driver-lib:** discard media projection recordings at session end ([#331](https://github.com/appium/appium-android/issues/331)) ([375911f](https://github.com/appium/appium-android/commit/375911ff2f5fca0bd4f98e892caf7b0a4209ea17))
+
+
+## [17.1.3](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.2...appium-android-driver@17.1.3) (2027-01-01)
+
+### Code Refactoring
+
+* **driver-lib:** remove the import cycles of three or more files ([#329](https://github.com/appium/appium-android/issues/329)) ([1277360](https://github.com/appium/appium-android/commit/1277360bf397bd8b5f728c7743f00b30b6615547))
+
+
+## [17.1.2](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.1...appium-android-driver@17.1.2) (2027-01-01)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [17.1.1](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.0...appium-android-driver@17.1.1) (2027-01-01)
+
+### Code Refactoring
+
+* **driver-lib:** gather the capability checks in lib/capabilities ([#322](https://github.com/appium/appium-android/issues/322)) ([29bdda0](https://github.com/appium/appium-android/commit/29bdda019a0b6309af3c298de54589b3705982da))
+
+
+## [17.1.0](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.28...appium-android-driver@17.1.0) (2026-12-31)
+
+### Features
+
+* **driver-lib:** support native arrays for otherApps and uninstallOtherPackages ([#294](https://github.com/appium/appium-android/issues/294)) ([28111d8](https://github.com/appium/appium-android/commit/28111d82597455b0bd925db675ab436e7c09bc5e))
+
+
+## [17.0.28](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.27...appium-android-driver@17.0.28) (2026-12-31)
+
+### Bug Fixes
+
+* **driver-lib:** keep a screen recording until it is pulled when the session ends ([#314](https://github.com/appium/appium-android/issues/314)) ([5ae9c90](https://github.com/appium/appium-android/commit/5ae9c90cbd5db2856ff0f68d834130aa553a7137))
+
+
+## [17.0.27](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.26...appium-android-driver@17.0.27) (2026-12-31)
+
+**Note:** Version bump only for package appium-android-driver
+
+
+
+
+
+## [17.0.26](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.25...appium-android-driver@17.0.26) (2026-12-31)
+
+### Bug Fixes
+
+* **driver-lib:** do not run dumpsys activity cao while listing web views ([#310](https://github.com/appium/appium-android/issues/310)) ([6d171fd](https://github.com/appium/appium-android/commit/6d171fd291f244d646fec8574da0b195a8a29f71))
+
+
 ## [17.0.25](https://github.com/appium/appium-android/compare/appium-android-driver@17.0.24...appium-android-driver@17.0.25) (2026-12-31)
 
 **Note:** Version bump only for package appium-android-driver

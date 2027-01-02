@@ -22,11 +22,20 @@ import android.view.MotionEvent;
 
 import androidx.annotation.Nullable;
 
-/** Android has a single mouse stream. A held mouse must move without entering hover. */
-final class MouseState {
+import io.appium.uiautomator2.utils.Logger;
+
+/** One mouse or stylus stream, including the press that may outlive a request. */
+final class SinglePointerState {
+    private static final int PEN_BARREL_BUTTON = 2;
+
+    private final int inputSource;
     private String source;
     private MotionInputEventParams last;
     private long downTime;
+
+    SinglePointerState(int inputSource) {
+        this.inputSource = inputSource;
+    }
 
     boolean isPressed() {
         return last != null;
@@ -61,8 +70,8 @@ final class MouseState {
         return true;
     }
 
-    boolean release() {
-        if (isPressed() && !inject(MotionEvent.ACTION_UP, last, 0, true)) {
+    boolean release(int metaState) {
+        if (isPressed() && !inject(MotionEvent.ACTION_UP, last, metaState, true)) {
             return false;
         }
         clear();
@@ -71,9 +80,11 @@ final class MouseState {
 
     void cancel() {
         try {
-            if (isPressed()) {
-                inject(MotionEvent.ACTION_CANCEL, last, 0, false);
+            if (isPressed() && !inject(MotionEvent.ACTION_CANCEL, last, 0, false)) {
+                Logger.warn("Could not cancel pointer source " + inputSource);
             }
+        } catch (RuntimeException e) {
+            Logger.warn("Could not cancel pointer source " + inputSource + ": " + e.getMessage());
         } finally {
             clear();
         }
@@ -85,7 +96,11 @@ final class MouseState {
         downTime = 0;
     }
 
-    private static int buttonState(int button) {
+    private int buttonState(int button) {
+        if (inputSource == InputDevice.SOURCE_STYLUS) {
+            // Android reports tip contact through the action, not a button bit.
+            return button == PEN_BARREL_BUTTON ? MotionEvent.BUTTON_STYLUS_PRIMARY : 0;
+        }
         switch (button) {
             case ActionsConstants.MOUSE_BUTTON_LEFT:
                 return MotionEvent.BUTTON_PRIMARY;
@@ -109,7 +124,7 @@ final class MouseState {
         MotionEvent motion = MotionEvent.obtain(downTime == 0 ? now : downTime, now, action, 1,
                 new MotionEvent.PointerProperties[]{event.properties},
                 new MotionEvent.PointerCoords[]{event.coordinates},
-                metaState, buttons, 1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
+                metaState, buttons, 1, 1, 0, 0, inputSource, 0);
         return MotionEventInjector.inject(motion, now, sync);
     }
 }

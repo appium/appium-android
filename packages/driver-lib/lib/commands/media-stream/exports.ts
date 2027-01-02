@@ -1,6 +1,6 @@
 import {errors} from 'appium/driver.js';
 
-import type {AndroidDriverConstraints} from '../../constraints.js';
+import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
 import type {AndroidDriver} from '../../driver.js';
 import {runCleanup} from '../../utils.js';
 import {BIDI_EVENT_NAME} from '../bidi/constants.js';

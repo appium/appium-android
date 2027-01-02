@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat.js';
 import utc from 'dayjs/plugin/utc.js';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
 
 declare module '../driver.js' {
@@ -16,9 +16,6 @@ dayjs.extend(utc);
 dayjs.extend(customParseFormat);
 
 const DATETIME_FORMAT_ISO8601 = 'YYYY-MM-DDTHH:mm:ssZ';
-// Restrict characters to valid IANA TZ identifiers; this whitelist also keeps
-// zoneName safe when adb shell re-parses the joined command string on device.
-const IANA_TIME_ZONE_PATTERN = /^[A-Z][A-Za-z0-9_+-]{0,31}(?:\/[A-Z][A-Za-z0-9_+-]{0,31}){0,2}$/;
 
 /**
  * Gets the current device time.
@@ -49,46 +46,6 @@ export async function mobileGetDeviceTime(this: AndroidDriver, format?: string):
   return await this.getDeviceTime(format);
 }
 
-/**
- * Adjusts the device time zone.
- *
- * Host-side validation checks that `zoneName` matches the IANA character whitelist
- * and is recognized by the host's ICU database; full case sensitivity and device
- * tzdata support are left to Android, and a warning is logged if the device reports
- * a different time zone after applying the setting.
- *
- * @param zoneName The case-sensitive IANA time zone identifier expected by Android
- *   (e.g., 'America/New_York', 'Europe/London', 'UTC').
- * @returns Promise that resolves when the time zone is set.
- * @throws {Error} If the time zone identifier is not recognized by the host ICU database.
- */
-export async function adjustTimeZone(this: AndroidDriver, zoneName: string): Promise<void> {
-  if (!isValidTimeZone(zoneName)) {
-    throw new Error(
-      `The provided time zone identifier '${zoneName}' is not known. ` +
-        `Please choose a valid TZ identifier from https://en.wikipedia.org/wiki/List_of_tz_database_time_zones`,
-    );
-  }
-  this.log.info(`Setting the device time zone to '${zoneName}'`);
-  // The magic number '3' depends on the actual ordering of methods in
-  // the IAlarmManager interface and might be a subject of change between
-  // different Android API versions.
-  // See, for example,
-  // https://cs.android.com/android/platform/superproject/+/master:frameworks/base/apex/jobscheduler/framework/java/android/app/IAlarmManager.aidl;l=1?q=IAlarmManager
-  await this.adb.shell(['service', 'call', 'alarm', '3', 's16', zoneName]);
-  try {
-    const currentZone = (await this.adb.getTimeZone())?.trim();
-    if (currentZone && currentZone !== zoneName) {
-      this.log.warn(
-        `The device time zone is '${currentZone}' after requesting '${zoneName}'. ` +
-          `The device may not recognize '${zoneName}' or may have normalized it to another identifier`,
-      );
-    }
-  } catch (e) {
-    this.log.debug(`Unable to verify the device time zone after setting it: ${(e as Error).message}`);
-  }
-}
-
 function parseOffset(timestamp: string): number {
   const m = timestamp.match(/([+-])(\d{2})(\d{2})$/);
   if (!m) {
@@ -96,18 +53,4 @@ function parseOffset(timestamp: string): number {
   }
   const sign = m[1] === '+' ? 1 : -1;
   return sign * (Number(m[2]) * 60 + Number(m[3]));
-}
-
-function isValidTimeZone(zoneName: string): boolean {
-  if (typeof zoneName !== 'string' || !IANA_TIME_ZONE_PATTERN.test(zoneName)) {
-    return false;
-  }
-  try {
-    // ICU validates known IANA names and aliases without enforcing full casing;
-    // exact casing and device tzdata support are checked via getTimeZone() afterward.
-    new Intl.DateTimeFormat(undefined, {timeZone: zoneName});
-    return true;
-  } catch {
-    return false;
-  }
 }

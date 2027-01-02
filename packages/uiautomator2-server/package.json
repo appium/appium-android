@@ -1,6 +1,6 @@
 {
   "name": "appium-uiautomator2-server",
-  "version": "11.10.10",
+  "version": "11.10.17",
   "description": "A netty server with uiautomator2 handlers",
   "keywords": [
     "android",
@@ -22,6 +22,7 @@
     "./index.mjs",
     "./index.d.mts",
     "./apks",
+    "./docs",
     "CHANGELOG.md"
   ],
   "type": "module",
@@ -50,7 +51,7 @@
   },
   "devDependencies": {
     "@appium/support": "^8.0.0-beta.7",
-    "appium-adb": "^18.0.11",
+    "appium-adb": "^18.0.12",
     "semver": "^7.3.7"
   },
   "engines": {

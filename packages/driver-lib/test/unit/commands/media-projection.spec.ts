@@ -61,6 +61,98 @@ describe('media projection recording', function () {
     await assert.rejects(driver.mobileStopMediaProjectionRecording(), /Minimum required API Level is 29/);
   });
 
+  describe('session teardown', function () {
+    let remove: sinon.SinonStub;
+    let list: sinon.SinonStub;
+    const filename = '.my recording.mp4';
+    const root = '/storage/emulated/0/Android/data/io.appium.settings/files';
+    const startRecording = () => driver.mobileStartMediaProjectionRecording(undefined, undefined, undefined, filename);
+
+    beforeEach(function () {
+      const shell = sandbox.stub(driver.adb, 'shell');
+      list = shell.withArgs(sinon.match.array.startsWith(['find'])).resolves(`${root}/${filename}\0`);
+      remove = shell.withArgs(sinon.match.array.startsWith(['rm'])).resolves('');
+      driver.sessionId = 'test-session';
+      sandbox.stub(driver.adb, 'getApiLevel').resolves(29);
+      sandbox.stub(driver.adb, 'stopLogcat').resolves();
+    });
+
+    for (const running of [true, false]) {
+      it(`discards a ${running ? 'running' : 'finished'} recording without pulling it`, async function () {
+        recorder.stop.resolves(running);
+        await startRecording();
+        await driver.deleteSession();
+
+        sinon.assert.callOrder(recorder.stop, remove);
+        sinon.assert.calledOnceWithExactly(remove, ['rm', '-f', `${root}/${filename}`], {quoteArgs: true});
+        sinon.assert.notCalled(recorder.pullRecent);
+      });
+    }
+
+    it('leaves an existing recording alone if the session did not start it', async function () {
+      recorder.start.resolves(false);
+      await startRecording();
+      await driver.deleteSession();
+
+      sinon.assert.notCalled(recorder.stop);
+      sinon.assert.notCalled(remove);
+    });
+
+    it('leaves a replacement recording alone', async function () {
+      await startRecording();
+      list.resolves(`${root}/replacement.mp4\0`);
+      await driver.deleteSession();
+
+      sinon.assert.notCalled(recorder.stop);
+      sinon.assert.notCalled(remove);
+    });
+
+    it('rejects filenames outside the recording directory', async function () {
+      await assert.rejects(
+        driver.mobileStartMediaProjectionRecording(undefined, undefined, undefined, '../other.mp4'),
+        /path separator/,
+      );
+      sinon.assert.notCalled(recorder.start);
+    });
+
+    it('retains ownership when a second start returns false', async function () {
+      await startRecording();
+      recorder.start.resolves(false);
+      await startRecording();
+      await driver.deleteSession();
+
+      sinon.assert.calledOnce(remove);
+    });
+
+    it('waits for a pending start before discarding the recording', async function () {
+      const started = Promise.withResolvers<boolean>();
+      const starting = Promise.withResolvers<void>();
+      recorder.start.callsFake(() => {
+        starting.resolve();
+        return started.promise;
+      });
+      const start = startRecording();
+      await starting.promise;
+      const deletion = driver.deleteSession();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      sinon.assert.notCalled(recorder.stop);
+      started.resolve(true);
+      await Promise.all([start, deletion]);
+
+      sinon.assert.calledOnce(remove);
+    });
+
+    it('warns and leaves the file intact if the recorder cannot stop', async function () {
+      const warn = sandbox.spy(driver.log, 'warn');
+      recorder.stop.rejects(new Error('stop timed out'));
+      await startRecording();
+      await driver.deleteSession();
+
+      sinon.assert.calledWithMatch(warn, /stop timed out/);
+      sinon.assert.notCalled(remove);
+    });
+  });
+
   describe('mobileStartMediaProjectionRecording', function () {
     beforeEach(function () {
       sandbox.stub(driver.adb, 'getApiLevel').resolves(29);

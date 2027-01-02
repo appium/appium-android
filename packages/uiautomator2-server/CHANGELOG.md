@@ -3,6 +3,56 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.10.17](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.16...appium-uiautomator2-server@11.10.17) (2027-01-02)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve W3C modifiers and release inputs in reverse press order ([#326](https://github.com/appium/appium-android/issues/326)) ([c221430](https://github.com/appium/appium-android/commit/c22143024a83fc015370fd1bd6d76e0c4c77313b))
+
+
+## [11.10.16](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.15...appium-uiautomator2-server@11.10.16) (2027-01-01)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve key repeats and ignore keyUp with a mismatched source ID ([#325](https://github.com/appium/appium-android/issues/325)) ([4098aa3](https://github.com/appium/appium-android/commit/4098aa3a069ac5137b88261f36fd6a278999a350))
+
+
+## [11.10.15](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.14...appium-uiautomator2-server@11.10.15) (2027-01-01)
+
+### Bug Fixes
+
+* **uiautomator2-server:** map pen button 2 to primary, preserve strokes and pressure ([#313](https://github.com/appium/appium-android/issues/313)) ([b977ad3](https://github.com/appium/appium-android/commit/b977ad33939f7289d1c0f2a9bf3c46a0d7a4415c))
+
+
+## [11.10.14](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.13...appium-uiautomator2-server@11.10.14) (2027-01-01)
+
+### Bug Fixes
+
+* **uiautomator2-server:** preserve timing across repeated viewport taps ([#323](https://github.com/appium/appium-android/issues/323)) ([b0b2b44](https://github.com/appium/appium-android/commit/b0b2b4487b3ab35eee7130543b61d39869f2862f))
+
+
+## [11.10.13](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.12...appium-uiautomator2-server@11.10.13) (2027-01-01)
+
+**Note:** Version bump only for package appium-uiautomator2-server
+
+
+
+
+
+## [11.10.12](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.11...appium-uiautomator2-server@11.10.12) (2026-12-31)
+
+### Performance Improvements
+
+* **uiautomator2-server:** interpolate synchronous touch moves by elapsed time ([#308](https://github.com/appium/appium-android/issues/308)) ([9a43167](https://github.com/appium/appium-android/commit/9a431675e03614df11996c2df9ad6bf406a77ceb))
+
+
+## [11.10.11](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.10...appium-uiautomator2-server@11.10.11) (2026-12-31)
+
+### Bug Fixes
+
+* **uiautomator2-server:** cancel remaining fingers after a rejected pointer up ([#321](https://github.com/appium/appium-android/issues/321)) ([1a91be2](https://github.com/appium/appium-android/commit/1a91be230e99ca4c228ac1d348a3101eaece1632))
+
+
 ## [11.10.10](https://github.com/appium/appium-android/compare/appium-uiautomator2-server@11.10.9...appium-uiautomator2-server@11.10.10) (2026-12-30)
 
 ### Bug Fixes

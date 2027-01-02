@@ -1,20 +1,23 @@
 import {errors} from 'appium/driver.js';
 import {sleep} from 'asyncbox';
 
-import type {AndroidDriverConstraints} from '../../constraints.js';
-import type {AndroidDriver, AndroidDriverCaps} from '../../driver.js';
-import type {UnlockType} from '../types.js';
+import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
+import type {AndroidDriverCaps} from '../../capabilities/types.js';
 import {
   validateUnlockCapabilities,
   FINGERPRINT_UNLOCK,
-  fastUnlock,
   PIN_UNLOCK,
-  pinUnlock,
   PIN_UNLOCK_KEY_EVENT,
-  pinUnlockWithKeyEvent,
   PASSWORD_UNLOCK,
-  passwordUnlock,
   PATTERN_UNLOCK,
+} from '../../capabilities/unlock.js';
+import type {AndroidDriver} from '../../driver.js';
+import type {UnlockType} from '../types.js';
+import {
+  fastUnlock,
+  pinUnlock,
+  pinUnlockWithKeyEvent,
+  passwordUnlock,
   patternUnlock,
   fingerprintUnlock,
   LOCKSETTINGS_STRATEGY,
@@ -116,7 +119,7 @@ export async function unlockWithOptions(this: AndroidDriver, caps: AndroidDriver
     return;
   }
 
-  const capabilities = caps ?? this.opts;
+  const capabilities = caps ?? (this.opts as AndroidDriverCaps);
   this.log.debug('Screen is locked, trying to unlock');
   if (!capabilities.unlockType && !capabilities.unlockKey) {
     this.log.info(

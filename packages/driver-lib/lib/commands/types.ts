@@ -6,7 +6,7 @@ import type {timing} from '@appium/support';
 import type {HTTPMethod, StringRecord} from '@appium/types';
 import type {SubProcess} from 'teen_process';
 
-import type {AndroidDriverCaps} from '../driver.js';
+import type {AndroidDriverCaps} from '../capabilities/types.js';
 
 /**
  * @privateRemarks probably better defined in `appium-adb`
@@ -694,8 +694,19 @@ export interface ScreenRecordingProperties {
   bitRate?: string | number;
   bugReport?: boolean;
   records: string[];
+  /**
+   * The chunk which is still starting. It is added to `records` as soon as its file is found.
+   * It stays here if the start fails, because its file might still appear on the device.
+   */
+  startingRecord?: string;
+  /** Settles when the start of the latest chunk has succeeded or failed. It never rejects. */
+  chunkStart?: Promise<void>;
   recordingProcess: SubProcess | null;
   stopped: boolean;
   /** The recording was stopped, but not delivered, so its files were kept on the device. */
   isUndelivered?: boolean;
+  /** One item per `stopRecordingScreen` call that needs the files. It settles when the recorder is stopped. */
+  retrievals?: Set<Promise<void>>;
+  /** The files must be deleted as soon as there are no `retrievals`. */
+  isDiscarded?: boolean;
 }

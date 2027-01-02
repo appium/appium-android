@@ -1,8 +1,8 @@
 import {fs, tempDir, util} from '@appium/support';
 import type {StringRecord} from '@appium/types';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
-import type {AndroidDriver, AndroidDriverOpts} from '../driver.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
+import type {AndroidDriver} from '../driver.js';
 import type {Locale} from './types.js';
 
 declare module '../driver.js' {
@@ -40,7 +40,7 @@ export async function getStrings(
     return result;
   };
 
-  const options: AndroidDriverOpts = stringFile ? {...this.opts, app: stringFile} : this.opts;
+  const options = stringFile ? {...this.opts, app: stringFile} : this.opts;
 
   return preprocessStringsMap(await extractStringsFromResources(this, language, options));
 }
@@ -87,7 +87,7 @@ export async function ensureDeviceLocale(
 async function extractStringsFromResources(
   driver: AndroidDriver,
   language: string | null,
-  opts: AndroidDriverOpts | null = null,
+  opts: AndroidDriver['opts'] | null = null,
 ): Promise<StringRecord> {
   const caps = opts ?? driver.opts;
 

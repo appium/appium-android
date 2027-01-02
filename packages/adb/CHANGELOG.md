@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [18.0.12](https://github.com/appium/appium-android/compare/appium-adb@18.0.11...appium-adb@18.0.12) (2027-01-01)
+
+### Bug Fixes
+
+* **adb:** preserve Logcat filter specs and clear startup timer ([#298](https://github.com/appium/appium-android/issues/298)) ([cb83c1b](https://github.com/appium/appium-android/commit/cb83c1bbcc3e164844e6ddfd2a9bb3e6bdefcc64))
+
+
 ## [18.0.11](https://github.com/appium/appium-android/compare/appium-adb@18.0.10...appium-adb@18.0.11) (2026-12-30)
 
 ### Bug Fixes

@@ -6,6 +6,8 @@
 
 A netty server that runs on the device listening for commands and executes using UiAutomator V2.
 
+[Repeated W3C touch taps and timing limits](docs/repeated-taps.md)
+
 ## building project
 
 build the android project using below commands

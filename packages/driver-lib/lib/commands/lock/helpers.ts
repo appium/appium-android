@@ -1,18 +1,14 @@
 import {util} from '@appium/support';
-import type {Position, StringRecord} from '@appium/types';
+import type {Position, Size, StringRecord} from '@appium/types';
 import type {ADB} from 'appium-adb';
+import type {BaseDriver} from 'appium/driver.js';
 import {sleep, waitForCondition} from 'asyncbox';
 
-import {ANDROID_DRIVER_CONSTRAINTS} from '../../constraints.js';
-import type {AndroidDriver, AndroidDriverCaps} from '../../driver.js';
+import {ANDROID_DRIVER_CONSTRAINTS, type AndroidDriverConstraints} from '../../capabilities/constraints.js';
+import type {AndroidDriverCaps} from '../../capabilities/types.js';
+import {PASSWORD_UNLOCK, PATTERN_UNLOCK, PIN_UNLOCK, PIN_UNLOCK_KEY_EVENT} from '../../capabilities/unlock.js';
 import type {UnlockType, FastUnlockOptions} from '../types.js';
 
-export const PIN_UNLOCK = 'pin';
-export const PIN_UNLOCK_KEY_EVENT = 'pinWithKeyEvent';
-export const PASSWORD_UNLOCK = 'password';
-export const PATTERN_UNLOCK = 'pattern';
-export const FINGERPRINT_UNLOCK = 'fingerprint';
-const UNLOCK_TYPES = [PIN_UNLOCK, PIN_UNLOCK_KEY_EVENT, PASSWORD_UNLOCK, PATTERN_UNLOCK, FINGERPRINT_UNLOCK] as const;
 export const LOCKSETTINGS_STRATEGY = 'locksettings';
 export const UNLOCK_STRATEGIES: readonly string[] = ANDROID_DRIVER_CONSTRAINTS.unlockStrategy.inclusionCaseInsensitive;
 export const KEYCODE_NUMPAD_ENTER = 66;
@@ -20,6 +16,16 @@ export const UNLOCK_WAIT_TIME = 100;
 export const INPUT_KEYS_WAIT_TIME = 100;
 const NUMBER_ZERO_KEYCODE = 7;
 const TOUCH_DELAY_MS = 1000;
+
+/** What these helpers need from the driver. */
+type LockHost = Pick<BaseDriver<AndroidDriverConstraints>, 'log' | 'findElOrEls'> & {
+  adb: ADB;
+  click(elementId: string): Promise<void>;
+  getAttribute(attribute: string, elementId: string): Promise<string | null>;
+  getLocation(elementId: string): Promise<Position>;
+  getSize(elementId: string): Promise<Size>;
+  performActions(actions: StringRecord[]): Promise<void>;
+};
 
 /**
  * Converts an unlock type to a credential type string.
@@ -42,49 +48,11 @@ export function toCredentialType(unlockType: UnlockType): string {
 }
 
 /**
- * Validates unlock capabilities and returns them if valid.
- *
- * @param caps - The capabilities to validate
- * @returns The validated capabilities
- * @throws {Error} If the capabilities are invalid
- */
-export function validateUnlockCapabilities<T extends AndroidDriverCaps>(caps: T): T {
-  const {unlockKey, unlockType} = caps ?? {};
-  if (!isNonEmptyString(unlockType)) {
-    throw new Error('A non-empty unlock key value must be provided');
-  }
-
-  if ([PIN_UNLOCK, PIN_UNLOCK_KEY_EVENT, FINGERPRINT_UNLOCK].includes(unlockType)) {
-    if (!/^[0-9]+$/.test(String(unlockKey)?.trim())) {
-      throw new Error(`Unlock key value '${unlockKey}' must only consist of digits`);
-    }
-  } else if (unlockType === PATTERN_UNLOCK) {
-    if (!/^[1-9]{2,9}$/.test(String(unlockKey)?.trim())) {
-      throw new Error(`Unlock key value '${unlockKey}' must only include from two to nine digits in range 1..9`);
-    }
-    if (/([1-9]).*?\1/.test(String(unlockKey)?.trim())) {
-      throw new Error(`Unlock key value '${unlockKey}' must define a valid pattern where repeats are not allowed`);
-    }
-  } else if (unlockType === PASSWORD_UNLOCK) {
-    // Dont trim password key, you can use blank spaces in your android password
-    // ¯\_(ツ)_/¯
-    if (!isNonEmptyString(unlockKey) || !/.{4,}/g.test(unlockKey)) {
-      throw new Error(`The minimum allowed length of unlock key value '${unlockKey}' is 4 characters`);
-    }
-  } else {
-    throw new Error(
-      `Invalid unlock type '${unlockType}'. Only the following unlock types are supported: ${UNLOCK_TYPES.join(', ')}`,
-    );
-  }
-  return caps;
-}
-
-/**
  * Performs a fast unlock using ADB commands.
  *
  * @param opts - Fast unlock options with credential and credential type
  */
-export async function fastUnlock(this: AndroidDriver, opts: FastUnlockOptions): Promise<void> {
+export async function fastUnlock(this: LockHost, opts: FastUnlockOptions): Promise<void> {
   const {credential, credentialType} = opts;
   this.log.info(`Unlocking the device via ADB using ${credentialType} credential '${credential}'`);
   const wasLockEnabled = await this.adb.isLockEnabled();
@@ -130,7 +98,7 @@ export function stringKeyToArr(key: string): string[] {
  *
  * @param capabilities - Driver capabilities containing unlockKey
  */
-export async function fingerprintUnlock(this: AndroidDriver, capabilities: AndroidDriverCaps): Promise<void> {
+export async function fingerprintUnlock(this: LockHost, capabilities: AndroidDriverCaps): Promise<void> {
   await this.adb.fingerprint(String(capabilities.unlockKey));
   await sleep(UNLOCK_WAIT_TIME);
 }
@@ -140,7 +108,7 @@ export async function fingerprintUnlock(this: AndroidDriver, capabilities: Andro
  *
  * @param capabilities - Driver capabilities containing unlockKey
  */
-export async function pinUnlock(this: AndroidDriver, capabilities: AndroidDriverCaps): Promise<void> {
+export async function pinUnlock(this: LockHost, capabilities: AndroidDriverCaps): Promise<void> {
   this.log.info(`Trying to unlock device using pin ${capabilities.unlockKey}`);
   await this.adb.dismissKeyguard();
   const keys = stringKeyToArr(String(capabilities.unlockKey));
@@ -168,7 +136,7 @@ export async function pinUnlock(this: AndroidDriver, capabilities: AndroidDriver
  *
  * @param capabilities - Driver capabilities containing unlockKey
  */
-export async function pinUnlockWithKeyEvent(this: AndroidDriver, capabilities: AndroidDriverCaps): Promise<void> {
+export async function pinUnlockWithKeyEvent(this: LockHost, capabilities: AndroidDriverCaps): Promise<void> {
   this.log.info(`Trying to unlock device using pin with keycode ${capabilities.unlockKey}`);
   await this.adb.dismissKeyguard();
   const keys = stringKeyToArr(String(capabilities.unlockKey));
@@ -188,7 +156,7 @@ export async function pinUnlockWithKeyEvent(this: AndroidDriver, capabilities: A
  *
  * @param capabilities - Driver capabilities containing unlockKey
  */
-export async function passwordUnlock(this: AndroidDriver, capabilities: AndroidDriverCaps): Promise<void> {
+export async function passwordUnlock(this: LockHost, capabilities: AndroidDriverCaps): Promise<void> {
   const {unlockKey} = capabilities;
   this.log.info(`Trying to unlock device using password ${unlockKey}`);
   await this.adb.dismissKeyguard();
@@ -304,7 +272,7 @@ export function getPatternActions(keys: string[] | number[], initPos: Position, 
  * @param timeoutMs - Optional timeout in milliseconds (default: 2000)
  * @throws {Error} If the device fails to unlock within the timeout
  */
-export async function verifyUnlock(this: AndroidDriver, timeoutMs: number | null = null): Promise<void> {
+export async function verifyUnlock(this: LockHost, timeoutMs: number | null = null): Promise<void> {
   try {
     await waitForCondition(async () => !(await this.adb.isScreenLocked()), {
       waitMs: timeoutMs ?? 2000,
@@ -321,7 +289,7 @@ export async function verifyUnlock(this: AndroidDriver, timeoutMs: number | null
  *
  * @param capabilities - Driver capabilities containing unlockKey
  */
-export async function patternUnlock(this: AndroidDriver, capabilities: AndroidDriverCaps): Promise<void> {
+export async function patternUnlock(this: LockHost, capabilities: AndroidDriverCaps): Promise<void> {
   const {unlockKey} = capabilities;
   this.log.info(`Trying to unlock device using pattern ${unlockKey}`);
   await this.adb.dismissKeyguard();
@@ -347,13 +315,6 @@ export async function patternUnlock(this: AndroidDriver, capabilities: AndroidDr
 }
 
 // #region Private Functions
-
-/**
- * Type guard to check if a value is a non-empty string.
- */
-function isNonEmptyString(value: any): value is string {
-  return typeof value === 'string' && value !== '';
-}
 
 /**
  * Waits for the display to be unlocked.

@@ -84,6 +84,92 @@ describe('logcat commands', function () {
       );
       assert.ok(!rejectedWithLogcat);
     });
+    it('should default empty tags, drop rules with colons in tags, and validate multi-rule strings', async function () {
+      const conn = new events.EventEmitter();
+      (conn as any).start = () => {};
+      let capturedBin: string | undefined;
+      let capturedArgs: string[] | undefined;
+      currentSubProcess = (bin: string, args: string[]) => {
+        capturedBin = bin;
+        capturedArgs = args;
+        return conn;
+      };
+      setTimeout(function () {
+        conn.emit('line-stdout', 'ready');
+      }, 0);
+      await logcat.startCapture({
+        format: 'brief',
+        filterSpecs: [
+          ':W',
+          'my:tag:E',
+          'my:tag:invalid',
+          'A:I B:D',
+          'my:tag:E *:S',
+          ':W *:S',
+          'Tag: E',
+          'C:E,D:W',
+          'A:I -c',
+          'MyTag:E\n',
+          'Line1:W\r\nLine2:D',
+          'B:W\x00-c',
+        ],
+      });
+      assert.equal(capturedBin, 'dummyPath');
+      assert.deepEqual(capturedArgs, [
+        'logcat',
+        '-v',
+        'brief',
+        '*:W',
+        'A:I',
+        'B:D',
+        '*:S',
+        '*:W',
+        '*:S',
+        'Tag:v',
+        'E',
+        'C:E',
+        'D:W',
+        'A:I',
+        'MyTag:E',
+        'Line1:W',
+        'Line2:D',
+      ]);
+    });
+    it('should clear the startup timeout when output arrives and settle when stopped early', async function () {
+      const clock = sandbox.useFakeTimers();
+      try {
+        const lc = new Logcat({adb, debug: false, debugTrace: false});
+        const conn1 = new events.EventEmitter();
+        (conn1 as any).start = async () => {};
+        currentSubProcess = () => conn1;
+
+        const start1 = lc.startCapture();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.equal(clock.countTimers(), 1);
+        conn1.emit('line-stdout', 'first line');
+        await start1;
+        assert.equal(clock.countTimers(), 0);
+
+        const conn2 = new events.EventEmitter();
+        (conn2 as any).isRunning = true;
+        (conn2 as any).start = async () => {};
+        (conn2 as any).stop = async () => {
+          (conn2 as any).isRunning = false;
+        };
+        currentSubProcess = () => conn2;
+
+        const start2 = lc.startCapture();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.equal(clock.countTimers(), 1);
+        await lc.stopCapture();
+        await start2;
+        assert.equal(clock.countTimers(), 0);
+      } finally {
+        clock.restore();
+      }
+    });
   });
 
   describe('getLogs', function () {

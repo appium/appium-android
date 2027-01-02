@@ -9,8 +9,8 @@ import {ADB} from 'appium-adb';
 import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
+import {prepareEmulatorForImageInjection} from '../../../lib/commands/device/image-injection-config.js';
 import type * as ImageInjectionModule from '../../../lib/commands/image-injection.js';
-import {prepareEmulatorForImageInjection} from '../../../lib/commands/image-injection.js';
 import {AndroidDriver} from '../../../lib/driver.js';
 import {importFresh, mockModule} from '../mock-module-helper.js';
 

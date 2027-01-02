@@ -1,12 +1,9 @@
-import path from 'node:path';
-
-import {fs, tempDir} from '@appium/support';
 import {asyncmap} from 'asyncbox';
 import {SETTINGS_HELPER_ID} from 'io.appium.settings';
 
-import type {AndroidDriverConstraints} from '../constraints.js';
+import type {AndroidDriverConstraints} from '../capabilities/constraints.js';
 import type {AndroidDriver} from '../driver.js';
-import {getThirdPartyPackages} from './app-management.js';
+import {MOCK_APP_IDS_STORE} from './constants.js';
 import type {GeoLocation} from './types.js';
 
 declare module '../driver.js' {
@@ -34,7 +31,6 @@ declare module '../driver.js' {
 // parse it. Otherwise float 0.0 is always represented as integer 0 in JS.
 // The value must not be greater than DBL_EPSILON (https://opensource.apple.com/source/Libc/Libc-498/include/float.h)
 const GEO_EPSILON = Number.MIN_VALUE;
-const MOCK_APP_IDS_STORE = '/data/local/tmp/mock_apps.json';
 
 /**
  * Sets the device geolocation.
@@ -175,50 +171,13 @@ export async function mobileResetGeolocation(this: AndroidDriver): Promise<void>
 // #region Internal helpers
 
 /**
- * Sets the mock location permission for a specific app.
- *
- * @param appId The application package identifier.
- * @returns Promise that resolves when the mock location permission is set.
- */
-export async function setMockLocationApp(this: AndroidDriver, appId: string): Promise<void> {
-  try {
-    await this.adb.shell(['appops', 'set', appId, 'android:mock_location', 'allow']);
-  } catch (err) {
-    this.log.warn(`Unable to set mock location for app '${appId}': ${(err as Error).message}`);
-    return;
-  }
-  try {
-    let pkgIds: string[] = [];
-    if (await this.adb.fileExists(MOCK_APP_IDS_STORE)) {
-      try {
-        pkgIds = JSON.parse(await this.adb.shell(['cat', MOCK_APP_IDS_STORE]));
-      } catch {}
-    }
-    if (pkgIds.includes(appId)) {
-      return;
-    }
-    pkgIds.push(appId);
-    const tmpRoot = await tempDir.openDir();
-    const srcPath = path.posix.join(tmpRoot, path.posix.basename(MOCK_APP_IDS_STORE));
-    try {
-      await fs.writeFile(srcPath, JSON.stringify(pkgIds), 'utf8');
-      await this.adb.push(srcPath, MOCK_APP_IDS_STORE);
-    } finally {
-      await fs.rimraf(tmpRoot);
-    }
-  } catch (e) {
-    this.log.warn(`Unable to persist mock location app id '${appId}': ${(e as Error).message}`);
-  }
-}
-
-/**
  * Resets the mock location permissions for all apps.
  *
  * @returns Promise that resolves when the mock location permissions are reset.
  */
 async function resetMockLocation(this: AndroidDriver): Promise<void> {
   try {
-    const thirdPartyPkgIdsPromise = getThirdPartyPackages.bind(this)();
+    const thirdPartyPkgIdsPromise = this.getThirdPartyPackages();
     let pkgIds: string[] = [];
     if (await this.adb.fileExists(MOCK_APP_IDS_STORE)) {
       try {

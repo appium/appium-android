@@ -2,7 +2,7 @@ import {util} from '@appium/support';
 import type {ADB} from 'appium-adb';
 import {errors} from 'appium/driver.js';
 
-import type {AndroidDriverConstraints} from '../../constraints.js';
+import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
 import type {AndroidDriver} from '../../driver.js';
 import type {GsmAction, GsmSignalStrength, GsmVoiceState, PowerACState, NetworkSpeed} from '../types.js';
 import {requireEmulator} from './utils.js';

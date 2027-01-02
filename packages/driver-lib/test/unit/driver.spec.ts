@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
 import {ADB} from 'appium-adb';
-import {BaseDriver} from 'appium/driver.js';
+import {BaseDriver, errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
+import {ANDROID_DRIVER_CONSTRAINTS} from '../../lib/capabilities/constraints.js';
+import type {AndroidDriverCaps, AndroidDriverOpts, W3CAndroidDriverCaps} from '../../lib/capabilities/types.js';
 import {MediaStream} from '../../lib/commands/media-stream/stream.js';
-import {AndroidDriver, type AndroidDriverOpts, type W3CAndroidDriverCaps} from '../../lib/driver.js';
+import {AndroidDriver} from '../../lib/driver.js';
 
 describe('ADB server host capabilities', function () {
   class DirectBaseDriver extends AndroidDriver {
@@ -116,6 +118,161 @@ describe('ADB server host capabilities', function () {
       /adbHost.*string/i,
     );
     assert.equal(driver.sessionId, null);
+  });
+});
+
+describe('App list capabilities', function () {
+  const values: [string, string | string[] | null][] = [
+    ['an array', ['one', 'two']],
+    ['an empty array', []],
+    ['a JSON array string', '["one", "two"]'],
+    ['a plain string', 'one'],
+    ['an empty string', ''],
+    ['null', null],
+  ];
+  const notAList = /must provide a string or JSON Array/;
+  const notStrings = /all array items must be strings/;
+  const invalidValues: [unknown, RegExp][] = [
+    [5, notAList],
+    [0, notAList],
+    [true, notAList],
+    [false, notAList],
+    [{}, notAList],
+    [['one', 2], notStrings],
+    [[null], notStrings],
+    ['["one", 2]', notStrings],
+  ];
+  const alwaysMatch = {platformName: 'Android', 'appium:automationName': 'UiAutomator2'};
+  for (const capName of ['otherApps', 'uninstallOtherPackages']) {
+    for (const [valueName, value] of values) {
+      it(`should accept ${capName} given as ${valueName}`, function () {
+        const driver = new AndroidDriver();
+        assert.ok(driver.validateDesiredCaps({platformName: 'Android', [capName]: value}));
+      });
+    }
+    for (const [value, reason] of invalidValues) {
+      it(`should reject ${capName} given as ${JSON.stringify(value)}`, function () {
+        const driver = new AndroidDriver();
+        assert.throws(
+          () => driver.validateDesiredCaps({platformName: 'Android', [capName]: value}),
+          (e: Error) => e.message.includes(capName) && reason.test(e.message),
+        );
+      });
+    }
+    it(`should fail session creation with an invalid argument error for a wrong ${capName}`, async function () {
+      const driver = new AndroidDriver();
+      await assert.rejects(
+        driver.createSession({
+          alwaysMatch: {...alwaysMatch, [`appium:${capName}`]: 5},
+          firstMatch: [{}],
+        }),
+        (e: Error) => e instanceof errors.InvalidArgumentError && e.message.includes(capName),
+      );
+      assert.equal(driver.sessionId, null);
+    });
+    it(`should reject a wrong ${capName} in an unselected firstMatch candidate`, async function () {
+      const driver = new AndroidDriver();
+      await assert.rejects(
+        // The UiAutomator2 driver calls the BaseDriver method directly
+        BaseDriver.prototype.createSession.call(driver, {
+          alwaysMatch,
+          firstMatch: [{}, {[`appium:${capName}`]: 5}],
+        }),
+        (e: Error) => e instanceof errors.InvalidArgumentError && e.message.includes(capName),
+      );
+      assert.equal(driver.sessionId, null);
+    });
+    it(`should not check ${capName} in firstMatch candidates if validation is off`, async function () {
+      const driver = new AndroidDriver(undefined, false);
+      await driver.createSession({alwaysMatch, firstMatch: [{}, {[`appium:${capName}`]: 5}]});
+      await driver.deleteSession();
+    });
+    it(`should use ${capName} of the selected firstMatch candidate only`, async function () {
+      const driver = new AndroidDriver();
+      const [, caps] = await driver.createSession({
+        alwaysMatch,
+        firstMatch: [{[`appium:${capName}`]: ['one']}, {[`appium:${capName}`]: 'two'}],
+      });
+      assert.deepEqual((caps as Record<string, unknown>)[capName], ['one']);
+      assert.deepEqual((driver.opts as Record<string, unknown>)[capName], ['one']);
+      await driver.deleteSession();
+    });
+  }
+
+  // The build fails if one of the types below changes
+  it('should type both capabilities as a string or an array of strings', function () {
+    const opts = new AndroidDriver().opts as AndroidDriverOpts;
+    const caps = {} as AndroidDriverCaps;
+    const w3cCaps: NonNullable<W3CAndroidDriverCaps['alwaysMatch']> = {};
+    const candidate: NonNullable<W3CAndroidDriverCaps['firstMatch']>[number] = {};
+
+    opts.otherApps = caps.otherApps = w3cCaps['appium:otherApps'] = candidate['appium:otherApps'] = ['one'];
+    opts.uninstallOtherPackages = caps.uninstallOtherPackages = 'two';
+    w3cCaps['appium:uninstallOtherPackages'] = candidate['appium:uninstallOtherPackages'] = 'two';
+    const lists: (string | string[] | undefined)[] = [
+      opts.otherApps,
+      caps.otherApps,
+      w3cCaps['appium:otherApps'],
+      candidate['appium:otherApps'],
+    ];
+    assert.deepEqual(lists, [['one'], ['one'], ['one'], ['one']]);
+
+    const {firstMatch = []}: W3CAndroidDriverCaps = {firstMatch: [candidate]};
+    const values: (string | string[] | undefined)[] = firstMatch.map((c) => c['appium:otherApps']);
+    firstMatch.forEach((c) => values.push(c['appium:uninstallOtherPackages']));
+    assert.deepEqual(values, [['one'], 'two']);
+    assert.ok(firstMatch.some((c) => c['appium:otherApps']));
+    assert.equal(
+      firstMatch.find((c) => c['appium:uninstallOtherPackages']),
+      candidate,
+    );
+
+    // @ts-expect-error A number is not allowed
+    opts.otherApps = 5;
+    // @ts-expect-error A number is not allowed
+    opts.uninstallOtherPackages = 5;
+    // @ts-expect-error A number is not allowed
+    caps.otherApps = 5;
+    // @ts-expect-error A number is not allowed
+    caps.uninstallOtherPackages = 5;
+    // @ts-expect-error A number is not allowed
+    w3cCaps['appium:otherApps'] = 5;
+    // @ts-expect-error A number is not allowed
+    w3cCaps['appium:uninstallOtherPackages'] = 5;
+    // @ts-expect-error A number is not allowed
+    candidate['appium:otherApps'] = 5;
+    // @ts-expect-error A number is not allowed
+    candidate['appium:uninstallOtherPackages'] = 5;
+  });
+
+  it('should not declare constraint flags that do not exist', function () {
+    // @ts-expect-error The constraint is empty
+    assert.equal(ANDROID_DRIVER_CONSTRAINTS.otherApps.isArray, undefined);
+    // @ts-expect-error The constraint is empty
+    assert.equal(ANDROID_DRIVER_CONSTRAINTS.uninstallOtherPackages.isArray, undefined);
+  });
+
+  it('should allow descendants to narrow both constraints to a string', function () {
+    const constraints = {
+      ...ANDROID_DRIVER_CONSTRAINTS,
+      otherApps: {isString: true},
+      uninstallOtherPackages: {isString: true},
+    } as const;
+    class StringListDriver extends AndroidDriver<typeof constraints> {}
+    const driver = new StringListDriver();
+    driver.opts.otherApps = 'one';
+    const otherApps: string | undefined = driver.opts.otherApps;
+    assert.equal(otherApps, 'one');
+  });
+
+  it('should allow descendants to pass their options to the inherited commands', async function () {
+    const constraints = {...ANDROID_DRIVER_CONSTRAINTS, customCap: {isString: true}} as const;
+    class CustomDriver extends AndroidDriver<typeof constraints> {
+      async reinstall() {
+        await this.installAUT(this.opts);
+      }
+    }
+    await assert.rejects(new CustomDriver().reinstall(), /'app' and 'appPackage' options are required/);
   });
 });
 

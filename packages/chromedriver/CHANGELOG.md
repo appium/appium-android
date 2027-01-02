@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.2.15](https://github.com/appium/appium-android/compare/appium-chromedriver@11.2.14...appium-chromedriver@11.2.15) (2027-01-02)
+
+### Bug Fixes
+
+* **chromedriver:** select platform fallbacks per driver version ([#320](https://github.com/appium/appium-android/issues/320)) ([988348d](https://github.com/appium/appium-android/commit/988348d8c7be9f9034fb35397f579089f3dcbaaf))
+
+
 ## [11.2.14](https://github.com/appium/appium-android/compare/appium-chromedriver@11.2.13...appium-chromedriver@11.2.14) (2026-12-28)
 
 ### Bug Fixes

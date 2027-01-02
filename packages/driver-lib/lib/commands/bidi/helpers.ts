@@ -1,4 +1,6 @@
-import type {AndroidDriver} from '../../driver.js';
+import type {BaseDriver} from 'appium/driver.js';
+
+import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
 
 /**
  * Checks whether any BiDi client is subscribed to the event or to its whole module.
@@ -7,7 +9,11 @@ import type {AndroidDriver} from '../../driver.js';
  * @param method - Fully qualified event name, e.g. `log.entryAdded`
  * @param context - If set, only subscriptions that cover this context (or all contexts) count
  */
-export function hasSubscribers(driver: AndroidDriver, method: string, context?: string): boolean {
+export function hasSubscribers(
+  driver: Pick<BaseDriver<AndroidDriverConstraints>, 'bidiEventSubs'>,
+  method: string,
+  context?: string,
+): boolean {
   const moduleName = method.split('.')[0];
   return [method, moduleName].some((e) => {
     const contexts = driver.bidiEventSubs[e];

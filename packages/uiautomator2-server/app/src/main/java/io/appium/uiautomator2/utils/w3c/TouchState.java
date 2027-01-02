@@ -32,9 +32,9 @@ import java.util.Map;
 import io.appium.uiautomator2.utils.AXWindowHelpers;
 import io.appium.uiautomator2.utils.Logger;
 
-/** Session pointer state shared across POST /actions calls. */
+/** Session input state shared across POST /actions calls. */
 public class TouchState {
-    private static class Finger {
+    static final class Finger {
         final String source;
         final int button;
         final MotionEvent.PointerProperties properties = new MotionEvent.PointerProperties();
@@ -53,7 +53,10 @@ public class TouchState {
         }
     }
 
-    final MouseState mouse = new MouseState();
+    private final InputCancelList cancelList = new InputCancelList();
+    final KeyboardState keyboard = new KeyboardState(cancelList);
+    private final SinglePointerState mouse = new SinglePointerState(InputDevice.SOURCE_MOUSE);
+    private final SinglePointerState pen = new SinglePointerState(InputDevice.SOURCE_STYLUS);
     private List<Finger> pressed = new ArrayList<>();
     private long downTime;
     private long windowLookupTimeNs;
@@ -122,18 +125,10 @@ public class TouchState {
         cancelQuietly();
     }
 
-    /** Lift contacts in reverse order and clear positions even if Android rejects a release. */
+    /** Release held keys and contacts, even if one of the releases fails. */
     public synchronized boolean release() {
         try {
-            if (isInterrupted()) {
-                return true;
-            }
-            while (!pressed.isEmpty()) {
-                if (!lift(pressed.size() - 1, 0)) {
-                    return windowDisappeared();
-                }
-            }
-            return mouse.release() || windowDisappeared();
+            return cancelList.release();
         } finally {
             cancelQuietly();
         }
@@ -159,8 +154,16 @@ public class TouchState {
         return initial;
     }
 
+    SinglePointerState singlePointer(int toolType) {
+        return toolType == MotionEvent.TOOL_TYPE_STYLUS ? pen : mouse;
+    }
+
+    boolean hasPressedSinglePointer() {
+        return mouse.isPressed() || pen.isPressed();
+    }
+
     boolean hasPressedPointers() {
-        return !pressed.isEmpty() || mouse.isPressed();
+        return !pressed.isEmpty() || hasPressedSinglePointer();
     }
 
     boolean windowDisappeared() {
@@ -226,35 +229,85 @@ public class TouchState {
         }
     }
 
-    void cancelGesture() {
-        gesture = null;
+    private boolean tryCancel(List<Finger> fingers) {
         try {
-            if (!pressed.isEmpty() && !inject(MotionEvent.ACTION_CANCEL, pressed, 0, false)) {
-                Logger.warn("Could not cancel W3C touches");
-            }
+            return inject(MotionEvent.ACTION_CANCEL, fingers, 0, false);
         } catch (RuntimeException e) {
             Logger.warn("Could not cancel W3C touches: " + e.getMessage());
-        } finally {
-            pressed.clear();
+            return false;
+        }
+    }
+
+    private void clearFingers() {
+        for (Finger finger : pressed) {
+            cancelList.remove(finger.source);
+        }
+        pressed.clear();
+    }
+
+    private boolean releaseFinger(String source) {
+        int index = indexOf(source);
+        if (index < 0 || isInterrupted()) {
+            return true;
         }
         try {
-            mouse.cancel();
-        } catch (RuntimeException e) {
-            Logger.warn("Could not cancel mouse: " + e.getMessage());
+            return lift(index, keyboard.metaState(), null) || windowDisappeared();
+        } finally {
+            // Never send another UP on a stream after a rejected lift.
+            if (isPressed(source)) {
+                cancelGesture();
+            }
         }
+    }
+
+    boolean dispatchSinglePointer(String source, MotionInputEventParams event, int metaState) {
+        SinglePointerState pointer = singlePointer(event.properties.toolType);
+        boolean wasPressed = pointer.isPressed();
+        if (!pointer.dispatch(source, event, metaState)) {
+            return false;
+        }
+        if (!pointer.isPressed()) {
+            cancelList.remove(pointer);
+        } else if (!wasPressed) {
+            cancelList.add(pointer, () -> isInterrupted()
+                    || pointer.release(keyboard.metaState()) || windowDisappeared());
+        }
+        return true;
+    }
+
+    void cancelGesture() {
+        gesture = null;
+        if (!pressed.isEmpty() && !tryCancel(pressed)) {
+            Logger.warn("Could not cancel W3C touches");
+        }
+        clearFingers();
+        cancelList.remove(mouse);
+        cancelList.remove(pen);
+        mouse.cancel();
+        pen.cancel();
     }
 
     @Nullable
-    MotionEvent.PointerCoords coordinates(String source) {
+    MotionEvent.PointerCoords lastMove(String source) {
+        return positions.get(source);
+    }
+
+    @Nullable
+    Finger pressedFinger(String source) {
         int index = indexOf(source);
-        return index < 0 ? positions.get(source) : pressed.get(index).coords;
+        return index < 0 ? null : pressed.get(index);
     }
 
     boolean isPressed(String source) {
-        return indexOf(source) >= 0;
+        return pressedFinger(source) != null;
     }
 
     boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState) {
+        return dispatch(events, sources, metaState, false);
+    }
+
+    boolean dispatch(List<MotionInputEventParams> events, List<String> sources, int metaState,
+                     boolean windowPrepared) {
         // Flush pending moves before changing the set of contacts.
         List<Finger> moved = null;
         for (MotionInputEventParams event : events) {
@@ -277,12 +330,16 @@ public class TouchState {
             }
             switch (event.actionCode) {
                 case MotionEvent.ACTION_DOWN:
+                    if (!windowPrepared && pressed.isEmpty()) {
+                        beginGestureIfIdle(event.coordinates);
+                    }
                     if (index < 0 && !press(source, event, metaState)) {
                         return false;
                     }
                     break;
                 case MotionEvent.ACTION_UP:
-                    if (index >= 0 && pressed.get(index).button == event.button && !lift(index, metaState)) {
+                    if (index >= 0 && pressed.get(index).button == event.button
+                            && !lift(index, metaState, event.coordinates)) {
                         return false;
                     }
                     break;
@@ -292,7 +349,7 @@ public class TouchState {
                         if (!inject(MotionEvent.ACTION_CANCEL, pressed, metaState)) {
                             return false;
                         }
-                        pressed.clear();
+                        clearFingers();
                     }
                     break;
                 default:
@@ -302,8 +359,9 @@ public class TouchState {
         return moved == null || move(moved, metaState);
     }
 
-    /** Cancel held pointers and forget their positions. Serialized with perform and release. */
+    /** Cancel remaining inputs and forget pointer positions. Serialized with perform and release. */
     private synchronized void cancelQuietly() {
+        keyboard.cancelAll();
         positions.clear();
         cancelGesture();
     }
@@ -337,7 +395,6 @@ public class TouchState {
         List<Finger> next = new ArrayList<>(pressed);
         next.add(new Finger(source, nextId(), event.button, event.coordinates));
         if (pressed.isEmpty()) {
-            beginGestureIfIdle(event.coordinates);
             downTime = SystemClock.uptimeMillis();
         }
         int action = pressed.isEmpty() ? MotionEvent.ACTION_DOWN
@@ -351,16 +408,34 @@ public class TouchState {
             return false;
         }
         pressed = next;
+        cancelList.add(source, () -> releaseFinger(source));
         return true;
     }
 
-    private boolean lift(int index, int metaState) {
+    private boolean lift(int index, int metaState, @Nullable MotionEvent.PointerCoords coords) {
+        List<Finger> fingers = pressed;
+        Finger finger = pressed.get(index);
+        if (coords != null && coords != finger.coords) {
+            // An explicit UP pressure applies only to this event, even if injection fails.
+            fingers = new ArrayList<>(pressed);
+            fingers.set(index, finger.at(coords));
+        }
         int action = pressed.size() == 1 ? MotionEvent.ACTION_UP
                 : MotionEvent.ACTION_POINTER_UP | (index << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
-        if (!inject(action, pressed, metaState)) {
+        if (!inject(action, fingers, metaState)) {
+            // Android can remove the lifted ID before delivery to a lost window fails.
+            // CANCEL must match the IDs still down. If rejected, leave the original
+            // set for cancelGesture() in case the lift never reached the verifier.
+            if (pressed.size() > 1) {
+                List<Finger> remaining = new ArrayList<>(pressed);
+                remaining.remove(index);
+                if (tryCancel(remaining)) {
+                    clearFingers();
+                }
+            }
             return false;
         }
-        pressed.remove(index);
+        cancelList.remove(pressed.remove(index).source);
         return true;
     }
 

@@ -129,7 +129,7 @@ export async function parseGoogleapiStorageXml(
  */
 function parseDriverDetails(key: string, driverNode: Node | Attr): ChromedriverDetails | null {
   const version = key.split('/')[0];
-  if (!key.includes('/chromedriver_') || !version) {
+  if (!key.includes('/chromedriver_') || /_debug(_symbols)?\.zip$/.test(key) || !version) {
     return null;
   }
 

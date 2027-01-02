@@ -74,6 +74,29 @@ describe('ChromedriverStorageClient mapping retrieval', function () {
       '----------ChromeDriver 90.0.4430.24 (2021-04-15)----------\nSupports Chrome version 90\n';
   });
 
+  it('should select only release builds when an explicit Windows version needs a fallback', async function () {
+    const legacy = '2.6/chromedriver_win32.zip';
+    const modern = '115.0.5790.102';
+    const native = `${modern}/chromedriver-win64.zip`;
+    responses['/legacy'] = toLegacyIndex([
+      legacy,
+      '2.6/chromedriver_win32_debug.zip',
+      '2.6/chromedriver_win32_debug_symbols.zip',
+    ]);
+    const chromedriver = ['win32', 'win64'].map((platform) => ({
+      platform,
+      url: `https://example.com/${modern}/${platform}/chromedriver-${platform}.zip`,
+    }));
+    responses['/chrome-for-testing/known-good-versions-with-downloads.json'] = JSON.stringify({
+      versions: [{version: modern, downloads: {chromedriver}}],
+    });
+    const client = new ChromedriverStorageClient();
+    await client.retrieveMapping(false);
+    const win = {name: 'win', arch: '64', cpu: 'intel'};
+    assert.deepStrictEqual((client as any).selectMatchingDrivers(win), [native]);
+    assert.deepStrictEqual((client as any).selectMatchingDrivers(win, {versions: ['2.6', modern]}), [legacy, native]);
+  });
+
   it('should request release notes once per driver version up to v73', async function () {
     const mapping = await new ChromedriverStorageClient().retrieveMapping();
     assert.deepStrictEqual(requestedNotes.sort(), ['/legacy/2.46/notes.txt', '/legacy/73.0.3683.68/notes.txt']);

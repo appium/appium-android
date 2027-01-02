@@ -3,12 +3,11 @@ import type {StringRecord} from '@appium/types';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
-import type {AndroidDriverConstraints} from '../../constraints.js';
+import type {AndroidDriverConstraints} from '../../capabilities/constraints.js';
 import type {AndroidDriver} from '../../driver.js';
-import {APP_STATE} from '../app-management.js';
 import {BIDI_EVENT_NAME} from '../bidi/constants.js';
 import {makeContextUpdatedEvent, makeObsoleteContextUpdatedEvent} from '../bidi/models.js';
-import {NATIVE_WIN} from '../constants.js';
+import {APP_STATE, NATIVE_WIN} from '../constants.js';
 import type {WebviewsMapping} from '../types.js';
 import {
   CHROMIUM_WIN,

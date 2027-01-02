@@ -239,34 +239,14 @@ export class ChromedriverStorageClient {
 
     if (!util.isEmpty(osInfo)) {
       // Filter out drivers for unsupported system architectures
-      const {name, arch, cpu = getCpuType()} = osInfo;
-      log.debug(`Selecting chromedrivers whose platform matches to ${name}:${cpu}${arch}`);
-      let result = driversToSync.filter((cdName) => this.doesMatchForOsInfo(cdName, osInfo));
-      if (util.isEmpty(result) && arch === ARCH.X64 && cpu === CPU.INTEL) {
-        // Fallback to X86 if X64 architecture is not available for this driver
-        result = driversToSync.filter((cdName) =>
-          this.doesMatchForOsInfo(cdName, {
-            name,
-            arch: ARCH.X86,
-            cpu,
-          }),
-        );
-      }
-      if (util.isEmpty(result) && (name === OS.MAC || name === OS.WINDOWS) && cpu === CPU.ARM) {
-        // Fallback to Intel (Rosetta on macOS, x64 emulation on Windows ARM):
-        // https://github.com/appium/appium-chromedriver/issues/562
-        result = driversToSync.filter((cdName) =>
-          this.doesMatchForOsInfo(cdName, {
-            name,
-            arch,
-            cpu: CPU.INTEL,
-          }),
-        );
-      }
-      driversToSync = result;
+      driversToSync = this.selectPlatformDrivers(driversToSync, osInfo, versions.length > 0);
       log.debug(`Got ${util.pluralize('item', driversToSync.length, true)}`);
     }
 
+    return this.excludeOlderPatches(driversToSync);
+  }
+
+  private excludeOlderPatches(driversToSync: string[]): string[] {
     if (!util.isEmpty(driversToSync)) {
       log.debug('Excluding older patches if present');
       const patchesMap: {[key: string]: string[]} = {};
@@ -305,6 +285,29 @@ export class ChromedriverStorageClient {
     }
 
     return driversToSync;
+  }
+
+  /** A native build of one release must not suppress another release's fallback. */
+  private selectPlatformDrivers(keys: string[], osInfo: OSInfo, explicitVersions: boolean): string[] {
+    const {name, arch, cpu = getCpuType()} = osInfo;
+    log.debug(`Selecting chromedrivers whose platform matches to ${name}:${cpu}${arch}`);
+    let fallback: OSInfo | undefined;
+    if (arch === ARCH.X64 && cpu === CPU.INTEL) {
+      fallback = {name, arch: ARCH.X86, cpu};
+    } else if ((name === OS.MAC || name === OS.WINDOWS) && cpu === CPU.ARM) {
+      // Rosetta on macOS or x64 emulation on Windows ARM
+      fallback = {name, arch, cpu: CPU.INTEL};
+    }
+
+    const native = keys.filter((key) => this.doesMatchForOsInfo(key, osInfo));
+    // Only explicit version requests need per-release fallback. Keep bulk syncs native when possible.
+    if (!fallback || native.length === keys.length || (!explicitVersions && native.length > 0)) {
+      return native;
+    }
+    const nativeVersions = new Set(native.map((key) => this.mapping[key].version));
+    return keys.filter((key) =>
+      this.doesMatchForOsInfo(key, nativeVersions.has(this.mapping[key].version) ? osInfo : fallback),
+    );
   }
 
   /**
