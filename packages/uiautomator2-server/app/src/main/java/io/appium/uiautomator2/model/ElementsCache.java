@@ -80,21 +80,10 @@ public class ElementsCache {
 
     private AndroidElement restore(AndroidElement element) {
         final By by = element.getBy();
-        if (by == null) {
+        if (!element.isRestorable()) {
             throw new StaleElementReferenceException(String.format(
-                    "The element '%s' does not exist in DOM anymore", element.getId()));
-        }
-
-        // We cannot restore a single element from a locator that matches multiple items
-        if (!element.isSingleMatch()) {
-            throw new StaleElementReferenceException(String.format(
-                    "Cached elements '%s' do not exist in DOM anymore", by));
-        }
-
-        // A toast has no UUID, so another toast matched by the same locator would pass for this one
-        if (element instanceof ToastElement) {
-            throw new StaleElementReferenceException(String.format(
-                    "The toast '%s' is not shown anymore", by));
+                    "The element '%s' does not exist in DOM anymore",
+                    by == null ? element.getId() : by));
         }
 
         Logger.debug(String.format("Trying to restore the cached element '%s'", by));
@@ -136,7 +125,8 @@ public class ElementsCache {
             Logger.warn(String.format(
                     "An exception happened while restoring the cached element '%s'", by), e);
         }
-        if (accessibleUiObject == null) {
+        // A toast is never the same object, because only views are restored
+        if (accessibleUiObject == null || ToastElement.isToast(accessibleUiObject.getInfo())) {
             throw new StaleElementReferenceException(String.format(
                     "The element '%s' does not exist in DOM anymore", by));
         } else {
@@ -163,8 +153,7 @@ public class ElementsCache {
             String currentId = id;
             while (currentId != null && visited.add(currentId)) {
                 AndroidElement element = cache.get(currentId);
-                if (element == null || element.getBy() == null || !element.isSingleMatch()
-                        || element instanceof ToastElement) {
+                if (element == null || !element.isRestorable()) {
                     return false;
                 }
                 currentId = element.getContextId();

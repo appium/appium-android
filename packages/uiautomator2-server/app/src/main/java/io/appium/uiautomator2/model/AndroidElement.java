@@ -34,6 +34,11 @@ public interface AndroidElement {
 
     boolean isSingleMatch();
 
+    /**
+     * @return true if the element can be looked up again by its locator once it gets stale.
+     */
+    boolean isRestorable();
+
     void clear() throws UiObjectNotFoundException;
 
     String getText();

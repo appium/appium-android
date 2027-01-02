@@ -57,10 +57,11 @@ public class ElementsCacheTests {
     }
 
     private AndroidElement element(String id, boolean isSingleMatch, String contextId) {
-        AndroidElement result = mock(AndroidElement.class);
+        AndroidElement result = mock(BaseElement.class);
         when(result.getId()).thenReturn(id);
         when(result.getBy()).thenReturn(mock(By.class));
         when(result.isSingleMatch()).thenReturn(isSingleMatch);
+        when(result.isRestorable()).thenCallRealMethod();
         when(result.getContextId()).thenReturn(contextId);
         cache.put(result);
         return result;

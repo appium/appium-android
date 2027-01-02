@@ -119,6 +119,20 @@ public class ToastElementTests {
         return element;
     }
 
+    /** Makes the XPath lookup match the given toast node */
+    private void matchByXPath(AccessibilityNodeInfo node) throws Exception {
+        AccessibleUiObject match = new AccessibleUiObject(toUiObject2(node), node);
+        NodeInfoList matches = new NodeInfoList();
+        matches.add(node);
+        staticMocks.mock(ElementLocationHelpers.class)
+                .when(() -> ElementLocationHelpers.getXPathNodeMatch(any(), any(), anyBoolean()))
+                .thenReturn(matches);
+        CustomUiDevice device = mock(CustomUiDevice.class);
+        when(device.findObject(any())).thenReturn(match);
+        staticMocks.mock(CustomUiDevice.class)
+                .when(CustomUiDevice::getInstance).thenReturn(device);
+    }
+
     @Test
     public void toastFromMultipleMatchesStaysUsableWhileShown() throws Exception {
         AndroidElement first = cacheToast(0, false);
@@ -208,19 +222,23 @@ public class ToastElementTests {
     public void expiredToastIsNotReplacedByAnotherOne() throws Exception {
         AndroidElement first = cacheToast(0, true);
         shownToasts.remove("Saved");
-        AccessibilityNodeInfo otherNode = toastNodes.get(1);
-        AccessibleUiObject other = new AccessibleUiObject(toUiObject2(otherNode), otherNode);
-        NodeInfoList matches = new NodeInfoList();
-        matches.add(otherNode);
-        staticMocks.mock(ElementLocationHelpers.class)
-                .when(() -> ElementLocationHelpers.getXPathNodeMatch(any(), any(), anyBoolean()))
-                .thenReturn(matches);
-        CustomUiDevice device = mock(CustomUiDevice.class);
-        when(device.findObject(any())).thenReturn(other);
-        staticMocks.mock(CustomUiDevice.class)
-                .when(CustomUiDevice::getInstance).thenReturn(device);
+        matchByXPath(toastNodes.get(1));
 
         assertThrows(StaleElementReferenceException.class, () -> cache.get(first.getId()));
         assertFalse(cache.isRestorable(first.getId()));
+    }
+
+    @Test
+    public void goneViewIsNotReplacedByToast() throws Exception {
+        UiObject2 goneView = mock(UiObject2.class, invocation -> {
+            throw new StaleObjectException();
+        });
+        AndroidElement view = new UiObject2Element(goneView, true, LOCATOR, null);
+        cache.put(view);
+        matchByXPath(toastNodes.get(0));
+
+        assertThrows(StaleElementReferenceException.class, () -> cache.get(view.getId()));
+        // The view can still come back after the toast
+        assertTrue(cache.isRestorable(view.getId()));
     }
 }

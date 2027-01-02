@@ -54,6 +54,14 @@ class ToastElement extends UiObject2Element {
     }
 
     /**
+     * A toast has no UUID, so a later match cannot be told to be the same toast.
+     */
+    @Override
+    public boolean isRestorable() {
+        return false;
+    }
+
+    /**
      * {@link ElementsCache} calls this on each lookup of a cached element to tell if it is
      * still there. The other reads do not repeat the check, so a toast that expires right
      * after it was found does not fail its own lookup.
