@@ -15,7 +15,7 @@ model {
       metadata { paths 'lib/storage-client/**' }
     }
     archive-installer = component 'archive-installer.ts' {
-      description 'Unpacks a chromedriver archive and registers the binary as trusted.'
+      description 'Unpacks a chromedriver archive, publishes the binary atomically and registers it as trusted.'
       metadata { paths 'lib/archive-installer.ts' }
     }
     driver-installer = component 'driver-installer.ts' {
@@ -64,7 +64,7 @@ model {
   appium-chromedriver.index -> appium-chromedriver.driver-installer
   appium-chromedriver.index -> appium-chromedriver.storage-client
   appium-chromedriver.index -> appium-chromedriver.types
-  appium-chromedriver.storage-client -> appium-chromedriver.checksums
+  appium-chromedriver.storage-client -> appium-chromedriver.archive-installer
   appium-chromedriver.storage-client -> appium-chromedriver.constants
   appium-chromedriver.storage-client -> appium-chromedriver.types
   appium-chromedriver.storage-client -> appium-chromedriver.utils
