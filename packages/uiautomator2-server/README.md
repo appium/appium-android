@@ -59,6 +59,8 @@ and uses touch for every pointer source. When the capability is `true` or absent
 the server honors explicit `mouse`, `pen`, and `touch` types and requires a single
 effective pointer type per request. An omitted pointer type defaults to touch.
 
+Run the [accepted WebDriver Actions corpus](test/conformance/actions/README.md) directly against the server on a disposable Android emulator.
+
 ## Native input recorder tests
 
 The connected E2E task installs ApiDemos 6.2.0. CI runs `InputEventsTest` by default.
