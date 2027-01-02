@@ -189,6 +189,14 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void emptyActionsSucceedWithoutDispatch() {
+        String session = AppiumUIA2Driver.getInstance()
+                .initializeSession(Collections.emptyMap());
+        assertEquals(HttpResponseStatus.OK, postActions(session, "{\"actions\":[]}").getHttpStatus());
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
     public void invalidActionsAreRejectedBeforeDispatch() {
         String session = AppiumUIA2Driver.getInstance()
                 .initializeSession(Collections.emptyMap());
