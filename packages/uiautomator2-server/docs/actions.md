@@ -25,14 +25,84 @@ Android display in pixels. Both limits are inclusive (`0 ≤ x ≤ width` and
 `0 ≤ y ≤ height`). An out-of-range move returns `move target out of bounds`
 and stops later actions in that tick and all subsequent ticks.
 
-The server validates the request structure before dispatch. It checks pointer
-and wheel bounds when it reaches each action in input source order. For example,
-if a key press precedes an out-of-range scroll in one tick, the key press can
-reach the app. A key press after that scroll is skipped. Android may receive a
-canceled key release or touch cancellation during cleanup. The server stores
-move targets for future requests only after the command succeeds. Re-establish
-the intended position after a failure. Replaying an entire request can repeat
-side effects.
+## Partial execution and retries
+
+**Check the app before retrying a failed Actions request.** An error can
+arrive after the app has already received input.
+
+The [WebDriver Perform Actions steps 5 and 6](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#perform-actions)
+separate validation from dispatch. During [extraction](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-extract-an-action-sequence),
+an invalid action such as a negative pause duration rejects the request with
+`invalid argument` before any input is dispatched. The viewport
+coordinate `x = -1` passes the integer check. The [scroll dispatch algorithm (steps 4–6)](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-a-scroll-action)
+checks bounds when the scroll runs.
+
+### Example with a later out-of-bounds scroll
+
+Send this body to `POST /session/{sessionId}/actions` with an empty text
+field focused. Actions at the same index in each source share a tick. The
+wheel source comes first, so the server attempts its scroll before the key
+press at index 2.
+
+```json
+{
+  "actions": [
+    {
+      "type": "wheel",
+      "id": "w",
+      "actions": [
+        {"type": "pause", "duration": 20},
+        {"type": "pause", "duration": 20},
+        {"type": "scroll", "x": -1, "y": 20, "deltaX": 0, "deltaY": 100, "duration": 0}
+      ]
+    },
+    {
+      "type": "key",
+      "id": "keys",
+      "actions": [
+        {"type": "keyDown", "value": "a"},
+        {"type": "keyUp", "value": "a"},
+        {"type": "keyDown", "value": "b"},
+        {"type": "keyDown", "value": "a"}
+      ]
+    }
+  ]
+}
+```
+
+Both versions return HTTP 500 with `move target out of bounds`.
+
+| Stage | Previous `main` ([5331b5a](https://github.com/appium/appium-android/blob/5331b5a1eddd9545cff8ff409fd6a5308928dc56/packages/uiautomator2-server/app/src/main/java/io/appium/uiautomator2/utils/w3c/ActionsExecutor.java#L411-L426)) | Current server |
+| --- | --- | --- |
+| Before dispatch | Checks every viewport wheel target and rejects the request | Accepts the request structure |
+| Ticks 0 and 1 | No input | Presses and releases `a` |
+| Tick 2 | Never starts | The scroll fails at `x = -1`. The server skips `b` in the same tick. |
+| Tick 3 | Never starts | Skips the final `a` |
+
+[Dispatch tick actions](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-tick-actions)
+invokes actions in source order. A failure propagates through
+[`try`](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-try), stopping the rest of that tick and
+[later ticks](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-actions-inner).
+This ordering concerns dispatch. The app can process events asynchronously.
+
+### Retrying safely
+
+The draft specifies no general rollback. Android cleanup can send a canceled
+key release or cancel a gesture. It cannot undo text edits or clicks.
+If the field already contains `a`, replaying the whole request can produce
+`aa` even when the scroll fails again. Check the field and focus, correct
+the scroll target and send only the remaining intended operations. For
+example, if only the scroll is still needed, send just the corrected scroll.
+The two skipped key actions are both presses. If you also intend to type
+`b` and `a`, pair each `keyDown` with a matching `keyUp` on the same source
+so the keys do not remain held.
+
+Check for held keys and contacts before continuing.
+Release Actions can itself trigger a click. After release, position the
+pointer again before pressing or moving relative to it.
+
+The server saves move targets for future requests only after the command
+succeeds. Re-establish the intended position after a failure.
 
 ## Source state and duration limits
 
