@@ -17,7 +17,6 @@
 package io.appium.uiautomator2.utils.w3c;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 public class ActionsConstants {
@@ -46,6 +45,7 @@ public class ActionsConstants {
     public static final String ACTION_ITEM_TYPE_PAUSE = "pause";
     public static final String ACTION_ITEM_TYPE_KEY_UP = "keyUp";
     public static final String ACTION_ITEM_TYPE_KEY_DOWN = "keyDown";
+    public static final String ACTION_ITEM_TYPE_SCROLL_INTO_VIEW = "scrollIntoView";
     public static final String ACTION_ITEM_TYPE_SCROLL = "scroll";
     public static final List<String> POINTER_ITEM_TYPES = Arrays.asList(
             ACTION_ITEM_TYPE_POINTER_MOVE, ACTION_ITEM_TYPE_POINTER_UP,
@@ -53,7 +53,7 @@ public class ActionsConstants {
     public static final List<String> KEY_ITEM_TYPES = Arrays.asList(
             ACTION_ITEM_TYPE_KEY_UP, ACTION_ITEM_TYPE_KEY_DOWN, ACTION_ITEM_TYPE_PAUSE);
     public static final List<String> NONE_ITEM_TYPES =
-            Collections.singletonList(ACTION_ITEM_TYPE_PAUSE);
+            Arrays.asList(ACTION_ITEM_TYPE_PAUSE, ACTION_ITEM_TYPE_SCROLL_INTO_VIEW);
     public static final List<String> WHEEL_ITEM_TYPES =
             Arrays.asList(ACTION_ITEM_TYPE_SCROLL, ACTION_ITEM_TYPE_PAUSE);
 

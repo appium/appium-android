@@ -144,6 +144,18 @@ public class InputEventsTest extends BaseTest {
     }
 
     @Test
+    public void invalidPointerParametersDoNotTap() {
+        String tap = finger("invalid", move("input_check"), DOWN, UP);
+        for (String parameters : new String[]{"null", "{\"pointerType\":\"stylus\"}"}) {
+            String invalid = tap.replace("{\"pointerType\":\"touch\"}", parameters);
+            assertEquals(400, performActions(sources(invalid)).code());
+        }
+        JsonObject report = read();
+        assertEquals(0, report.get("eventCount").getAsInt());
+        assertEquals(0, report.get("clicks").getAsInt());
+    }
+
+    @Test
     public void liftingFirstFingerPreservesTheStationaryFinger() {
         send(finger("a", move("input_check"), DOWN, UP),
                 finger("b", move("input_pad"), DOWN, PAUSE, UP));

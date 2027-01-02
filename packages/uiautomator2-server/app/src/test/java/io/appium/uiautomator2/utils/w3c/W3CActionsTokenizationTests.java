@@ -964,13 +964,9 @@ public class W3CActionsTokenizationTests {
         actionsTokenizer.tokenize(actionsPreprocessor.preprocess(toActionItems(actionJson)));
     }
 
-    @Test
-    public void verifyScrollDeltasAreRounded() {
-        final ActionTokens eventsChain = tokenizeWheelItems(
-                "{\"type\": \"scroll\", \"x\": 1.5, \"y\": 2, \"deltaX\": 10.4, \"deltaY\": -10.6}");
-        final WheelInputEventParams wheel = (WheelInputEventParams) eventsChain.eventsAtIndex(0).get(0);
-        assertThat(wheel.deltaX, equalTo(10));
-        assertThat(wheel.deltaY, equalTo(-11));
+    @Test(expected = ActionsParseException.class)
+    public void verifyWheelScrollRejectsFractionalDeltaWithoutRounding() {
+        tokenizeWheelItems("{\"type\":\"scroll\",\"x\":1,\"y\":2,\"deltaX\":0,\"deltaY\":-1.5}");
     }
 
     @Test(expected = ActionsParseException.class)
