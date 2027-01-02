@@ -101,7 +101,7 @@ final class KeyboardState {
         }
 
         boolean up = input.keyAction == KeyEvent.ACTION_UP;
-        if (!key.isSystemMeta()) {
+        if (!key.isSystemMeta() && !sharesModifier(key)) {
             int modifiers = metaState(key.source, up ? key : null);
             KeyEvent event = key.event(input.keyAction, now, metaState | modifiers, 0);
             boolean sent = CustomUiDevice.getInstance().injectInputEvent(event);
@@ -160,6 +160,10 @@ final class KeyboardState {
             if (key.matches(input, code)) {
                 return key;
             }
+            if (key.code == code && KeyEvent.isModifierKey(code)) {
+                // Whichever owner releases last must use the original physical DOWN.
+                now = key.downTime;
+            }
         }
         if (input.keyAction == KeyEvent.ACTION_UP) {
             return null;
@@ -168,6 +172,19 @@ final class KeyboardState {
         HeldKey key = new HeldKey(input, code, now);
         held.add(key);
         return key;
+    }
+
+    // A KeyCharacterMap chord and multiple keyboards can hold the same physical Shift.
+    // Track each owner for Release Actions but inject only the first DOWN and last UP.
+    private boolean sharesModifier(HeldKey key) {
+        if (KeyEvent.isModifierKey(key.code)) {
+            for (HeldKey other : held) {
+                if (other != key && other.code == key.code) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void forget(int index) {
@@ -180,6 +197,6 @@ final class KeyboardState {
 
     private boolean release(HeldKey key, boolean cancel) {
         forget(held.indexOf(key));
-        return key.isSystemMeta() || key.release(metaStateFor(key.source), cancel);
+        return key.isSystemMeta() || sharesModifier(key) || key.release(metaStateFor(key.source), cancel);
     }
 }

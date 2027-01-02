@@ -571,18 +571,16 @@ public class ActionsExecutor {
                 }
             } else if (eventParam instanceof MotionInputEventParams) {
                 motionEvents.add((MotionInputEventParams) eventParam);
-            } else {
-                // Flush adjacent pointer moves before a key can change their modifiers.
+            } else if (eventParam instanceof KeyInputEventParams || eventParam instanceof WheelInputEventParams) {
+                // Preparations were resolved before dispatch. Only real input splits a move batch.
                 if (!executeMotionEvents(motionEvents)) {
                     return false;
                 }
                 motionEvents.clear();
-                if (eventParam instanceof KeyInputEventParams
-                        && !injectKeyEvent((KeyInputEventParams) eventParam)) {
-                    return false;
-                }
-                if (eventParam instanceof WheelInputEventParams
-                        && !executeWheelEvent((WheelInputEventParams) eventParam, startTimestampMs)) {
+                boolean sent = eventParam instanceof KeyInputEventParams
+                        ? injectKeyEvent((KeyInputEventParams) eventParam)
+                        : executeWheelEvent((WheelInputEventParams) eventParam, startTimestampMs);
+                if (!sent) {
                     return false;
                 }
             }
