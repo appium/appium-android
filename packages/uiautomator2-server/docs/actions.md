@@ -13,14 +13,10 @@ them to touch before sending the request. Direct server clients should send
 
 ## Input validation and dispatch
 
-`GET /status` reports `validatesActions: true` when the server checks the
-raw `actions` array, source objects and pointer parameters before dispatch.
-In a fresh session, an empty array succeeds without input. A non-object `parameters` value
-(including `null`) or a `pointerType` other than `touch`, `mouse` or `pen`
-on a pointer source returns `invalid argument` before any source runs.
-Clients connecting to older servers without this flag should check these
-fields before forwarding a request. Later dispatch errors can still leave
-partial input, as described below.
+The server validates the `actions` array, source objects and pointer parameters
+before dispatch. A non-object `parameters` value (including `null`) or a
+`pointerType` other than `touch`, `mouse` or `pen` on a pointer source returns
+`invalid argument` before any source runs.
 
 For compatibility with native clients, `pointerDown` and `pointerUp` default
 to `button: 0` when omitted. An explicit button must be a nonnegative integer.

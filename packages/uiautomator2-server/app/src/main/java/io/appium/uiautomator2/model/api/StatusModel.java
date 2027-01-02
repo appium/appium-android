@@ -19,8 +19,6 @@ package io.appium.uiautomator2.model.api;
 public class StatusModel extends BaseModel {
     public Boolean ready;
     public boolean supportsTouchRelease = true;
-    /** POST /actions checks the source list and pointer parameters before dispatch. */
-    public boolean validatesActions = true;
     public String message;
     public BuildConfigModel build;
 

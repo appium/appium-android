@@ -144,13 +144,6 @@ public class InputEventsTest extends BaseTest {
     }
 
     @Test
-    public void statusAdvertisesActionValidation() {
-        JsonObject status = Client.getStatus().getValue(JsonObject.class);
-        assertTrue(status.getAsJsonPrimitive("validatesActions").isBoolean());
-        assertTrue(status.get("validatesActions").getAsBoolean());
-    }
-
-    @Test
     public void invalidPointerParametersDoNotTap() {
         String tap = finger("invalid", move("input_check"), DOWN, UP);
         for (String parameters : new String[]{"null", "{\"pointerType\":\"stylus\"}"}) {

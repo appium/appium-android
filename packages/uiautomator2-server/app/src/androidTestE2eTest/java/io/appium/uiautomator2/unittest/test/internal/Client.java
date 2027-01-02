@@ -37,10 +37,6 @@ public abstract class Client {
     private static final int CONNECT_TIMEOUT_MS = 15 * 1000;
     private static final int READ_TIMEOUT_MS = 2 * 60 * 1000;
 
-    public static Response getStatus() {
-        return get(Config.HOST, "/status");
-    }
-
     public static Response get(final String path) {
         return get(WebDriverSession.getInstance().getBaseUrl(), path);
     }
@@ -72,7 +68,7 @@ public abstract class Client {
         NettyStatus actualStatus;
         do {
             try {
-                getStatus();
+                get(Config.HOST, "/status");
                 actualStatus = NettyStatus.ONLINE;
             } catch (Exception e) {
                 actualStatus = NettyStatus.OFFLINE;
