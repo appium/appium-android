@@ -78,6 +78,25 @@ describe('process commands', function () {
         `);
       assert.strictEqual(await adb.getProcessNameById('1627'), 'com.android.browser');
     });
+    it('should preserve spaces in process names when S column is present in header', async function () {
+      mocks.adb.expects('listProcessStatus').once().returns(`
+USER           PID  PPID        VSZ    RSS WCHAN            ADDR S NAME
+root           192     2          0      0 0                   0 S [irq/20-KRYO L3-]
+root           203     2          0      0 0                   0 S [irq/192-smp2p]
+      `);
+      assert.strictEqual(await adb.getProcessNameById(192), '[irq/20-KRYO L3-]');
+    });
+    it('should parse process names when WCHAN column is blank with S header', async function () {
+      mocks.adb.expects('listProcessStatus').thrice().returns(`
+USER           PID  PPID        VSZ    RSS WCHAN            ADDR S NAME
+u0_a1         4296   600       1000    200                     0 R com.example.app
+root           192     2          0      0                     0 S [irq/20-KRYO L3-]
+root           193     2          0      0                     0 S a worker
+      `);
+      assert.strictEqual(await adb.getProcessNameById(4296), 'com.example.app');
+      assert.strictEqual(await adb.getProcessNameById(192), '[irq/20-KRYO L3-]');
+      assert.strictEqual(await adb.getProcessNameById(193), 'a worker');
+    });
     it('should fail if no PID could be found in the name', async function () {
       await assert.rejects(adb.getProcessNameById('bla'), /valid number/);
     });
@@ -100,6 +119,29 @@ u0_a12    1156  69    1246756 58588 ffffffff b6db0920 S com.android.systemui
 u0_a15    1627  69    1206440 30480 ffffffff b6db0920 S com.android.browser
 u0_a15    1628  69    1206440 30480 ffffffff b6db0920 S com.android.browser`);
       assert.deepStrictEqual(await adb.getProcessIdsByName('com.android.browser'), [1627, 1628]);
+    });
+    it('should find process IDs when process names contain spaces', async function () {
+      mocks.adb.expects('listProcessStatus').twice()
+        .returns(`USER           PID  PPID        VSZ    RSS WCHAN            ADDR S NAME
+root           192     2          0      0 0                   0 S [irq/20-KRYO L3-]
+root           203     2          0      0 0                   0 S [irq/192-smp2p]`);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('[irq/20-KRYO L3-]'), [192]);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('[irq/20-KRYO'), []);
+    });
+    it('should find process IDs when WCHAN column is blank with S header', async function () {
+      mocks.adb.expects('listProcessStatus').twice()
+        .returns(`USER           PID  PPID        VSZ    RSS WCHAN            ADDR S NAME
+u0_a1         4296   600       1000    200                     0 R com.example.app
+root           192     2          0      0                     0 S [irq/20-KRYO L3-]`);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('com.example.app'), [4296]);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('[irq/20-KRYO L3-]'), [192]);
+    });
+    it('should preserve legacy ps parsing when S column is missing from the header', async function () {
+      mocks.adb.expects('listProcessStatus').twice()
+        .returns(`USER     PID   PPID  VSIZE  RSS     WCHAN    PC        NAME
+radio     929   69    1228184 40844 ffffffff b6db0920 S com.android.phone`);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('com.android.phone'), [929]);
+      assert.deepStrictEqual(await adb.getProcessIdsByName('S'), []);
     });
     it('should return empty array when no matching processes found', async function () {
       mocks.adb.expects('listProcessStatus').once().returns(`

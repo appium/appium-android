@@ -6,6 +6,8 @@ import {log} from '../logger.js';
 
 const PID_COLUMN_TITLE: string = 'PID';
 const PROCESS_NAME_COLUMN_TITLE: string = 'NAME';
+const STATE_COLUMN_TITLE: string = 'S';
+const PS_STATE_TOKEN_PATTERN: RegExp = /^[A-Za-z]$/;
 const PS_TITLE_PATTERN: RegExp = new RegExp(
   `^(.*\\b${PID_COLUMN_TITLE}\\b.*\\b${PROCESS_NAME_COLUMN_TITLE}\\b.*)$`,
   'm',
@@ -41,17 +43,14 @@ export async function getProcessNameById(this: ADB, pid: string | number): Promi
   }
   const allTitles: string[] = titleMatch[1].trim().split(/\s+/);
   const pidIndex: number = allTitles.indexOf(PID_COLUMN_TITLE);
-  // it might not be stable to take NAME by index, because depending on the
-  // actual SDK the ps output might not contain an abbreviation for the S flag:
-  // USER     PID   PPID  VSIZE  RSS     WCHAN    PC        NAME
-  // USER     PID   PPID  VSIZE  RSS     WCHAN    PC   S    NAME
-  const nameOffset: number = allTitles.indexOf(PROCESS_NAME_COLUMN_TITLE) - allTitles.length;
+  const nameIndex: number = allTitles.indexOf(PROCESS_NAME_COLUMN_TITLE);
   const pidRegex: RegExp = new RegExp(`^(.*\\b${numericPid}\\b.*)$`, 'gm');
   let matchedLine: RegExpExecArray | null;
   while ((matchedLine = pidRegex.exec(stdout))) {
     const items: string[] = matchedLine[1].trim().split(/\s+/);
-    if (parseInt(items[pidIndex], 10) === numericPid && items[items.length + nameOffset]) {
-      return items[items.length + nameOffset];
+    const processName = extractProcessName(items, allTitles, nameIndex);
+    if (parseInt(items[pidIndex], 10) === numericPid && processName) {
+      return processName;
     }
   }
   log.debug(stdout);
@@ -82,12 +81,11 @@ export async function getProcessIdsByName(this: ADB, name: string): Promise<numb
 
   for (const line of lines) {
     const items: string[] = line.trim().split(/\s+/);
-    if (
-      items.length > Math.max(pidIndex, nameIndex) &&
-      items[nameIndex] &&
-      items[pidIndex] &&
-      items[nameIndex] === name
-    ) {
+    if (pidIndex < 0 || pidIndex >= items.length || !items[pidIndex]) {
+      continue;
+    }
+    const processName = extractProcessName(items, allTitles, nameIndex);
+    if (processName === name) {
       const pid: number = parseInt(items[pidIndex], 10);
       if (!isNaN(pid)) {
         pids.push(pid);
@@ -170,4 +168,39 @@ export async function killProcessByPID(this: ADB, pid: string | number, signal: 
  */
 export async function processExists(this: ADB, processName: string): Promise<boolean> {
   return (await this.getProcessIdsByName(processName)).length > 0;
+}
+
+/**
+ * Extracts the process name from a split `ps` output row.
+ * When the header includes the `S` column (toybox `ps -A`), join all trailing
+ * tokens starting at `nameIndex` (or `nameIndex - 1` when an empty `WCHAN` cell
+ * shifts `S` and `NAME` left by one column) so names containing spaces (for
+ * example `[irq/20-KRYO L3-]`) stay intact. When `S` is absent from the header
+ * (legacy toolbox `ps`), index from the end to tolerate the unlabeled state
+ * column.
+ */
+function extractProcessName(items: string[], allTitles: string[], nameIndex: number): string | undefined {
+  if (nameIndex < 0) {
+    return undefined;
+  }
+  const nameOffset = nameIndex - allTitles.length;
+  if (nameOffset !== -1) {
+    return nameIndex < items.length ? items[nameIndex] : undefined;
+  }
+  const stateIndex = allTitles.indexOf(STATE_COLUMN_TITLE);
+  if (stateIndex >= 0) {
+    // Test the shifted layout first: on a filled row items[stateIndex - 1] is the numeric ADDR,
+    // whereas on a blank-WCHAN row it is the state letter so a single-letter first word of NAME
+    // is not mistaken for `S`.
+    if (
+      stateIndex === nameIndex - 1 &&
+      stateIndex - 1 >= 0 &&
+      stateIndex < items.length &&
+      PS_STATE_TOKEN_PATTERN.test(items[stateIndex - 1])
+    ) {
+      return items.slice(stateIndex).join(' ');
+    }
+    return nameIndex < items.length ? items.slice(nameIndex).join(' ') : undefined;
+  }
+  return nameIndex < items.length ? items[items.length - 1] : undefined;
 }
