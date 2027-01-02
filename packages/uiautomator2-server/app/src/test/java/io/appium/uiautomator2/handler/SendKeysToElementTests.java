@@ -16,6 +16,7 @@
 
 package io.appium.uiautomator2.handler;
 
+import android.os.SystemClock;
 import android.text.TextUtils;
 
 import androidx.test.uiautomator.UiDevice;
@@ -26,7 +27,11 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnitRunner;
+
+import java.util.Arrays;
+import java.util.Iterator;
 
 import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.model.AndroidElement;
@@ -34,6 +39,7 @@ import io.appium.uiautomator2.model.api.SendKeysModel;
 import io.appium.uiautomator2.utils.Device;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
@@ -51,6 +57,8 @@ public class SendKeysToElementTests {
     @Mock
     private UiDevice uiDevice;
 
+    private long now;
+
     private static SendKeysModel createModel(String text, Boolean replace) {
         SendKeysModel model = new SendKeysModel();
         model.text = text;
@@ -66,6 +74,12 @@ public class SendKeysToElementTests {
             return str == null || str.length() == 0;
         });
         when(element.setText(anyString())).thenReturn(true);
+        MockedStatic<SystemClock> clock = staticMocks.mock(SystemClock.class);
+        clock.when(SystemClock::uptimeMillis).thenAnswer(invocation -> now);
+        clock.when(() -> SystemClock.sleep(anyLong())).thenAnswer(invocation -> {
+            now += invocation.<Long>getArgument(0);
+            return null;
+        });
     }
 
     @Test
@@ -90,7 +104,6 @@ public class SendKeysToElementTests {
 
         SendKeysToElement.setText(element, createModel("aa\\n", false));
 
-        verify(element).clear();
         verify(element).setText("existing_aa");
         verify(uiDevice).pressEnter();
     }
@@ -101,9 +114,62 @@ public class SendKeysToElementTests {
 
         SendKeysToElement.setText(element, createModel("aa\\n", null));
 
-        verify(element).clear();
         verify(element).setText("existing_aa");
         verify(uiDevice).pressEnter();
+    }
+
+    @Test
+    public void shouldNotPrependHintTextWhenAppending() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("hint text");
+        when(element.isShowingHintText()).thenReturn(true);
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element, never()).clear();
+        verify(element).setText("def");
+    }
+
+    @Test
+    public void shouldAppendWhenTextIsStaleAfterClear() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("abc", "abc", "abc", "");
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element).clear();
+        verify(element).setText("abcdef");
+    }
+
+    @Test
+    public void shouldReadAgainWhenSlowReadOutlastsTimeout() throws UiObjectNotFoundException {
+        Iterator<String> texts = Arrays.asList("abc", "abc", "").iterator();
+        when(element.getText()).thenAnswer(invocation -> {
+            now += 10_000;
+            return texts.next();
+        });
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element).setText("abcdef");
+    }
+
+    @Test
+    public void shouldAppendWhenPlaceholderAppearsAfterClear() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("abc", "MM/YY");
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element).clear();
+        verify(element).setText("abcdef");
+    }
+
+    @Test
+    public void shouldNotPrependPlaceholderNotFlaggedAsHint() throws UiObjectNotFoundException {
+        when(element.getText()).thenReturn("MM/YY");
+
+        SendKeysToElement.setText(element, createModel("def", false));
+
+        verify(element).clear();
+        verify(element).setText("def");
     }
 
     @Test

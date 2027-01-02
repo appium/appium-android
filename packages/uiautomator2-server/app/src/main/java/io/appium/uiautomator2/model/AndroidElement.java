@@ -38,6 +38,13 @@ public interface AndroidElement {
 
     String getText();
 
+    /**
+     * Returns the showing-hint flag of the accessibility node. {@code false} does not guarantee
+     * that {@link #getText()} returns user-entered content, because some widgets expose
+     * a placeholder as text without setting the flag.
+     */
+    boolean isShowingHintText();
+
     String getName() throws UiObjectNotFoundException;
 
     String getAttribute(String attr) throws UiObjectNotFoundException;

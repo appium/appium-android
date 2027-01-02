@@ -16,6 +16,8 @@
 
 package io.appium.uiautomator2.handler;
 
+import android.os.SystemClock;
+
 import androidx.test.uiautomator.UiObjectNotFoundException;
 
 import io.appium.uiautomator2.common.exceptions.InvalidElementStateException;
@@ -40,6 +42,8 @@ import static io.appium.uiautomator2.utils.ModelUtils.toModel;
 public class SendKeysToElement extends SafeRequestHandler {
     // Mask characters of Chrome, Android, Compose and Flutter (default and common custom ones)
     private static final String MASK_CHARS = "\u2022\u25CF*";
+    private static final long CLEAR_TIMEOUT_MS = 1000;
+    private static final long CLEAR_POLL_INTERVAL_MS = 50;
 
 
     public SendKeysToElement(String mappedUri) {
@@ -77,6 +81,23 @@ public class SendKeysToElement extends SafeRequestHandler {
         return Boolean.parseBoolean(element.getAttribute("password"));
     }
 
+    // The node may still report the old text right after a clear, so a single read is not enough
+    private static boolean waitForTextChange(AndroidElement element, String oldText) {
+        final long start = SystemClock.uptimeMillis();
+        boolean isLastRead = false;
+        while (oldText.equals(element.getText())) {
+            if (isLastRead) {
+                return false;
+            }
+            SystemClock.sleep(CLEAR_POLL_INTERVAL_MS);
+            // A read may outlast the timeout, so always read once more after it
+            isLastRead = SystemClock.uptimeMillis() - start >= CLEAR_TIMEOUT_MS;
+        }
+        Logger.debug(String.format("The text changed %s ms after clearing the field",
+                SystemClock.uptimeMillis() - start));
+        return true;
+    }
+
     static void setText(AndroidElement element, SendKeysModel model) throws UiObjectNotFoundException {
         String text = model.text;
         boolean replace = model.replace != null && model.replace;
@@ -96,15 +117,14 @@ public class SendKeysToElement extends SafeRequestHandler {
                 Logger.warn("The text of the password field is masked, so it cannot be " +
                         "appended to. The new text replaces the old one.");
                 keepMaskedText = text.isEmpty();
-            } else if (!isEmpty(currentText)) {
+            } else if (!isEmpty(currentText) && !element.isShowingHintText()) {
                 element.clear();
-                if (!isEmpty(element.getText())) {
-                    // clear could have failed, or we could have a hint in the field
-                    // we'll assume it is the latter
-                    Logger.debug("Could not clear the text. Assuming the remainder is a hint text.");
-                    currentText = "";
+                if (waitForTextChange(element, currentText)) {
+                    text = currentText + text;
+                } else {
+                    Logger.debug("The text did not change after clearing the field. " +
+                            "Assuming it is a placeholder.");
                 }
-                text = currentText + text;
             }
         }
         if (!keepMaskedText && !element.setText(text)) {
