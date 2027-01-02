@@ -49,6 +49,7 @@ import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
 import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
 import io.appium.uiautomator2.common.exceptions.NoSuchDriverException;
+import io.appium.uiautomator2.handler.ReleaseActions;
 import io.appium.uiautomator2.handler.W3CActions;
 import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
@@ -246,6 +247,37 @@ public class ActionsExecutorTests {
         assertTrue(events.toString(), events.isEmpty());
         assertEquals(HttpResponseStatus.NOT_FOUND, response.getHttpStatus());
         assertEquals("invalid session id", ((NoSuchDriverException) response.getValue()).getError());
+    }
+
+    @Test
+    public void rejectsReleaseActionsForAReplacedSessionWithoutReleasingItsInput() {
+        AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
+        String sessionId = driver.initializeSession(Collections.emptyMap());
+        staticMocks.mock(AppiumUIA2Driver.class).when(AppiumUIA2Driver::getInstance)
+                .thenReturn(driver)
+                .thenAnswer(call -> {
+                    // Replace the session after SafeRequestHandler's initial check.
+                    driver.initializeSession(Collections.emptyMap());
+                    TouchState replacementTouches = driver.getSessionOrThrow().getTouchState();
+                    assertTrue(new SessionActions(replacementTouches).perform(parseSources(finger("p", move(10), DOWN))));
+                    return driver;
+                })
+                .thenReturn(driver);
+        IHttpRequest request = mock(IHttpRequest.class);
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, sessionId));
+        ReleaseActions handler = new ReleaseActions("/session/:sessionId/actions");
+
+        AppiumResponse response = handler.handle(request);
+        Session replacement = driver.getSessionOrThrow();
+        assertEquals(Collections.singletonList("ACTION_DOWN 0@10"), events);
+        assertTrue(replacement.getTouchState().hasPressedPointers());
+        assertEquals(HttpResponseStatus.NOT_FOUND, response.getHttpStatus());
+        assertEquals("invalid session id", ((NoSuchDriverException) response.getValue()).getError());
+
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, replacement.getSessionId()));
+        assertEquals(HttpResponseStatus.OK, handler.handle(request).getHttpStatus());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+        assertFalse(replacement.getTouchState().hasPressedPointers());
     }
 
     private void assertPointerSource(String session, String source, int expectedSource) {

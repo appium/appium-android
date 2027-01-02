@@ -19,7 +19,6 @@ package io.appium.uiautomator2.handler;
 import android.view.KeyEvent;
 
 import io.appium.uiautomator2.common.exceptions.InvalidElementStateException;
-import io.appium.uiautomator2.common.exceptions.NoSuchDriverException;
 import io.appium.uiautomator2.handler.request.SafeRequestHandler;
 import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
@@ -69,10 +68,7 @@ public class W3CActions extends SafeRequestHandler {
     protected AppiumResponse safeHandle(IHttpRequest request) {
         W3CActionsModel payload = ActionsPayload.parse(request.body());
         String sessionId = getSessionId(request);
-        Session session = AppiumUIA2Driver.getInstance().getSessionOrThrow();
-        if (!session.getSessionId().equals(sessionId)) {
-            throw new NoSuchDriverException("The session identified by " + sessionId + " is not known");
-        }
+        Session session = AppiumUIA2Driver.getInstance().getSessionOrThrow(sessionId);
         SessionActions sessionActions = new SessionActions(session.getTouchState());
         if (sessionActions.perform(payload.actions, session.usesNativePointerTypes())) {
             return new AppiumResponse(sessionId);
