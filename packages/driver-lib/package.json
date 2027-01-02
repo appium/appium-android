@@ -46,7 +46,8 @@
     "dev": "npm run build -- --watch",
     "prepare": "npm run build",
     "rebuild": "npm run clean && npm run build",
-    "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\""
+    "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
+    "test:coverage": "node ../../scripts/run-package-coverage.mjs --experimental-test-module-mocks --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\""
   },
   "dependencies": {
     "@appium/support": "^8.0.0-beta.7",

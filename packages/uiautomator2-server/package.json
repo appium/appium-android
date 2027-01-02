@@ -47,6 +47,7 @@
     "clean-device": "adb uninstall io.appium.uiautomator2.server && adb uninstall io.appium.uiautomator2.server.test",
     "test:e2e": "./scripts/e2e.sh",
     "test:android": "./gradlew testServerDebugUnitTest",
+    "test:android:coverage": "./gradlew testServerDebugUnitTest jacocoServerDebugUnitTestReport",
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {

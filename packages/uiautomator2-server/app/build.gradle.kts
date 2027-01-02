@@ -17,6 +17,11 @@ buildscript {
 apply(plugin = "de.mobilej.unmock")
 plugins {
     alias(libs.plugins.android.application)
+    jacoco
+}
+
+jacoco {
+    toolVersion = "0.8.13"
 }
 
 java {
@@ -62,6 +67,7 @@ android {
     buildTypes {
         getByName("debug") {
             isDebuggable = true
+            enableUnitTestCoverage = true
         }
         create("customDebuggableBuildType") {
             isDebuggable = true
@@ -100,6 +106,12 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all { test ->
+                test.extensions.configure(JacocoTaskExtension::class.java) {
+                    isIncludeNoLocationClasses = true
+                    excludes = listOf("jdk.internal.*")
+                }
+            }
         }
     }
     packaging {
@@ -240,4 +252,38 @@ afterEvaluate {
     tasks.named("uninstallAll").configure {
         dependsOn(uninstallAUT)
     }
+}
+
+tasks.register<JacocoReport>("jacocoServerDebugUnitTestReport") {
+    group = "verification"
+    description = "Generates JaCoCo XML and HTML coverage reports for serverDebug unit tests."
+    dependsOn("testServerDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+        csv.required.set(false)
+    }
+
+    val excludes = listOf(
+        "**/R.class",
+        "**/R$*.class",
+        "**/BuildConfig.*",
+        "**/Manifest*.*"
+    )
+
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("intermediates/javac/serverDebug/compileServerDebugJavaWithJavac/classes")) {
+            exclude(excludes)
+        }
+    )
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include(
+                "jacoco/testServerDebugUnitTest.exec",
+                "outputs/unit_test_code_coverage/serverDebugUnitTest/testServerDebugUnitTest.exec"
+            )
+        }
+    )
 }

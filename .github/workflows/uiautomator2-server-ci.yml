@@ -6,10 +6,16 @@ name: appium-uiautomator2-server CI
 on:
   push:
     branches: [main]
-    paths: ['packages/uiautomator2-server/**', '.github/workflows/uiautomator2-server-ci.yml']
+    paths:
+      - 'packages/uiautomator2-server/**'
+      - '.github/workflows/uiautomator2-server-ci.yml'
+      - 'scripts/coverage-summary.mjs'
   pull_request:
     branches: [main]
-    paths: ['packages/uiautomator2-server/**', '.github/workflows/uiautomator2-server-ci.yml']
+    paths:
+      - 'packages/uiautomator2-server/**'
+      - '.github/workflows/uiautomator2-server-ci.yml'
+      - 'scripts/coverage-summary.mjs'
 
 permissions:
   contents: read
@@ -46,5 +52,10 @@ jobs:
           run-build: 'false'
       - name: Android lint
         run: npm run lint:java --workspace appium-uiautomator2-server
-      - name: Server unit tests
-        run: npm run test:android --workspace appium-uiautomator2-server
+      - name: Server unit tests with JaCoCo coverage
+        run: npm run test:android:coverage --workspace appium-uiautomator2-server
+      - name: Report JaCoCo coverage summary
+        run: >-
+          node scripts/coverage-summary.mjs
+          --jacoco packages/uiautomator2-server/app/build/reports/jacoco/jacocoServerDebugUnitTestReport/jacocoServerDebugUnitTestReport.xml
+          --name appium-uiautomator2-server

@@ -56,8 +56,11 @@ jobs:
         uses: ./.github/actions/setup-build
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Run unit tests
+      - name: Run script tests
+        run: node --test "scripts/*.test.mjs"
+      - name: Run unit tests with coverage
         env:
+          COVERAGE: 'true'
           EVENT_NAME: ${{ github.event_name }}
           UNIT_PACKAGES: ${{ needs.prepare_affected_packages.outputs.unit_packages }}
         run: node scripts/run-unit-tests.mjs

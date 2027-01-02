@@ -43,6 +43,7 @@
     "dev": "npm run build -- --watch",
     "prepare": "npm run build",
     "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
+    "test:coverage": "node ../../scripts/run-package-coverage.mjs --experimental-test-module-mocks --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
     "test:e2e": "node --enable-source-maps --test --test-force-exit --test-concurrency=1 --test-timeout=600000 \"./build/test/functional/**/*.spec.js\""
   },
   "dependencies": {

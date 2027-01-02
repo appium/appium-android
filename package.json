@@ -46,6 +46,7 @@
     "stage-synced-pkgs": "git add -A \"packages/*/package.json\"",
     "sync-pkgs": "sync-monorepo-packages -f author -f license -f bugs -f homepage",
     "test": "run-s test:quick",
+    "test:coverage": "node scripts/run-unit-tests.mjs --coverage",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
     "test:quick": "run-s lint test:unit",
     "test:slow": "run-s test:quick test:e2e",
