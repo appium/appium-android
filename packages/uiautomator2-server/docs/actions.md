@@ -13,9 +13,11 @@ them to touch before sending the request. Direct server clients should send
 
 ## Input validation and dispatch
 
-Send a nonnegative integer `button` on `pointerDown` and `pointerUp`, including
-`button: 0` for a primary touch. Each `pointerMove` needs numeric `x` and `y`
-offsets. Use `viewport`, `pointer`, or an element reference for `origin`.
+For compatibility with native clients, `pointerDown` and `pointerUp` default
+to `button: 0` when omitted. An explicit button must be a nonnegative integer.
+With `origin: "pointer"` or an element reference, each omitted `pointerMove`
+offset defaults to zero. The viewport origin (including an omitted origin)
+requires both `x` and `y`. Explicit null values are invalid.
 The server also accepts legacy `ELEMENT` references and bare element UUIDs.
 
 At each move tick, the server checks the resolved target against the selected
@@ -34,9 +36,15 @@ side effects.
 
 ## Source state and duration limits
 
-A new pointer starts at (0, 0). Each source ID keeps its type and each pointer
-keeps its tool type across commands until Release Actions clears the sources.
+A new pointer has no initial position. Before a press or a pointer-relative
+move, position it with a viewport or element move. Repeat this after Release
+Actions. Each source ID retains its type and each pointer retains its tool
+type across commands until Release Actions clears the sources.
+
 Wheel targets use the same inclusive display bounds as pointer moves.
+Android excludes the right and bottom edges from hit testing. For wheel input
+only, the server maps an exact width or height to the last pixel on that axis.
+Coordinates beyond the display still fail.
 Use viewport or element origins for wheel input. Explicit null is invalid.
 Pointer moves and wheel scrolls have a native duration limit of 60 seconds
 per action, including inherited durations, to bound the number of samples.

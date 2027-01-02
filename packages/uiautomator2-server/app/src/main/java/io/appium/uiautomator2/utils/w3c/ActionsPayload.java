@@ -119,14 +119,21 @@ public final class ActionsPayload {
                 break;
             case ACTION_ITEM_TYPE_POINTER_MOVE:
                 validateDuration(item);
-                validateOrigin(item.get("origin"), true);
-                requireNumber(item, "x", -Double.MAX_VALUE, Double.MAX_VALUE);
-                requireNumber(item, "y", -Double.MAX_VALUE, Double.MAX_VALUE);
+                JsonElement origin = item.get("origin");
+                validateOrigin(origin, true);
+                if (origin == null || (isString(origin) && ACTION_ITEM_ORIGIN_VIEWPORT.equals(origin.getAsString()))) {
+                    requireNumber(item, "x", -Double.MAX_VALUE, Double.MAX_VALUE);
+                    requireNumber(item, "y", -Double.MAX_VALUE, Double.MAX_VALUE);
+                } else {
+                    // Native element and pointer offsets default to zero when absent.
+                    validateOptionalNumber(item, "x", -Double.MAX_VALUE, Double.MAX_VALUE);
+                    validateOptionalNumber(item, "y", -Double.MAX_VALUE, Double.MAX_VALUE);
+                }
                 validatePointerProperties(item);
                 break;
             case ACTION_ITEM_TYPE_POINTER_DOWN:
             case ACTION_ITEM_TYPE_POINTER_UP:
-                requireInteger(item, "button", 0, Integer.MAX_VALUE);
+                validateOptionalInteger(item, "button", 0, Integer.MAX_VALUE);
                 validatePointerProperties(item);
                 break;
             default:

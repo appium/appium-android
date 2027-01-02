@@ -410,6 +410,13 @@ public class ActionsExecutor {
                     "The wheel scroll position (%s, %s) is outside of the display bounds %sx%s",
                     position[0], position[1], displaySize.x, displaySize.y));
         }
+        // Android hit testing excludes the far edges. Keep the cached logical target unchanged.
+        if (position[0] == displaySize.x || position[1] == displaySize.y) {
+            return new float[]{
+                    position[0] == displaySize.x ? displaySize.x - 1 : position[0],
+                    position[1] == displaySize.y ? displaySize.y - 1 : position[1]
+            };
+        }
         return position;
     }
 

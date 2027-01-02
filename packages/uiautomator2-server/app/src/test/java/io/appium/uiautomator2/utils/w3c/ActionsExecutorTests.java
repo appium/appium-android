@@ -727,7 +727,7 @@ public class ActionsExecutorTests {
         assertTrue(perform(pen(move(30))));
         assertTrue(touches.release());
         assertTrue(touches.release());
-        assertNull(touches.lastMove("stylus"));
+        assertThrows(ActionsParseException.class, () -> perform(pen(DOWN)));
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_MOVE 0@30", "ACTION_UP 0@30"), events);
     }
 
@@ -1640,7 +1640,7 @@ public class ActionsExecutorTests {
         assertTrue(perform(finger("a", DOWN, UP, DOWN, UP)));
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
         assertTrue(touches.release());
-        assertNull(touches.lastMove("a"));
+        assertThrows(ActionsParseException.class, () -> perform(finger("a", DOWN)));
     }
 
     @Test
@@ -1670,7 +1670,7 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10",
                 "ACTION_DOWN 0@10", "ACTION_UP 0@10", "ACTION_DOWN 0@35", "ACTION_UP 0@35"), events);
         assertTrue(touches.release());
-        assertNull(touches.lastMove("a"));
+        assertThrows(ActionsParseException.class, () -> perform(finger("a", DOWN)));
     }
 
     private void removeWindowWithHeldFinger() {
@@ -2163,7 +2163,7 @@ public class ActionsExecutorTests {
         when(window.getId()).thenReturn(8);
         assertTrue(touches.release());
         assertFalse(touches.hasPressedPointers());
-        assertNull(touches.lastMove("m"));
+        assertThrows(ActionsParseException.class, () -> perform(mouse(DOWN)));
     }
 
     @Test
@@ -2293,14 +2293,27 @@ public class ActionsExecutorTests {
     }
 
     @Test
-    public void freshPointerStartsAtZeroAndReleaseRestoresThatOrigin() {
-        assertTrue(perform(finger("p", DOWN, UP)));
-        assertEquals(Arrays.asList("ACTION_DOWN 0@0", "ACTION_UP 0@0"), events);
-        assertTrue(perform(finger("p", move(30))));
-        assertTrue(touches.release());
+    public void relativeMoveRequiresAPositionBeforeAndAfterRelease() {
         String relative = move(5).replace("}", ",\"origin\":\"pointer\"}");
-        assertTrue(perform(finger("p", relative)));
-        assertEquals(5f, touches.lastMove("p").x, 0f);
+        assertThrows(ActionsParseException.class, () -> perform(finger("p", relative)));
+        assertTrue(perform(finger("p", move(30), relative)));
+        assertEquals(35f, touches.lastMove("p").x, 0f);
+        assertTrue(touches.release());
+        assertThrows(ActionsParseException.class, () -> perform(finger("p", relative)));
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void omittedButtonAndOffsetsUsePrimaryContactAndElementCenter() {
+        ElementsCache cache = mockElementCache();
+        AndroidElement element = mock(AndroidElement.class);
+        when(cache.get("target")).thenReturn(element);
+        when(element.getBounds()).thenReturn(new Rect(50, 10, 70, 30));
+        String center = "{\"type\":\"pointerMove\",\"origin\":{\"element-6066-11e4-a52e-4f735466cecf\":\"target\"}}";
+        String relative = "{\"type\":\"pointerMove\",\"origin\":\"pointer\"}";
+        String source = finger("p", center, relative, "{\"type\":\"pointerDown\"}", "{\"type\":\"pointerUp\"}");
+        assertTrue(new SessionActions(touches).perform(ActionsPayload.parse("{\"actions\":[" + source + "]}").actions));
+        assertEquals(Arrays.asList("ACTION_DOWN 0@60", "ACTION_UP 0@60"), events);
         assertEquals(20f, touches.lastMove("p").y, 0f);
     }
 
@@ -2410,9 +2423,18 @@ public class ActionsExecutorTests {
     }
 
     @Test
-    public void wheelScrollIncludesTheExactDisplayLimits() {
-        assertTrue(perform(wheelSource(scrollAt(1080, 0).replace("\"y\":20", "\"y\":2400"))));
-        assertEquals(1, motionSources.size());
+    public void wheelScrollMapsExactDisplayLimitsToTheLastPixel() {
+        String right = scrollAt(1080, 0);
+        String bottom = scrollAt(30, 0).replace("\"y\":20", "\"y\":2400");
+        String corner = right.replace("\"y\":20", "\"y\":2400");
+        assertTrue(perform(wheelSource(right, bottom, corner)));
+        assertEquals(3, samples.size());
+        assertEquals(1079f, samples.get(0).x, 0f);
+        assertEquals(20f, samples.get(0).y, 0f);
+        assertEquals(30f, samples.get(1).x, 0f);
+        assertEquals(2399f, samples.get(1).y, 0f);
+        assertEquals(1079f, samples.get(2).x, 0f);
+        assertEquals(2399f, samples.get(2).y, 0f);
     }
 
     @Test

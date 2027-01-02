@@ -553,12 +553,6 @@ public class ActionsTokenizer {
             recentUpDelta = -1;
             recentDownDelta = -1;
             lastMove = touches.lastMove(actionId);
-            if (lastMove == null) {
-                // WebDriver initializes each pointer at (0, 0), including after Release Actions.
-                lastMove = new MotionEvent.PointerCoords();
-                lastMove.size = 1;
-                lastMove.pressure = 1;
-            }
             if (touch) {
                 TouchState.Finger finger = touches.pressedFinger(actionId);
                 otherPointerHeld = false;
@@ -707,8 +701,8 @@ public class ActionsTokenizer {
             PointerAttributes.apply(gesture, endCoordinates, props.toolType);
             lastMove = endCoordinates;
             position = endCoordinates;
-            // An unpressed finger moves logically without dispatching a native contact.
-            if (otherPointerHeld || (touch && !isPointerDown)) {
+            // A first move establishes a position. An unpressed finger has no native hover.
+            if (previous == null || otherPointerHeld || (touch && !isPointerDown)) {
                 if (duration > 0) {
                     timeDelta += duration;
                     recordEventParams(timeDelta, null);

@@ -103,8 +103,24 @@ public class ActionsPayloadTests {
     public void rejectsInvalidPointerInLaterSourceBeforeDispatch() {
         String body = "{\"actions\":["
                 + "{\"type\":\"key\",\"id\":\"keyboard\",\"actions\":[{\"type\":\"keyDown\",\"value\":\"a\"}]},"
-                + "{\"type\":\"pointer\",\"id\":\"mouse\",\"actions\":[{\"type\":\"pointerUp\"}]}]}";
+                + "{\"type\":\"pointer\",\"id\":\"mouse\",\"actions\":[{\"type\":\"pointerUp\",\"button\":null}]}]}";
         assertThrows(ActionsParseException.class, () -> ActionsPayload.parse(body));
+    }
+
+    @Test
+    public void omittedCoordinatesOnlyDefaultForRelativeAndElementMoves() {
+        String start = "{\"type\":\"pointerMove\",";
+        for (String axis : new String[]{"x", "y"}) {
+            String offset = "\"" + axis + "\":1}";
+            rejects("pointer", start + offset);
+            rejects("pointer", start + "\"origin\":\"viewport\"," + offset);
+            for (String origin : new String[]{"\"pointer\"", "{\"" + W3C_ELEMENT_ID_KEY_NAME + "\":\"id\"}"}) {
+                String relative = start + "\"origin\":" + origin + ",";
+                ActionsPayload.parse(payload("pointer", relative + offset));
+                rejects("pointer", relative + "\"" + axis + "\":null}");
+                rejects("pointer", relative + "\"" + axis + "\":\"1\"}");
+            }
+        }
     }
 
     @Test

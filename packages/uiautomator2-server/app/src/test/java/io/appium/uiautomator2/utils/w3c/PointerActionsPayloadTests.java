@@ -33,7 +33,6 @@ public class PointerActionsPayloadTests {
     @Parameterized.Parameters(name = "{0}")
     public static Object[][] cases() {
         return new Object[][]{
-                {"T-P-002", "{\"type\":\"pointerUp\"}"},
                 {"T-P-005", "{\"type\":\"pointerDown\",\"button\":0,\"width\":-1}"},
                 {"T-P-006", "{\"type\":\"pointerUp\",\"button\":0,\"height\":-1}"},
                 {"T-P-008", "{\"type\":\"pointerDown\",\"button\":0,\"tangentialPressure\":-1.01}"},
