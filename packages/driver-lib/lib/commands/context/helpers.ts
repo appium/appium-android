@@ -608,8 +608,13 @@ class ResponseRecorder {
 /**
  * Only commands known to have no side effects are replayed after a restore:
  * reads and element lookups. The caller decides whether to retry anything else.
+ * Nothing is replayed if the restore launches a new browser instead of attaching to the running app,
+ * since the new browser does not have the state of the page the command was meant for.
  */
-function isSafeToReplay(url?: string, method?: string): boolean {
+function isSafeToReplay(cd: Chromedriver, url?: string, method?: string): boolean {
+  if (!cd.capabilities.chromeOptions?.androidUseRunningApp) {
+    return false;
+  }
   const path = (url ?? '').split('?')[0].replace(/\/+$/, '');
   if (ELEMENT_BOUND_URL_PATTERN.test(path)) {
     return false;
@@ -659,7 +664,7 @@ export function bindChromedriverProxy(this: ContextHost, cd: Chromedriver): void
     };
     let recorder = await attempt();
     if (recorder.isConnectionLost() && (await restoreChromedriver.bind(this)(cd, sessionId))) {
-      if (isSafeToReplay(req.originalUrl, req.method)) {
+      if (isSafeToReplay(cd, req.originalUrl, req.method)) {
         recorder = await attempt();
       }
     }
@@ -674,7 +679,7 @@ export function bindChromedriverProxy(this: ContextHost, cd: Chromedriver): void
       if (
         !isConnectionLost((err as {error?: unknown}).error, (err as Error).message) ||
         !(await restoreChromedriver.bind(this)(cd, sessionId)) ||
-        !isSafeToReplay(args[0], args[1])
+        !isSafeToReplay(cd, args[0], args[1])
       ) {
         throw err;
       }
