@@ -47,14 +47,21 @@ import io.appium.uiautomator2.StaticMocks;
 import io.appium.uiautomator2.common.exceptions.ElementNotFoundException;
 import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
 import io.appium.uiautomator2.common.exceptions.MoveTargetOutOfBoundsException;
+import io.appium.uiautomator2.common.exceptions.NoSuchDriverException;
+import io.appium.uiautomator2.handler.ReleaseActions;
+import io.appium.uiautomator2.handler.W3CActions;
+import io.appium.uiautomator2.http.AppiumResponse;
+import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AndroidElement;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
 import io.appium.uiautomator2.model.ElementsCache;
 import io.appium.uiautomator2.model.Session;
 import io.appium.uiautomator2.model.api.actions.W3CItemModel;
 import io.appium.uiautomator2.model.internal.CustomUiDevice;
+import io.appium.uiautomator2.server.AppiumServlet;
 import io.appium.uiautomator2.utils.AXWindowHelpers;
 import io.appium.uiautomator2.utils.Device;
+import io.netty.handler.codec.http.HttpResponseStatus;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -170,6 +177,118 @@ public class ActionsExecutorTests {
 
     private boolean perform(String... fingers) {
         return new SessionActions(touches).perform(parseSources(fingers));
+    }
+
+    @Test
+    public void invalidActionsAreRejectedBeforeDispatch() {
+        String session = AppiumUIA2Driver.getInstance()
+                .initializeSession(Collections.emptyMap());
+        String valid = finger("mouse", move(10), DOWN, UP).replace("\"touch\"", "\"mouse\"");
+        for (String invalidActions : new String[]{
+                "null", "{}", "\"actions\"", "1", "[null]", "[false]", "[[]]", "[" + valid + ",null]"
+        }) {
+            assertInvalidActions(session, "{\"actions\":" + invalidActions + "}");
+        }
+        for (String invalidParameters : new String[]{
+                "false", "null", "[]", "\"mouse\"", "{\"pointerType\":null}", "{\"pointerType\":\"stylus\"}",
+                "{\"pointerType\":true}", "{\"pointerType\":1}", "{\"pointerType\":[]}", "{\"pointerType\":{}}"
+        }) {
+            String invalid = finger("invalid").replace("{\"pointerType\":\"touch\"}", invalidParameters);
+            assertInvalidActions(session, "{\"actions\":[" + valid + "," + invalid + "]}");
+        }
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void honorsExplicitPointerTypesAndRejectsMixedTypes() {
+        AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
+        String mouse = finger("m", move(10), DOWN, UP).replace("\"touch\"", "\"mouse\"");
+        String pen = finger("p", move(20), DOWN, UP).replace("\"touch\"", "\"pen\"");
+        String touch = finger("t", move(30), DOWN, UP);
+        String noParameters = touch.replace("\"parameters\":{\"pointerType\":\"touch\"},", "");
+        String noPointerType = touch.replace("{\"pointerType\":\"touch\"}", "{}");
+        String mixedTypes = "[" + mouse + "," + pen + "," + noParameters + "]";
+        String session = driver.initializeSession(Collections.emptyMap());
+        assertPointerSource(session, mouse, InputDevice.SOURCE_MOUSE);
+        assertPointerSource(session, pen, InputDevice.SOURCE_STYLUS);
+        assertPointerSource(session, touch, InputDevice.SOURCE_TOUCHSCREEN);
+        assertPointerSource(session, noParameters, InputDevice.SOURCE_TOUCHSCREEN);
+        assertPointerSource(session, noPointerType, InputDevice.SOURCE_TOUCHSCREEN);
+        int eventCount = events.size();
+        assertInvalidActions(session, "{\"actions\":" + mixedTypes + "}");
+        assertInvalidActions(session, "{\"actions\":[" + mouse + "," + noParameters + "]}");
+        assertEquals(eventCount, events.size());
+    }
+
+    @Test
+    public void rejectsAnActionsRequestWhenItsSessionIsReplacedDuringParsing() {
+        AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
+        String sessionId = driver.initializeSession(Collections.emptyMap());
+        String mouse = finger("m", move(10), DOWN, UP).replace("\"touch\"", "\"mouse\"");
+        IHttpRequest request = mock(IHttpRequest.class);
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, sessionId));
+        when(request.body()).thenAnswer(call -> {
+            driver.initializeSession(Collections.emptyMap());
+            return "{\"actions\":[" + mouse + "]}";
+        });
+
+        AppiumResponse response = new W3CActions("/session/:sessionId/actions").handle(request);
+        assertTrue(events.toString(), events.isEmpty());
+        assertEquals(HttpResponseStatus.NOT_FOUND, response.getHttpStatus());
+        assertEquals("invalid session id", ((NoSuchDriverException) response.getValue()).getError());
+    }
+
+    @Test
+    public void rejectsReleaseActionsForAReplacedSessionWithoutReleasingItsInput() {
+        AppiumUIA2Driver driver = AppiumUIA2Driver.getInstance();
+        String sessionId = driver.initializeSession(Collections.emptyMap());
+        staticMocks.mock(AppiumUIA2Driver.class).when(AppiumUIA2Driver::getInstance)
+                .thenReturn(driver)
+                .thenAnswer(call -> {
+                    // Replace the session after SafeRequestHandler's initial check.
+                    driver.initializeSession(Collections.emptyMap());
+                    TouchState replacementTouches = driver.getSessionOrThrow().getTouchState();
+                    assertTrue(new SessionActions(replacementTouches).perform(parseSources(finger("p", move(10), DOWN))));
+                    return driver;
+                })
+                .thenReturn(driver);
+        IHttpRequest request = mock(IHttpRequest.class);
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, sessionId));
+        ReleaseActions handler = new ReleaseActions("/session/:sessionId/actions");
+
+        AppiumResponse response = handler.handle(request);
+        Session replacement = driver.getSessionOrThrow();
+        assertEquals(Collections.singletonList("ACTION_DOWN 0@10"), events);
+        assertTrue(replacement.getTouchState().hasPressedPointers());
+        assertEquals(HttpResponseStatus.NOT_FOUND, response.getHttpStatus());
+        assertEquals("invalid session id", ((NoSuchDriverException) response.getValue()).getError());
+
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, replacement.getSessionId()));
+        assertEquals(HttpResponseStatus.OK, handler.handle(request).getHttpStatus());
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+        assertFalse(replacement.getTouchState().hasPressedPointers());
+    }
+
+    private void assertPointerSource(String session, String source, int expectedSource) {
+        int eventCount = motionSources.size();
+        AppiumResponse response = postActions(session, "{\"actions\":[" + source + "]}");
+        assertEquals(HttpResponseStatus.OK, response.getHttpStatus());
+        assertTrue(motionSources.size() > eventCount);
+        assertTrue(motionSources.subList(eventCount, motionSources.size()).stream()
+                .allMatch(value -> value == expectedSource));
+    }
+
+    private static void assertInvalidActions(String session, String body) {
+        AppiumResponse response = postActions(session, body);
+        assertEquals(body, HttpResponseStatus.BAD_REQUEST, response.getHttpStatus());
+        assertEquals(body, "invalid argument", ((InvalidArgumentException) response.getValue()).getError());
+    }
+
+    private static AppiumResponse postActions(String session, String body) {
+        IHttpRequest request = mock(IHttpRequest.class);
+        when(request.data()).thenReturn(Collections.singletonMap(AppiumServlet.SESSION_ID_KEY, session));
+        when(request.body()).thenReturn(body);
+        return new W3CActions("/session/:sessionId/actions").handle(request);
     }
 
     @Test
@@ -399,6 +518,7 @@ public class ActionsExecutorTests {
     private static final String RIGHT_SHIFT_UP = RIGHT_SHIFT_DOWN.replace("Down", "Up");
     private static final String A_DOWN = "{\"type\":\"keyDown\",\"value\":\"a\"}";
     private static final String A_UP = A_DOWN.replace("Down", "Up");
+    private static final String B_DOWN = "{\"type\":\"keyDown\",\"value\":\"b\"}";
 
     @Test
     public void repeatedKeysKeepTheirFirstDownTimeWithTouchAndAcrossRequests() {
@@ -1008,6 +1128,17 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void rejectsAnOutOfBoundsTapWithoutSuppressingThePreviousTap() {
+        String series = taps("a", 1100, 2, 55).replaceFirst("1100", "10");
+        ActionTokens tokens = plan(series);
+        assertTrue(tokens.usesExactOffsets());
+
+        assertThrows(MoveTargetOutOfBoundsException.class, new ActionsExecutor(tokens, touches)::execute);
+
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_UP 0@10"), events);
+    }
+
+    @Test
     public void repeatedTapsKeepExactDeadlinesAcrossAllSources() {
         ActionTokens tokens = plan(taps("a", 10, 101, 55), taps("b", 20, 101, 55), taps("c", 30, 101, 55));
         assertTrue(tokens.usesExactOffsets());
@@ -1145,6 +1276,28 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_POINTER_DOWN(1) 0@10 1@20",
                 "ACTION_MOVE 0@12 1@22", "ACTION_MOVE 0@14 1@24",
                 "ACTION_POINTER_UP(0) 0@14 1@24", "ACTION_UP 1@24"), events);
+    }
+
+    @Test
+    public void unpressedPointerDoesNotSplitSimultaneousFingerMoves() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("c", move(30), DOWN)));
+        events.clear();
+
+        assertTrue(perform(finger("a", move(12)), finger("b", move(50)), finger("c", move(32))));
+
+        assertEquals(Collections.singletonList("ACTION_MOVE 0@12 1@32"), events);
+    }
+
+    @Test
+    public void secondPointerBoundsFailureDispatchesTheFirstMoveBeforeCancel() {
+        assertTrue(perform(finger("a", move(10), DOWN), finger("b", move(20), DOWN)));
+        events.clear();
+
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(
+                finger("a", move(12)), finger("b", move(-1)), keySource("later", A_DOWN)));
+
+        assertEquals(Arrays.asList("ACTION_MOVE 0@12 1@20", "ACTION_CANCEL 0@12 1@20"), events);
+        assertFalse(touches.hasPressedPointers());
     }
 
     @Test
@@ -2085,6 +2238,23 @@ public class ActionsExecutorTests {
     }
 
     @Test
+    public void shortMouseHoverKeepsTheNextTickInSourceOrder() {
+        assertTrue(perform(mouse(move(10))));
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            keyEvents.add(call.getArgument(0));
+            return true;
+        }).when(device).injectInputEventAsync(any(KeyEvent.class));
+
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(
+                mouse(move(30, 20), move(-1)), keySource("later", PAUSE, B_DOWN)));
+
+        assertEquals(Arrays.asList("ACTION_HOVER_ENTER 0@10", "ACTION_HOVER_MOVE 0@23",
+                "ACTION_HOVER_EXIT 0@30"), events);
+        assertTrue(keyEvents.isEmpty());
+    }
+
+    @Test
     public void aHeldMouseIsCancelledOnSessionTeardown() {
         assertTrue(perform(mouse(move(10), DOWN)));
         touches.close();
@@ -2092,29 +2262,80 @@ public class ActionsExecutorTests {
         assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
     }
 
-    private static ActionsExecutor executorOfWheelItems(String items) {
-        final String json = "[ {\"type\": \"wheel\", \"id\": \"wheel\", \"actions\": [" + items + "]} ]";
-        final List<W3CItemModel> models = new Gson().fromJson(json, new TypeToken<List<W3CItemModel>>() { }.getType());
-        TouchState state = new TouchState();
-        ActionTokens tokens = new ActionsTokenizer(state).tokenize(new ActionsPreprocessor().preprocess(models));
-        return new ActionsExecutor(tokens, state);
-    }
-
     @Test
-    public void wheelScrollOutsideOfDisplayFailsBeforeAnyActionIsPerformed() {
+    public void wheelScrollRejectsPositionsOutsideTheDisplay() {
         for (String position : new String[]{"\"x\": -1, \"y\": 300", "\"x\": 300, \"y\": -1",
                 "\"x\": 1080, \"y\": 300", "\"x\": 300, \"y\": 2400"}) {
-            final ActionsExecutor executor = executorOfWheelItems(
-                    "{\"type\": \"scroll\", " + position + ", \"deltaX\": 0, \"deltaY\": 100}");
-            assertThrows(position, MoveTargetOutOfBoundsException.class, executor::execute);
+            String scroll = "{\"type\":\"scroll\", " + position + ", \"deltaX\":0, \"deltaY\":100}";
+            assertThrows(position, MoveTargetOutOfBoundsException.class, () -> perform(wheelSource(scroll)));
+            assertTrue(position, events.isEmpty());
         }
     }
 
     @Test
     public void zeroWheelScrollOutsideOfDisplayStillFails() {
-        final ActionsExecutor executor = executorOfWheelItems(
-                "{\"type\": \"scroll\", \"x\": -1, \"y\": 300, \"deltaX\": 0, \"deltaY\": 0}");
-        assertThrows(MoveTargetOutOfBoundsException.class, executor::execute);
+        String scroll = "{\"type\":\"scroll\",\"x\":-1,\"y\":300,\"deltaX\":0,\"deltaY\":0}";
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(wheelSource(scroll)));
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void wheelBoundsFailureKeepsEarlierKeyDispatchAndSkipsLaterKey() {
+        assertBoundsFailureAfterA(keySource("earlier", A_DOWN), wheelSource(scrollAt(-1, 0)),
+                keySource("later", B_DOWN));
+    }
+
+    @Test
+    public void wheelBoundsFailureSkipsFollowingKey() {
+        assertThrows(MoveTargetOutOfBoundsException.class,
+                () -> perform(wheelSource(scrollAt(-1, 0)), keySource("later", A_DOWN)));
+
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void wheelBoundsFailureKeepsEarlierTicksAndSkipsLaterTicks() {
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(
+                wheelSource(PAUSE, PAUSE, scrollAt(-1, 0)),
+                keySource("keys", A_DOWN, A_UP, B_DOWN, A_DOWN)));
+
+        assertEquals(Arrays.asList("keyDown", "keyUp"), events);
+        assertEquals(KeyEvent.KEYCODE_A, keyEvents.get(0).getKeyCode());
+        assertEquals(KeyEvent.KEYCODE_A, keyEvents.get(1).getKeyCode());
+    }
+
+    @Test
+    public void pointerBoundsFailureKeepsEarlierKeyDispatchAndSkipsLaterKey() {
+        assertBoundsFailureAfterA(keySource("earlier", A_DOWN), finger("p", move(-1)),
+                keySource("later", B_DOWN));
+    }
+
+    @Test
+    public void timedWheelBoundsFailureKeepsEarlierKeyDispatchAndSkipsLaterKey() {
+        assertBoundsFailureAfterA(keySource("earlier", A_DOWN), wheelSource(scrollAt(-1, 60)),
+                keySource("later", B_DOWN));
+    }
+
+    @Test
+    public void wheelBoundsFailureCancelsAnEarlierSameTickPointerPress() {
+        assertTrue(perform(finger("p", move(10))));
+
+        assertThrows(MoveTargetOutOfBoundsException.class,
+                () -> perform(finger("p", DOWN), wheelSource(scrollAt(-1, 0))));
+
+        assertEquals(Arrays.asList("ACTION_DOWN 0@10", "ACTION_CANCEL 0@10"), events);
+        assertFalse(touches.hasPressedPointers());
+    }
+
+    @Test
+    public void wheelBoundsFailureSkipsAFollowingSameTickMousePress() {
+        assertTrue(perform(mouse(move(10))));
+
+        assertThrows(MoveTargetOutOfBoundsException.class,
+                () -> perform(wheelSource(scrollAt(-1, 0)), mouse(DOWN)));
+
+        assertTrue(events.isEmpty());
+        assertFalse(touches.hasPressedPointers());
     }
 
     @Test
@@ -2124,5 +2345,35 @@ public class ActionsExecutorTests {
         assertTrue(ActionsExecutor.toAxisValue(Integer.MAX_VALUE, 16f) > 0);
         assertTrue(ActionsExecutor.toAxisValue(-1, 16f) < 0);
         assertTrue(ActionsExecutor.toAxisValue(1, 16f) > 0);
+    }
+
+    private static String wheelSource(String... actions) {
+        return "{\"type\":\"wheel\",\"id\":\"w\",\"actions\":[" + String.join(",", actions) + "]}";
+    }
+
+    private static String scrollAt(int x, int duration) {
+        return "{\"type\":\"scroll\",\"x\":" + x
+                + ",\"y\":20,\"deltaX\":0,\"deltaY\":100,\"duration\":" + duration + "}";
+    }
+
+    private void assertBoundsFailureAfterA(String... sources) {
+        List<KeyEvent> cancelledKeys = new ArrayList<>();
+        CustomUiDevice device = CustomUiDevice.getInstance();
+        doAnswer(call -> {
+            cancelledKeys.add(call.getArgument(0));
+            events.add("asyncKeyUp");
+            return true;
+        }).when(device).injectInputEventAsync(any(KeyEvent.class));
+
+        assertThrows(MoveTargetOutOfBoundsException.class, () -> perform(sources));
+
+        assertEquals(Arrays.asList("keyDown", "asyncKeyUp"), events);
+        assertEquals(KeyEvent.ACTION_DOWN, keyEvents.get(0).getAction());
+        assertEquals(KeyEvent.KEYCODE_A, keyEvents.get(0).getKeyCode());
+        assertEquals(1, cancelledKeys.size());
+        KeyEvent cancelled = cancelledKeys.get(0);
+        assertEquals(KeyEvent.ACTION_UP, cancelled.getAction());
+        assertEquals(KeyEvent.KEYCODE_A, cancelled.getKeyCode());
+        assertTrue(cancelled.isCanceled());
     }
 }

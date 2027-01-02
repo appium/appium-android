@@ -35,9 +35,7 @@ import androidx.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.locks.LockSupport;
 
 import io.appium.uiautomator2.common.exceptions.InvalidArgumentException;
@@ -74,6 +72,9 @@ public class ActionsExecutor {
 
     private final TouchState touches;
     private boolean dispatchedPointer;
+    private Point pointerDisplaySize;
+    private int pointerDisplayTick = -1;
+    private long pointerPreparationTimeNs;
 
     ActionsExecutor(ActionTokens actionTokens, TouchState touches) {
         this.touches = touches;
@@ -363,6 +364,10 @@ public class ActionsExecutor {
     }
 
     private boolean executeWheelEvent(WheelInputEventParams event, long startTimestamp) {
+        final float[] position = resolveWheelPosition(event.target);
+        if (event.deltaX == 0 && event.deltaY == 0) {
+            return true;
+        }
         final ViewConfiguration viewConfiguration = ViewConfiguration.get(getDisplayContext());
         final float verticalFactor = viewConfiguration.getScaledVerticalScrollFactor();
         final float horizontalFactor = viewConfiguration.getScaledHorizontalScrollFactor();
@@ -371,11 +376,6 @@ public class ActionsExecutor {
         props[0].toolType = MotionEvent.TOOL_TYPE_MOUSE;
         final int metaState = touches.keyboard.metaState();
         final MotionEvent.PointerCoords coords = new MotionEvent.PointerCoords();
-        final float[] position = resolveWheelPosition(event.target);
-        if (event.deltaX == 0 && event.deltaY == 0) {
-            // Only resolves and validates the target
-            return true;
-        }
         coords.x = position[0];
         coords.y = position[1];
         coords.size = 1;
@@ -408,23 +408,6 @@ public class ActionsExecutor {
         return position;
     }
 
-    /**
-     * Viewport positions are known upfront, so fail before any action is performed.
-     */
-    private void verifyViewportWheelTargets() {
-        final Set<WheelTarget> verifiedTargets = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (int i = 0; i < actionTokens.size(); i++) {
-            for (final InputEventParams params : actionTokens.eventsAtIndex(i)) {
-                if (params instanceof WheelInputEventParams) {
-                    final WheelTarget target = ((WheelInputEventParams) params).target;
-                    if (target.isViewport() && verifiedTargets.add(target)) {
-                        resolveWheelPosition(target);
-                    }
-                }
-            }
-        }
-    }
-
     static float toAxisValue(int pixels, float scrollFactor) {
         // Views truncate the scrolled distance to an integer, so compensate float rounding errors
         return pixels == 0 ? 0 : (pixels + Math.copySign(0.01f, pixels)) / scrollFactor;
@@ -452,7 +435,6 @@ public class ActionsExecutor {
     }
 
     public boolean execute() {
-        verifyViewportWheelTargets();
         if (actionTokens.shouldCancelPreviousGesture()) {
             touches.cancelGesture();
         }
@@ -464,7 +446,7 @@ public class ActionsExecutor {
             if (actionTokens.usesExactOffsets()) {
                 dispatchedPointer = true;
                 success = new RepeatedTaps(touches, this::nanoTime, this::sleepTillNextEvent)
-                        .dispatch(actionTokens);
+                        .dispatch(actionTokens, this::prepareTapPositions);
             } else {
                 success = dispatch();
             }
@@ -493,22 +475,19 @@ public class ActionsExecutor {
         final long startTimestampMs = SystemClock.uptimeMillis();
         long nextEventTimestampNs = nanoTime();
         long moveStartNs = nextEventTimestampNs;
-        final long maxDeltaMs = actionTokens.maxTimeDelta();
+        final long maxDeltaMs = actionTokens.dispatchEnd();
         Logger.debug(String.format("Max actions chain time delta: %sms", maxDeltaMs));
         for (long currentDeltaMs = 0; currentDeltaMs <= maxDeltaMs; currentDeltaMs += EVENT_INJECTION_DELAY_MS) {
             if (touches.isClosed()) {
                 return false;
             }
-            List<InputEventParams> events = actionTokens.eventsAt(currentDeltaMs);
+            List<InputEventParams> events = eventsAndPointerMovesAt(currentDeltaMs);
             nextEventTimestampNs += EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
-            // A pause can start between samples, with no event to inject at this timestamp.
-            if (events == null) {
-                events = Collections.emptyList();
-            }
 
             // Different W3C ticks can share a timestamp. Keep source order within a tick.
             if (events.size() > 1) {
-                events.sort(Comparator.comparingInt(event -> event.tick));
+                events.sort(Comparator.comparingInt((InputEventParams event) -> event.tick)
+                        .thenComparingInt(InputEventParams::sourceIndex));
             }
             for (int first = 0, end; first < events.size(); first = end) {
                 if (touches.isClosed()) {
@@ -519,19 +498,9 @@ public class ActionsExecutor {
                     end++;
                 }
                 List<InputEventParams> tick = events.subList(first, end);
-                boolean startsMove = false;
-                // Time spent resolving a moving element must not shorten the next hold or drag.
-                for (InputEventParams event : tick) {
-                    if (event instanceof PointerPreparation) {
-                        long before = nanoTime();
-                        ((PointerPreparation) event).resolve(touches.hasPressedPointers());
-                        nextEventTimestampNs += nanoTime() - before;
-                    } else if (event instanceof TimedTouchMove && event.startDelta == currentDeltaMs) {
-                        startsMove = true;
-                    }
-                }
+                boolean startsMove = beginsTimedMove(tick, currentDeltaMs);
                 long elapsedMs = startsMove ? 0 : (nanoTime() - moveStartNs) / NANOSECONDS_IN_MILLISECOND;
-                long lookupBefore = touches.windowLookupTimeNs();
+                long lookupBefore = touches.windowLookupTimeNs() + pointerPreparationTimeNs;
                 if (!dispatchTick(tick, startTimestampMs, currentDeltaMs, elapsedMs)) {
                     return false;
                 }
@@ -541,10 +510,15 @@ public class ActionsExecutor {
                     moveStartNs = nanoTime();
                     nextEventTimestampNs = moveStartNs + EVENT_INJECTION_DELAY_MS * NANOSECONDS_IN_MILLISECOND;
                 } else {
-                    // Do not shorten a hold or swipe to catch up after finding its target window.
-                    // A new move already sets its deadline after the lookup.
-                    nextEventTimestampNs += touches.windowLookupTimeNs() - lookupBefore;
+                    // Keep time spent resolving pointer coordinates and finding the gesture window
+                    // out of the next hold or swipe. A new move sets its deadline after both.
+                    nextEventTimestampNs += touches.windowLookupTimeNs() + pointerPreparationTimeNs - lookupBefore;
                 }
+            }
+
+            // A terminal move with no input sample does not require an injection interval.
+            if (currentDeltaMs == maxDeltaMs && actionTokens.eventsAt(currentDeltaMs) == null) {
+                return true;
             }
 
             // Start a standalone pause after the previous tick finishes injecting events.
@@ -559,32 +533,105 @@ public class ActionsExecutor {
         return true;
     }
 
-    private boolean dispatchTick(List<InputEventParams> events, long startTimestampMs,
-                                 long slotMs, long elapsedMs) {
-        final List<MotionInputEventParams> motionEvents = new ArrayList<>();
-        for (InputEventParams eventParam : events) {
-            if (eventParam instanceof TimedTouchMove) {
-                TimedTouchMove move = (TimedTouchMove) eventParam;
-                MotionInputEventParams sample = move.sample(slotMs - move.startDelta, elapsedMs);
-                if (sample != null) {
-                    motionEvents.add(sample);
-                }
-            } else if (eventParam instanceof MotionInputEventParams) {
-                motionEvents.add((MotionInputEventParams) eventParam);
-            } else if (eventParam instanceof KeyInputEventParams || eventParam instanceof WheelInputEventParams) {
-                // Preparations were resolved before dispatch. Only real input splits a move batch.
-                if (!executeMotionEvents(motionEvents)) {
-                    return false;
-                }
-                motionEvents.clear();
-                boolean sent = eventParam instanceof KeyInputEventParams
-                        ? injectKeyEvent((KeyInputEventParams) eventParam)
-                        : executeWheelEvent((WheelInputEventParams) eventParam, startTimestampMs);
-                if (!sent) {
-                    return false;
-                }
+    private static boolean beginsTimedMove(List<InputEventParams> events, long slotMs) {
+        for (InputEventParams event : events) {
+            if (event instanceof TimedTouchMove && event.startDelta == slotMs) {
+                return true;
             }
         }
-        return executeMotionEvents(motionEvents);
+        return false;
+    }
+
+    private List<InputEventParams> eventsAndPointerMovesAt(long slotMs) {
+        List<InputEventParams> events = actionTokens.eventsAt(slotMs);
+        List<PointerMoveTarget> moves = actionTokens.pointerMovesAt(slotMs);
+        if (moves.isEmpty()) {
+            return events == null ? Collections.emptyList() : events;
+        }
+        List<InputEventParams> combined = new ArrayList<>(moves);
+        if (events != null) {
+            combined.addAll(events);
+        }
+        return combined;
+    }
+
+    private void prepareTapPositions(long slotMs) {
+        for (PointerMoveTarget move : actionTokens.pointerMovesAt(slotMs)) {
+            preparePointerMove(move);
+        }
+    }
+
+    private void preparePointerMove(PointerMoveTarget move) {
+        move.resolve(touches.hasPressedPointers());
+        // A rotation between ticks can change the display limits mid-command.
+        if (pointerDisplayTick != move.tick) {
+            pointerDisplayTick = move.tick;
+            pointerDisplaySize = CustomUiDevice.getInstance().getDisplaySize(
+                    Settings.get(CurrentDisplayId.class).getValue());
+        }
+        move.validateAndRecord(pointerDisplaySize, actionTokens);
+    }
+
+    private static boolean isTouchMove(InputEventParams event) {
+        if (!(event instanceof MotionInputEventParams)) {
+            return false;
+        }
+        MotionInputEventParams motion = (MotionInputEventParams) event;
+        return motion.actionCode == MotionEvent.ACTION_MOVE
+                && motion.properties.toolType == MotionEvent.TOOL_TYPE_FINGER;
+    }
+
+    private boolean dispatchTick(List<InputEventParams> events, long startTimestampMs,
+                                 long slotMs, long elapsedMs) {
+        final List<MotionInputEventParams> touchMoves = new ArrayList<>();
+        for (InputEventParams event : events) {
+            if (event instanceof TimedTouchMove) {
+                TimedTouchMove move = (TimedTouchMove) event;
+                MotionInputEventParams sample = move.sample(slotMs - move.startDelta, elapsedMs);
+                if (sample != null) {
+                    touchMoves.add(sample);
+                }
+                continue;
+            }
+            if (isTouchMove(event)) {
+                touchMoves.add((MotionInputEventParams) event);
+                continue;
+            }
+
+            // A move by an unpressed finger updates only its target. It must not split
+            // the other fingers' simultaneous moves into separate Android events.
+            if (event instanceof PointerMoveTarget) {
+                long before = nanoTime();
+                try {
+                    preparePointerMove((PointerMoveTarget) event);
+                } catch (RuntimeException e) {
+                    // Deliver the earlier moves in the batch before stopping at this target.
+                    if (!executeMotionEvents(touchMoves)) {
+                        return false;
+                    }
+                    throw e;
+                }
+                pointerPreparationTimeNs += nanoTime() - before;
+                continue;
+            }
+
+            if (!executeMotionEvents(touchMoves)) {
+                return false;
+            }
+            touchMoves.clear();
+            if (event instanceof MotionInputEventParams) {
+                if (!executeMotionEvents(Collections.singletonList((MotionInputEventParams) event))) {
+                    return false;
+                }
+            } else if (event instanceof KeyInputEventParams) {
+                if (!injectKeyEvent((KeyInputEventParams) event)) {
+                    return false;
+                }
+            } else if (event instanceof WheelInputEventParams
+                    && !executeWheelEvent((WheelInputEventParams) event, startTimestampMs)) {
+                return false;
+            }
+        }
+        return executeMotionEvents(touchMoves);
     }
 }

@@ -23,10 +23,10 @@ import io.appium.uiautomator2.handler.request.SafeRequestHandler;
 import io.appium.uiautomator2.http.AppiumResponse;
 import io.appium.uiautomator2.http.IHttpRequest;
 import io.appium.uiautomator2.model.AppiumUIA2Driver;
-import io.appium.uiautomator2.utils.w3c.SessionActions;
+import io.appium.uiautomator2.model.Session;
 import io.appium.uiautomator2.model.api.actions.W3CActionsModel;
-
-import static io.appium.uiautomator2.utils.ModelUtils.toModel;
+import io.appium.uiautomator2.utils.w3c.ActionsPayload;
+import io.appium.uiautomator2.utils.w3c.SessionActions;
 
 public class W3CActions extends SafeRequestHandler {
     public W3CActions(String mappedUri) {
@@ -66,11 +66,12 @@ public class W3CActions extends SafeRequestHandler {
      */
     @Override
     protected AppiumResponse safeHandle(IHttpRequest request) {
-        W3CActionsModel payload = toModel(request, W3CActionsModel.class);
-        SessionActions sessionActions = new SessionActions(
-                AppiumUIA2Driver.getInstance().getSessionOrThrow().getTouchState());
+        W3CActionsModel payload = ActionsPayload.parse(request.body());
+        String sessionId = getSessionId(request);
+        Session session = AppiumUIA2Driver.getInstance().getSessionOrThrow(sessionId);
+        SessionActions sessionActions = new SessionActions(session.getTouchState());
         if (sessionActions.perform(payload.actions)) {
-            return new AppiumResponse(getSessionId(request));
+            return new AppiumResponse(sessionId);
         }
         throw new InvalidElementStateException(
             "Unable to perform W3C actions. Check the logcat output " +

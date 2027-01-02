@@ -22,6 +22,7 @@ import android.view.MotionEvent;
 import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,6 +38,7 @@ public class ActionTokens {
     private final Map<String, MotionEvent.PointerCoords> positions = new HashMap<>();
     private final List<String> pointerSources = new ArrayList<>();
     private final LongSparseArray<List<InputEventParams>> tokenizedActions = new LongSparseArray<>();
+    private final LongSparseArray<List<PointerMoveTarget>> pointerMoves = new LongSparseArray<>();
 
     void useExactOffsets() {
         exactOffsets = true;
@@ -88,6 +90,25 @@ public class ActionTokens {
 
     List<String> getPointerSources() {
         return pointerSources;
+    }
+
+    void addPointerMoveAt(long timeDelta, PointerMoveTarget target) {
+        List<PointerMoveTarget> moves = pointerMoves.get(timeDelta);
+        if (moves == null) {
+            moves = new ArrayList<>();
+            pointerMoves.put(timeDelta, moves);
+        }
+        moves.add(target);
+    }
+
+    List<PointerMoveTarget> pointerMovesAt(long timeDelta) {
+        return pointerMoves.get(timeDelta, Collections.emptyList());
+    }
+
+    long dispatchEnd() {
+        int moveSlots = pointerMoves.size();
+        long lastMove = moveSlots == 0 ? -1 : pointerMoves.keyAt(moveSlots - 1);
+        return Math.max(maxTimeDelta(), lastMove);
     }
 
     public void addEventAt(long timeDelta, @Nullable InputEventParams event) {

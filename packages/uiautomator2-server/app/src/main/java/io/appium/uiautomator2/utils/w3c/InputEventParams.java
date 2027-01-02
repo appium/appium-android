@@ -19,6 +19,15 @@ package io.appium.uiautomator2.utils.w3c;
 public abstract class InputEventParams {
     int tick;
     public long startDelta = 0;
+    private int sourceIndex;
+
+    int sourceIndex() {
+        return sourceIndex;
+    }
+
+    void setSourceIndex(int sourceIndex) {
+        this.sourceIndex = sourceIndex;
+    }
 
     @Override
     public String toString() {

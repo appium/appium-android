@@ -66,6 +66,7 @@ public class ActionsTokenizer {
     private ActionTokens tokenizedActions;
     private long[] tickStarts;
     private long[] tickDurations;
+    private int sourceIndex;
 
     ActionsTokenizer(TouchState touches) {
         this.touches = touches;
@@ -101,7 +102,7 @@ public class ActionsTokenizer {
     private long durationForTick(W3CItemModel item, W3CGestureModel gesture, int tick) {
         // Missing durations inherit the longest action in this tick. An explicit zero stays instant.
         if (gesture.duration == null) {
-            return tickStarts[tick + 1] - tickStarts[tick];
+            return alignDuration(tickDurations[tick]);
         }
         if (gesture.duration < 0) {
             throw new ActionsParseException(
@@ -246,6 +247,9 @@ public class ActionsTokenizer {
                 }
             }
         }
+        if (newParam != null) {
+            newParam.setSourceIndex(sourceIndex);
+        }
         tokenizedActions.addEventAt(timeDeltaMs, newParam);
     }
 
@@ -369,9 +373,8 @@ public class ActionsTokenizer {
             return WheelTarget.viewport(offsetX, offsetY);
         }
         final String elementId = extractElementId(actionId, gesture, origin);
-        // Fail early on unknown elements. The position is only calculated when the scroll starts,
-        // because the element could have been moved by the previous actions
-        findCachedElement(actionId, gesture.type, elementId);
+        // Check the reference now. Liveness and bounds can change before the scroll starts.
+        AppiumUIA2Driver.getInstance().getSessionOrThrow().getElementsCache().requireCached(elementId);
         return WheelTarget.element(() -> {
             final MotionEvent.PointerCoords center = calculateElementCenter(actionId, gesture.type, elementId);
             return new float[]{center.x + offsetX, center.y + offsetY};
@@ -400,14 +403,6 @@ public class ActionsTokenizer {
     private static boolean isPauseOnlyTick(List<W3CItemModel> items, int tick) {
         return items.stream().allMatch(item -> tick >= item.actions.size()
                 || ACTION_ITEM_TYPE_PAUSE.equals(item.actions.get(tick).type));
-    }
-
-    private long[] calculateTickStarts(final long[] tickDurations) {
-        final long[] result = new long[tickDurations.length + 1];
-        for (int i = 0; i < tickDurations.length; i++) {
-            result[i + 1] = result[i] + alignDuration(tickDurations[i]);
-        }
-        return result;
     }
 
     /**
@@ -493,41 +488,35 @@ public class ActionsTokenizer {
         return gesture.origin == null || ACTION_ITEM_ORIGIN_VIEWPORT.equals(gesture.origin);
     }
 
-    private static MotionEvent.PointerCoords prepareMoveTarget(
+    private static void prepareMoveTarget(
             String actionId, W3CGestureModel gesture, @Nullable MotionEvent.PointerCoords previous,
-            PointerPreparation preparation) {
-        MotionEvent.PointerCoords target = new MotionEvent.PointerCoords();
-        target.size = gesture.size == null ? 1 : gesture.size.floatValue();
-        target.pressure = gesture.pressure == null ? 1 : gesture.pressure.floatValue();
-
+            @Nullable PointerMoveTarget previousMove, PointerMoveTarget target) {
         if (isViewportOrigin(gesture)) {
             if (gesture.x == null || gesture.y == null) {
                 throw new ActionsParseException("Missing viewport coordinates for '" + actionId + "'");
             }
-            target.x = gesture.x.floatValue();
-            target.y = gesture.y.floatValue();
-            return target;
+            target.setPosition(gesture.x, gesture.y);
+            return;
         }
 
-        float dx = gesture.x == null ? 0 : gesture.x.floatValue();
-        float dy = gesture.y == null ? 0 : gesture.y.floatValue();
+        double dx = gesture.x == null ? 0 : gesture.x;
+        double dy = gesture.y == null ? 0 : gesture.y;
         if (ACTION_ITEM_ORIGIN_POINTER.equals(gesture.origin)) {
             MotionEvent.PointerCoords start = requirePosition(actionId, previous);
-            preparation.add(() -> {
-                target.x = start.x + dx;
-                target.y = start.y + dy;
-            });
+            if (previousMove == null) {
+                target.setPosition(start.x + dx, start.y + dy);
+            } else {
+                target.add(() -> target.offsetFrom(previousMove, dx, dy));
+            }
         } else {
             String elementId = extractElementId(actionId, gesture, gesture.origin);
             // Reject unknown ids before injecting any input. Bounds can change until this tick.
             AppiumUIA2Driver.getInstance().getSessionOrThrow().getElementsCache().requireCached(elementId);
-            preparation.add(() -> {
+            target.add(() -> {
                 MotionEvent.PointerCoords center = calculateElementCenter(actionId, gesture.type, elementId);
-                target.x = center.x + dx;
-                target.y = center.y + dy;
+                target.setPosition(center.x + dx, center.y + dy);
             });
         }
-        return target;
     }
 
     private final class PointerChain {
@@ -545,6 +534,7 @@ public class ActionsTokenizer {
         private MotionEvent.PointerCoords lastMove;
         private MotionEvent.PointerCoords position;
         private PointerPreparation deferredMove;
+        private PointerMoveTarget previousMove;
 
         PointerChain(W3CItemModel item, int pointerIndex) {
             this.item = item;
@@ -596,6 +586,11 @@ public class ActionsTokenizer {
                     default:
                         throw new ActionsParseException("Unexpected pointer action '" + gesture.type
                                 + "' in '" + actionId + "'");
+                }
+                if (!touch) {
+                    // A hover may need extra slots for Android's enter, move and exit events.
+                    long requestedEnd = tickStarts[tick] + alignDuration(tickDurations[tick]);
+                    tickStarts[tick + 1] = Math.max(requestedEnd, timeDelta);
                 }
             }
         }
@@ -685,17 +680,19 @@ public class ActionsTokenizer {
             }
             // A later relative move can depend on coordinates resolved at dispatch.
             boolean deferred = elementOrigin || deferredMove != null;
-            PointerPreparation preparation = new PointerPreparation(tick, deferred);
-            final MotionEvent.PointerCoords endCoordinates =
-                    prepareMoveTarget(actionId, gesture, previous, preparation);
+            PointerMoveTarget target = new PointerMoveTarget(tick, actionId, deferred,
+                    gesture.size == null ? 1 : gesture.size.floatValue(),
+                    gesture.pressure == null ? 1 : gesture.pressure.floatValue());
+            prepareMoveTarget(actionId, gesture, previous, previousMove, target);
             if (deferred) {
-                deferredMove = preparation;
-                recordEventParams(timeDelta, preparation);
+                deferredMove = target;
             }
+            target.setSourceIndex(sourceIndex);
+            tokenizedActions.addPointerMoveAt(timeDelta, target);
+            previousMove = target;
+            final MotionEvent.PointerCoords endCoordinates = target.coordinates();
             lastMove = endCoordinates;
             position = endCoordinates;
-            // Only publish targets once resolved, even if another source owns the stream.
-            preparation.add(() -> tokenizedActions.setPosition(actionId, endCoordinates));
             if (otherPointerHeld) {
                 timeDelta += duration;
                 recordEventParams(timeDelta, null);
@@ -727,7 +724,7 @@ public class ActionsTokenizer {
                 timeDelta += duration;
                 return;
             }
-            interpolateMove(tick, duration, previous, endCoordinates, preparation);
+            interpolateMove(tick, duration, previous, endCoordinates, target);
         }
 
         private void interpolateMove(int tick, long duration, MotionEvent.PointerCoords previous,
@@ -800,16 +797,23 @@ public class ActionsTokenizer {
             tokenizedActions.useExactOffsets();
         }
         tickDurations = calculateTickDurations(preprocessedItems);
-        tickStarts = calculateTickStarts(tickDurations);
+        tickStarts = new long[tickDurations.length + 1];
+        int nativePointerSource = tokenizeNativePointer(preprocessedItems);
+        int firstUnscheduledTick = nativePointerSource < 0
+                ? 0 : preprocessedItems.get(nativePointerSource).actions.size();
+        for (int tick = firstUnscheduledTick; tick < tickDurations.length; tick++) {
+            tickStarts[tick + 1] = tickStarts[tick] + alignDuration(tickDurations[tick]);
+        }
         for (int tick = 0; tick + 1 < tickStarts.length; tick++) {
             if (tickStarts[tick + 1] > tickStarts[tick] && isPauseOnlyTick(preprocessedItems, tick)) {
                 tokenizedActions.addPauseStart(tickStarts[tick]);
             }
         }
 
-        // Events sharing a tick must retain the client's input source order.
-        int pointerIndex = 0;
-        for (W3CItemModel item : preprocessedItems) {
+        // The executor uses the source index even if the native pointer was tokenized first.
+        int pointerIndex = nativePointerSource < 0 ? 0 : 1;
+        for (sourceIndex = 0; sourceIndex < preprocessedItems.size(); sourceIndex++) {
+            W3CItemModel item = preprocessedItems.get(sourceIndex);
             switch (item.type) {
                 case ACTION_TYPE_NONE:
                     applyEmptyActionToEventsMapping(item);
@@ -818,7 +822,9 @@ public class ActionsTokenizer {
                     applyKeyActionToEventsMapping(item);
                     break;
                 case ACTION_TYPE_POINTER:
-                    new PointerChain(item, pointerIndex++).tokenize();
+                    if (sourceIndex != nativePointerSource) {
+                        new PointerChain(item, pointerIndex++).tokenize();
+                    }
                     break;
                 case ACTION_TYPE_WHEEL:
                     applyWheelActionToEventsMapping(item);
@@ -826,5 +832,21 @@ public class ActionsTokenizer {
             }
         }
         return tokenizedActions;
+    }
+
+    private int tokenizeNativePointer(List<W3CItemModel> items) {
+        for (int i = 0; i < items.size(); i++) {
+            W3CItemModel item = items.get(i);
+            if (ACTION_TYPE_POINTER.equals(item.type)) {
+                if (actionToToolType(item) == MotionEvent.TOOL_TYPE_FINGER) {
+                    break;
+                }
+                // Schedule the sole mouse or pen first so any hover padding shifts all sources.
+                sourceIndex = i;
+                new PointerChain(item, 0).tokenize();
+                return i;
+            }
+        }
+        return -1;
     }
 }

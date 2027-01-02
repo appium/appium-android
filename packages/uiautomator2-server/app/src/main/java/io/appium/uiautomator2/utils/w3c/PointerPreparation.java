@@ -21,8 +21,8 @@ import androidx.test.uiautomator.Configurator;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Resolve a moving element once at the start of its tick, before interpolating samples. */
-final class PointerPreparation extends InputEventParams {
+/** Prepare pointer coordinates before interpolating samples, deferring element lookup to dispatch. */
+class PointerPreparation extends InputEventParams {
     private final List<Runnable> steps;
 
     PointerPreparation(int tick, boolean deferred) {

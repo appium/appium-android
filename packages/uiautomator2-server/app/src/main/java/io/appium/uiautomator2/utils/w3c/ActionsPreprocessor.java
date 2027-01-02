@@ -36,6 +36,7 @@ import static io.appium.uiautomator2.utils.w3c.ActionsConstants.NONE_ITEM_TYPES;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.PARAMETERS_KEY_POINTER_TYPE;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_ITEM_TYPES;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPES;
+import static io.appium.uiautomator2.utils.w3c.ActionsConstants.POINTER_TYPE_TOUCH;
 import static io.appium.uiautomator2.utils.w3c.ActionsConstants.WHEEL_ITEM_TYPES;
 
 public class ActionsPreprocessor {
@@ -125,7 +126,7 @@ public class ActionsPreprocessor {
                 }
             } else if (ACTION_TYPE_POINTER.equals(actionType)) {
                 // Match the tokenizer's default before validating the whole pointer group.
-                pointerTypes.add(ActionsConstants.POINTER_TYPE_TOUCH);
+                pointerTypes.add(POINTER_TYPE_TOUCH);
             }
 
             if (actionItem.actions == null) {
