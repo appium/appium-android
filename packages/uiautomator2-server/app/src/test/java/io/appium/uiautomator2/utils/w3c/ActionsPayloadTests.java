@@ -18,6 +18,13 @@ package io.appium.uiautomator2.utils.w3c;
 
 import org.junit.Test;
 
+import java.util.Collections;
+import java.util.List;
+
+import io.appium.uiautomator2.model.api.actions.W3CGestureModel;
+
+import static io.appium.uiautomator2.utils.w3c.ElementConstants.JWP_ELEMENT_ID_KEY_NAME;
+import static io.appium.uiautomator2.utils.w3c.ElementConstants.W3C_ELEMENT_ID_KEY_NAME;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
@@ -67,6 +74,60 @@ public class ActionsPayloadTests {
         }
         ActionsPayload.parse(payload("wheel", scroll.replace(":1", ":-1.0")));
         ActionsPayload.parse(payload("pointer", "{\"type\":\"pointerMove\",\"x\":1.5,\"y\":0}"));
+    }
+
+    @Test
+    public void rejectsMalformedPointerValuesBeforeModelBinding() {
+        rejects("pointer", "{\"type\":\"pointerDown\",\"button\":\"0\"}");
+        String move = "{\"type\":\"pointerMove\",\"x\":1.5,\"y\":2.5,";
+        for (String property : new String[]{
+                "\"width\":\"1\"", "\"tiltX\":null", "\"pressure\":true", "\"origin\":null",
+                "\"origin\":{\"" + W3C_ELEMENT_ID_KEY_NAME + "\":42}", "\"duration\":0.5",
+        }) {
+            String item = move + property + "}";
+            assertThrows(property, ActionsParseException.class,
+                    () -> ActionsPayload.parse(payload("pointer", item)));
+        }
+    }
+
+    @Test
+    public void rejectsInvalidPointerInLaterSourceBeforeDispatch() {
+        String body = "{\"actions\":["
+                + "{\"type\":\"key\",\"id\":\"keyboard\",\"actions\":[{\"type\":\"keyDown\",\"value\":\"a\"}]},"
+                + "{\"type\":\"pointer\",\"id\":\"mouse\",\"actions\":[{\"type\":\"pointerUp\"}]}]}";
+        assertThrows(ActionsParseException.class, () -> ActionsPayload.parse(body));
+    }
+
+    @Test
+    public void acceptsPointerPropertyBoundsAndPreservesFractionalCoordinates() {
+        // T-P-021 and T-P-022, with the upper angle bounds on the move.
+        String down = "{\"type\":\"pointerDown\",\"button\":0,\"width\":0,\"height\":0.5,"
+                + "\"pressure\":1,\"tangentialPressure\":-1,\"tiltX\":-90,\"tiltY\":90,"
+                + "\"twist\":359,\"altitudeAngle\":0,\"azimuthAngle\":0}";
+        String move = "{\"type\":\"pointerMove\",\"x\":1.5,\"y\":2.5,\"pressure\":0,"
+                + "\"tangentialPressure\":1,\"twist\":0,\"altitudeAngle\":" + (Math.PI / 2)
+                + ",\"azimuthAngle\":" + (2 * Math.PI) + "}";
+        List<W3CGestureModel> items = ActionsPayload.parse(payload("pointer", down + "," + move))
+                .actions.get(0).actions;
+        assertEquals(Double.valueOf(1.5), items.get(1).x);
+        assertEquals(Double.valueOf(2.5), items.get(1).y);
+    }
+
+    @Test
+    public void acceptsSupportedPointerMoveOrigins() {
+        String elementId = "123e4567-e89b-42d3-a456-426614174000";
+        for (String origin : new String[]{"viewport", "pointer", elementId}) {
+            assertEquals(origin, parsePointerMoveOrigin("\"" + origin + "\""));
+        }
+        for (String key : new String[]{W3C_ELEMENT_ID_KEY_NAME, JWP_ELEMENT_ID_KEY_NAME}) {
+            assertEquals(Collections.singletonMap(key, elementId),
+                    parsePointerMoveOrigin("{\"" + key + "\":\"" + elementId + "\"}"));
+        }
+    }
+
+    private static Object parsePointerMoveOrigin(String origin) {
+        String move = "{\"type\":\"pointerMove\",\"x\":1.5,\"y\":2.5,\"origin\":" + origin + "}";
+        return ActionsPayload.parse(payload("pointer", move)).actions.get(0).actions.get(0).origin;
     }
 
     private static void rejects(String type, String items) {
