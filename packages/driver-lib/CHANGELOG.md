@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [17.1.6](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.5...appium-android-driver@17.1.6) (2027-01-02)
+
+### Bug Fixes
+
+* **driver-lib:** report the lost connection when a restore starts a new browser ([#333](https://github.com/appium/appium-android/issues/333)) ([eb37bca](https://github.com/appium/appium-android/commit/eb37bcaddf4e062a3220e259c41be6c07d2b4a37))
+
+
 ## [17.1.5](https://github.com/appium/appium-android/compare/appium-android-driver@17.1.4...appium-android-driver@17.1.5) (2027-01-02)
 
 **Note:** Version bump only for package appium-android-driver
