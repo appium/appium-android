@@ -32,11 +32,15 @@ function makeResponse() {
   return res;
 }
 
+// startChromeSession launches the browser instead of attaching to a running one
+const BROWSER_CAPS = {chromeOptions: {androidPackage: 'com.android.chrome'}};
+
 function makeChromedriver(overrides: Record<string, any> = {}): any {
   let sessionCounter = 0;
   const cd: any = {
     state: Chromedriver.STATE_ONLINE,
-    capabilities: {},
+    // web views are attached to the running app
+    capabilities: {chromeOptions: {androidUseRunningApp: true}},
     proxyReq: sinon.stub().callsFake(async (_req: any, res: any) => {
       res.status(200).json({value: 'ok'});
     }),
@@ -150,6 +154,19 @@ describe('Chromedriver auto restore', function () {
       bindChromedriverProxy.bind(driver)(cd);
       assert.equal(await driver.proxyCommand?.('/source', 'GET'), 'cmd');
       assert.equal(cd.jwproxy.command.calledTwice, true);
+    });
+
+    it('restores but does not replay read commands on a newly started browser', async function () {
+      const cd = makeChromedriver({capabilities: BROWSER_CAPS});
+      const error = lostError();
+      cd.jwproxy.command.onFirstCall().rejects(error);
+      bindChromedriverProxy.bind(driver)(cd);
+      await assert.rejects(async () => await driver.proxyCommand?.('/url', 'GET'), error);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.jwproxy.command.calledOnce, true);
+      // the restored session serves the next command
+      assert.equal(await driver.proxyCommand?.('/url', 'GET'), 'cmd');
+      assert.equal(cd.restart.calledOnce, true);
     });
 
     it('returns the error of the retry, not the original one', async function () {
@@ -470,6 +487,26 @@ describe('Chromedriver auto restore', function () {
       assert.equal(cd.restart.calledOnce, true);
       assert.equal(cd.proxyReq.calledOnce, true);
       assert.equal(res.status.firstCall.args[0], 404);
+    });
+
+    it('restores but does not replay element lookups on a newly started browser', async function () {
+      const cd = makeChromedriver({capabilities: BROWSER_CAPS});
+      cd.proxyReq.onFirstCall().callsFake(async (_req: any, res: any) => {
+        res.status(404).json(errorBody(LOST_MESSAGE));
+      });
+      bindChromedriverProxy.bind(driver)(cd);
+      const req = {originalUrl: '/session/x/elements', method: 'POST'};
+      const res = makeResponse();
+      await driver.proxyReqRes?.(req, res);
+      assert.equal(cd.restart.calledOnce, true);
+      assert.equal(cd.proxyReq.calledOnce, true);
+      assert.equal(res.status.firstCall.args[0], 404);
+      assert.deepEqual(res.json.firstCall.args[0], errorBody(LOST_MESSAGE));
+      // the restored session serves the next request
+      const nextRes = makeResponse();
+      await driver.proxyReqRes?.(req, nextRes);
+      assert.equal(nextRes.status.firstCall.args[0], 200);
+      assert.equal(cd.restart.calledOnce, true);
     });
 
     it('returns the response of the retry, not the original one', async function () {
